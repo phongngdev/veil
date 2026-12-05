@@ -1,0 +1,5 @@
+processes:
+  web:
+    command: vweb
+  server:
+    command: vserver

@@ -1,0 +1,164 @@
+# Veil — Development Roadmap
+
+**Version:** 0.1.0  
+**Status:** In development
+
+## 1. Project Overview
+
+Veil is a privacy-oriented, cross-platform communication application designed to provide reliable real-time messaging, voice calls, video calls, and screen sharing.
+
+The project emphasizes network programming, backend engineering, security, and communication across multiple platforms.
+
+## 2. Technology Stack
+
+| Component | Technology |
+|---|---|
+| Backend | Java 25, Spring Boot, Maven |
+| Web | Angular, Tailwind CSS |
+| Mobile | Flutter |
+| Desktop | Electron |
+| Database | PostgreSQL |
+| Cache and Presence | Redis |
+| Real-time Communication | WebSocket |
+| Media Communication | WebRTC |
+| Infrastructure | Docker Compose |
+| Development Environment | Nix Flakes, direnv |
+
+## 3. Development Milestones
+
+### M0 — Project Foundation
+
+- [x] Initialize repository structure.
+- [x] Configure Nix development environment.
+- [x] Configure direnv integration.
+- [x] Initialize backend project.
+- [x] Initialize web client.
+- [x] Initialize mobile client.
+- [x] Configure PostgreSQL and Redis using Docker Compose.
+- [x] Finalize Git configuration.
+- [x] Define project roadmap and requirements.
+
+### M1 — Authentication and User Management
+
+- [ ] User registration.
+- [ ] User authentication.
+- [ ] Access and refresh tokens.
+- [ ] Session management.
+- [ ] User profiles.
+- [ ] Authentication and authorization tests.
+
+### M2 — Social System
+
+- [ ] User discovery and search.
+- [ ] Friend requests.
+- [ ] Friend list management.
+- [ ] User blocking.
+- [ ] Privacy preferences.
+
+### M3 — Real-time Messaging
+
+- [ ] WebSocket connection management.
+- [ ] Private conversations.
+- [ ] Real-time text messaging.
+- [ ] Persistent message history.
+- [ ] Online and offline presence.
+- [ ] Typing indicators.
+- [ ] Message delivery and read receipts.
+- [ ] Automatic reconnection.
+- [ ] Offline message synchronization.
+- [ ] Duplicate message prevention.
+
+### M4 — Group Conversations and Attachments
+
+- [ ] Group conversation creation.
+- [ ] Group membership management.
+- [ ] Group roles and permissions.
+- [ ] Group messaging.
+- [ ] Message editing and deletion.
+- [ ] Image and file sharing.
+- [ ] Attachment validation.
+
+### M5 — Voice and Video Communication
+
+- [ ] WebRTC signaling.
+- [ ] Session negotiation.
+- [ ] ICE candidate exchange.
+- [ ] STUN and TURN integration.
+- [ ] One-to-one voice calls.
+- [ ] One-to-one video calls.
+- [ ] Screen sharing.
+- [ ] Connection failure handling.
+
+### M6 — Cross-platform Experience
+
+- [ ] Complete Flutter mobile client.
+- [ ] Integrate Angular client with Electron.
+- [ ] Cross-device message synchronization.
+- [ ] Platform-specific notifications.
+- [ ] Desktop and mobile integration.
+- [ ] Cross-platform compatibility testing.
+
+### M7 — Privacy and Security Enhancement
+
+- [ ] Device and session management.
+- [ ] Granular privacy settings.
+- [ ] Abuse prevention and rate limiting.
+- [ ] Security testing.
+- [ ] Evaluate end-to-end encryption protocols.
+- [ ] Implement end-to-end encryption if feasible.
+
+### M8 — AI Integration
+
+- [ ] Evaluate AI providers and local models.
+- [ ] Optional message translation.
+- [ ] Optional conversation summarization.
+- [ ] Optional AI assistant.
+- [ ] User consent and AI privacy controls.
+
+### M9 — Testing and Deployment
+
+- [ ] Unit and integration testing.
+- [ ] End-to-end testing.
+- [ ] Concurrent connection testing.
+- [ ] Network failure and recovery testing.
+- [ ] Performance benchmarking.
+- [ ] Production deployment configuration.
+- [ ] Technical documentation.
+- [ ] Final demonstration and academic report.
+
+## 4. Release Targets
+
+| Release | Target |
+|---|---|
+| v0.1.0 | Project foundation |
+| v0.2.0 | Authentication and user management |
+| v0.3.0 | Social system |
+| v0.4.0 | Private messaging |
+| v0.5.0 | Group conversations and attachments |
+| v0.6.0 | Voice and video communication |
+| v0.7.0 | Cross-platform experience |
+| v0.8.0 | Privacy and security enhancements |
+| v0.9.0 | Optional AI integration and stabilization |
+| v1.0.0 | Academic project release |
+
+## 5. Development Principles
+
+- Prioritize reliable communication over feature quantity.
+- Develop the backend and web client as the initial reference implementation.
+- Maintain consistent communication contracts across platforms.
+- Incorporate security and testing throughout development.
+- Keep the architecture modular and maintainable.
+- Avoid premature optimization and unnecessary infrastructure complexity.
+- Document important architectural decisions.
+- Review and update milestones as the project evolves.
+
+## 6. Future Considerations
+
+The following features are outside the initial release scope:
+
+- Group voice and video calls.
+- Persistent voice channels.
+- Federation.
+- Bots and third-party integrations.
+- Advanced end-to-end encryption across multiple devices.
+- Large-scale distributed infrastructure.
