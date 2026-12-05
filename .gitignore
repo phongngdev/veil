@@ -1,0 +1,23 @@
+# Nix & Direnv
+.direnv/
+result
+result-*
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# IDEs & Editors
+.idea/
+*.iml
+*.swp
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
