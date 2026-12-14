@@ -1,65 +1,191 @@
 @import 'tailwindcss';
 
+:root {
+  color-scheme: light dark;
+
+  &:has(> head > meta[name='color-scheme'][content='dark']) {
+    color-scheme: dark;
+  }
+
+  &:has(> head > meta[name='color-scheme'][content='light']) {
+    color-scheme: light;
+  }
+
+  --md-surface: light-dark(#faf8ff, #121318);
+  --md-surface-dim: light-dark(#dad9e0, #121318);
+  --md-surface-container-lowest: light-dark(#ffffff, #0d0e13);
+  --md-surface-container-low: light-dark(#f4f3fa, #1a1b21);
+  --md-surface-container: light-dark(#eeedf4, #1e1f25);
+  --md-surface-container-high: light-dark(#e8e7ef, #292a30);
+  --md-surface-container-highest: light-dark(#e2e2e9, #34343b);
+
+  --md-on-surface: light-dark(#1a1b21, #e3e2e9);
+  --md-on-surface-variant: light-dark(#45464f, #c5c6d0);
+  --md-outline: light-dark(#757680, #8f909a);
+  --md-outline-variant: light-dark(#c5c6d0, #45464f);
+
+  --md-primary: light-dark(#4459a9, #b6c4ff);
+  --md-on-primary: light-dark(#ffffff, #0e2878);
+  --md-primary-container: light-dark(#dce1ff, #2a4090);
+  --md-on-primary-container: light-dark(#00164e, #dce1ff);
+
+  --md-secondary-container: light-dark(#e0e1f9, #3f4659);
+  --md-on-secondary-container: light-dark(#181b2c, #dce1f9);
+
+  --md-tertiary-container: light-dark(#ffd9e3, #5c3b48);
+  --md-on-tertiary-container: light-dark(#2c121f, #ffd9e3);
+
+  --md-error: light-dark(#ba1a1a, #ffb4ab);
+  --md-on-error: light-dark(#ffffff, #690005);
+  --md-error-container: light-dark(#ffdad6, #93000a);
+  --md-on-error-container: light-dark(#410002, #ffdad6);
+
+  --md-success: light-dark(#146c2e, #6dd58c);
+  --md-on-success: light-dark(#ffffff, #003914);
+
+  --md-scrim: rgba(0, 0, 0, 0.45);
+  font-family:
+    'Inter',
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
+  scrollbar-color: var(--md-outline-variant) transparent;
+}
+
+@theme {
+  --color-surface: var(--md-surface);
+  --color-surface-dim: var(--md-surface-dim);
+  --color-surface-lowest: var(--md-surface-container-lowest);
+  --color-surface-low: var(--md-surface-container-low);
+  --color-surface-container: var(--md-surface-container);
+  --color-surface-high: var(--md-surface-container-high);
+  --color-surface-highest: var(--md-surface-container-highest);
+
+  --color-on-surface: var(--md-on-surface);
+  --color-on-surface-variant: var(--md-on-surface-variant);
+  --color-outline: var(--md-outline);
+  --color-outline-variant: var(--md-outline-variant);
+
+  --color-primary: var(--md-primary);
+  --color-on-primary: var(--md-on-primary);
+  --color-primary-container: var(--md-primary-container);
+  --color-on-primary-container: var(--md-on-primary-container);
+
+  --color-secondary-container: var(--md-secondary-container);
+  --color-on-secondary-container: var(--md-on-secondary-container);
+
+  --color-error: var(--md-error);
+  --color-on-error: var(--md-on-error);
+  --color-error-container: var(--md-error-container);
+  --color-on-error-container: var(--md-on-error-container);
+
+  --color-success: var(--md-success);
+  --color-on-success: var(--md-on-success);
+}
+
 @layer base {
+  html,
   body {
-    @apply bg-slate-100 text-slate-950;
+    height: 100%;
+  }
+
+  body {
+    @apply bg-surface text-on-surface antialiased;
   }
 
   a {
-    @apply text-indigo-800 underline underline-offset-4;
+    @apply text-primary underline underline-offset-4;
   }
 
-  button {
-    @apply min-h-11 cursor-pointer rounded-lg bg-indigo-800 px-4 py-2 font-semibold text-white disabled:cursor-wait disabled:opacity-60;
+  :where(a, button, input, textarea, select):focus-visible {
+    outline: 2px solid var(--md-primary);
+    outline-offset: 2px;
   }
 
-  input {
-    @apply w-full rounded-lg border border-slate-500 bg-white px-3 py-2;
-  }
-
-  :where(a, button, input):focus-visible {
-    @apply outline-2 outline-offset-4 outline-indigo-700;
-  }
-
-  h1 {
-    @apply text-3xl font-bold tracking-tight;
-  }
-
-  h2 {
-    @apply text-lg font-semibold;
+  dialog::backdrop {
+    background-color: var(--md-scrim);
+    backdrop-filter: blur(2px);
   }
 }
 
 @layer components {
-  .account-card {
-    @apply flex flex-col gap-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8;
+  .material-symbols-rounded {
+    font-family: 'Material Symbols Rounded';
+    font-weight: 400;
+    font-style: normal;
+    font-size: 22px;
+    line-height: 1;
+    letter-spacing: normal;
+    text-transform: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
+    word-wrap: normal;
+    direction: ltr;
+    user-select: none;
+    font-variation-settings:
+      'FILL' 0,
+      'wght' 400,
+      'GRAD' 0,
+      'opsz' 24;
   }
 
-  .account-card form {
-    @apply flex flex-col gap-3;
+  .material-symbols-rounded.filled {
+    font-variation-settings:
+      'FILL' 1,
+      'wght' 500,
+      'GRAD' 0,
+      'opsz' 24;
   }
 
-  .account-card input {
-    @apply mb-1;
+  .m3-card {
+    @apply rounded-3xl border border-outline-variant/60 bg-surface-lowest p-6 shadow-sm sm:p-8;
   }
 
-  .account-card label {
-    @apply font-medium;
+  .m3-surface-card {
+    @apply rounded-2xl border border-outline-variant/60 bg-surface-low p-4;
   }
 
-  .secondary {
-    @apply border border-indigo-800 bg-white text-indigo-900;
+  .m3-btn-filled {
+    @apply inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-full bg-primary px-5 py-2 text-sm font-medium text-on-primary transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50;
   }
 
-  .hint {
-    @apply text-sm text-slate-700;
+  .m3-btn-tonal {
+    @apply inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-full bg-secondary-container px-4 py-2 text-sm font-medium text-on-secondary-container transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50;
   }
 
-  .error {
-    @apply rounded-lg bg-red-50 p-3 text-red-900;
+  .m3-btn-outlined {
+    @apply inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-full border border-outline bg-transparent px-4 py-2 text-sm font-medium text-primary transition hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-50;
   }
 
-  .notice {
-    @apply space-y-2 rounded-lg bg-slate-100 p-3;
+  .m3-btn-text {
+    @apply inline-flex min-h-10 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-transparent px-3 py-2 text-sm font-medium text-primary transition hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .m3-btn-danger {
+    @apply inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-full bg-error px-5 py-2 text-sm font-medium text-on-error transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .m3-icon-btn {
+    @apply inline-flex size-10 cursor-pointer items-center justify-center rounded-full bg-transparent text-on-surface-variant transition hover:bg-on-surface/10 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .m3-input {
+    @apply w-full rounded-xl border border-outline bg-surface-lowest px-3.5 py-2.5 text-sm text-on-surface placeholder:text-on-surface-variant/70;
+  }
+
+  .m3-error-banner {
+    @apply rounded-xl bg-error-container px-4 py-3 text-sm text-on-error-container;
+  }
+
+  .m3-status-banner {
+    @apply rounded-xl bg-secondary-container px-4 py-2.5 text-sm text-on-secondary-container;
+  }
+
+  .m3-dialog {
+    @apply m-auto w-[min(25rem,calc(100%-2rem))] rounded-3xl border border-outline-variant/60 bg-surface-high p-6 text-on-surface shadow-xl;
   }
 }

@@ -17,7 +17,18 @@ export interface Credentials {
 }
 
 export function accountDestination(returnUrl: string | null): string {
-  return returnUrl === '/sessions' ? '/sessions' : '/profile';
+  if (!returnUrl) return '/chats';
+  if (
+    returnUrl === '/friends' ||
+    returnUrl === '/settings' ||
+    returnUrl === '/profile' ||
+    returnUrl === '/sessions' ||
+    returnUrl === '/chats' ||
+    /^\/chats\/[0-9a-f-]+$/i.test(returnUrl)
+  ) {
+    return returnUrl;
+  }
+  return '/chats';
 }
 
 @Service()
@@ -140,7 +151,7 @@ export class Auth {
     this.generation++;
     this.current.set(null);
     this.status.set('signedOut');
-    if (redirect && /^\/(profile|sessions)([?#]|$)/.test(this.router.url)) {
+    if (redirect && /^\/(chats|friends|settings|profile|sessions)([/?#]|$)/.test(this.router.url)) {
       void this.router.navigate(['/login'], {
         queryParams: { returnUrl: accountDestination(this.router.url.split(/[?#]/)[0]) },
       });
@@ -161,7 +172,11 @@ export const accountGuard: CanActivateFn = async (_route, state) => {
 };
 
 export const authInterceptor: HttpInterceptorFn = (request, next) => {
-  if (!/^\/api\/v1\/(users\/me|auth\/sessions)(\/|$)/.test(request.url)) {
+  if (
+    !/^\/api\/v1\/(users|auth\/sessions|friends|blocks|conversations|ws\/ticket)(\/|$)/.test(
+      request.url,
+    )
+  ) {
     return next(request);
   }
   const auth = inject(Auth);

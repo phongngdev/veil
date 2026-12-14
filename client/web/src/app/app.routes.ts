@@ -14,6 +14,30 @@ export const routes: Routes = [
     loadComponent: () => import('./account/credentials-page').then((m) => m.CredentialsPage),
   },
   {
+    path: 'chats',
+    title: 'Chats | Veil',
+    canActivate: [accountGuard],
+    loadComponent: () => import('./chat/chats-page').then((m) => m.ChatsPage),
+  },
+  {
+    path: 'chats/:conversationId',
+    title: 'Chats | Veil',
+    canActivate: [accountGuard],
+    loadComponent: () => import('./chat/chats-page').then((m) => m.ChatsPage),
+  },
+  {
+    path: 'friends',
+    title: 'Friends | Veil',
+    canActivate: [accountGuard],
+    loadComponent: () => import('./social/friends-page').then((m) => m.FriendsPage),
+  },
+  {
+    path: 'settings',
+    title: 'Settings | Veil',
+    canActivate: [accountGuard],
+    loadComponent: () => import('./account/settings-page').then((m) => m.SettingsPage),
+  },
+  {
     path: 'profile',
     title: 'Profile | Veil',
     canActivate: [accountGuard],
@@ -25,6 +49,6 @@ export const routes: Routes = [
     canActivate: [accountGuard],
     loadComponent: () => import('./account/sessions-page').then((m) => m.SessionsPage),
   },
-  { path: '', pathMatch: 'full', redirectTo: 'profile' },
-  { path: '**', redirectTo: 'profile' },
+  { path: '', pathMatch: 'full', redirectTo: 'chats' },
+  { path: '**', redirectTo: 'chats' },
 ];

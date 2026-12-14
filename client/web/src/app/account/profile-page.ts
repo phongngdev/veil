@@ -1,43 +1,67 @@
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { form, FormField, required } from '@angular/forms/signals';
+import { AvatarCache } from '../core/avatar-cache';
 import { AccountApi, accountError } from './account-api';
 
 @Component({
+  selector: 'app-profile-panel',
   imports: [FormField],
   template: `
-    <section class="account-card">
-      <h1>Profile</h1>
+    <section class="m3-card flex flex-col gap-5">
+      <h2 class="text-xl font-bold tracking-tight">Profile</h2>
       @if (error()) {
-        <p role="alert" class="error">{{ error() }}</p>
+        <p role="alert" class="m3-error-banner">{{ error() }}</p>
       }
-      <p role="status">{{ status() }}</p>
+      @if (status()) {
+        <p role="status" class="m3-status-banner">{{ status() }}</p>
+      } @else {
+        <p role="status" class="sr-only"></p>
+      }
       @if (loaded()) {
-        <form aria-label="Profile details" method="post" (submit)="save($event)">
-          <label for="profile-name">Display name</label>
-          <input id="profile-name" autocomplete="nickname" [formField]="fields.displayName" />
-          <label for="profile-username">Username</label>
-          <input
-            id="profile-username"
-            autocomplete="username"
-            aria-describedby="profile-username-hint"
-            autocapitalize="none"
-            autocorrect="off"
-            spellcheck="false"
-            [formField]="fields.username"
-          />
-          <p class="hint" id="profile-username-hint">
-            3–32 letters, numbers or underscores. Use this username to sign in.
-          </p>
-          <button type="submit" [disabled]="busy()">Save profile</button>
+        <form
+          aria-label="Profile details"
+          class="flex flex-col gap-3.5"
+          method="post"
+          (submit)="save($event)"
+        >
+          <div class="flex flex-col gap-1.5">
+            <label for="profile-name" class="text-sm font-medium">Display name</label>
+            <input
+              id="profile-name"
+              class="m3-input"
+              autocomplete="nickname"
+              [formField]="fields.displayName"
+            />
+          </div>
+          <div class="flex flex-col gap-1.5">
+            <label for="profile-username" class="text-sm font-medium">Username</label>
+            <input
+              id="profile-username"
+              class="m3-input"
+              autocomplete="username"
+              aria-describedby="profile-username-hint"
+              autocapitalize="none"
+              autocorrect="off"
+              spellcheck="false"
+              [formField]="fields.username"
+            />
+            <p class="text-xs text-on-surface-variant" id="profile-username-hint">
+              3–32 letters, numbers or underscores. Use this username to sign in.
+            </p>
+          </div>
+          <button type="submit" class="m3-btn-filled self-start" [disabled]="busy()">
+            Save profile
+          </button>
         </form>
 
         <form
           aria-labelledby="avatar-heading"
+          class="flex flex-col gap-3.5 border-t border-outline-variant/60 pt-5"
           method="post"
           enctype="multipart/form-data"
           (submit)="upload($event, file)"
         >
-          <h2 id="avatar-heading">Avatar</h2>
+          <h3 id="avatar-heading" class="text-base font-semibold">Avatar</h3>
           @if (avatar()) {
             <img
               class="size-24 rounded-full object-cover"
@@ -47,35 +71,40 @@ import { AccountApi, accountError } from './account-api';
               height="96"
             />
           }
-          <label for="avatar">Choose an image</label>
+          <label for="avatar" class="text-sm font-medium">Choose an image</label>
           <input
             #file
             id="avatar"
             name="file"
             type="file"
+            class="m3-input"
             accept="image/png,image/jpeg"
             aria-describedby="avatar-hint"
             required
           />
-          <p class="hint" id="avatar-hint">PNG or JPEG, up to 2 MiB and 2048 × 2048 pixels.</p>
-          <div class="flex flex-wrap gap-3">
-            <button type="submit" [disabled]="busy()">Upload avatar</button>
+          <p class="text-xs text-on-surface-variant" id="avatar-hint">
+            PNG or JPEG, up to 2 MiB and 2048 × 2048 pixels.
+          </p>
+          <div class="flex flex-wrap gap-2">
+            <button type="submit" class="m3-btn-filled" [disabled]="busy()">Upload avatar</button>
             @if (hasAvatar()) {
-              <button type="button" class="secondary" [disabled]="busy()" (click)="remove()">
+              <button type="button" class="m3-btn-outlined" [disabled]="busy()" (click)="remove()">
                 Remove avatar
               </button>
             }
           </div>
         </form>
       } @else if (!busy()) {
-        <button type="button" (click)="load()">Try again</button>
+        <button type="button" class="m3-btn-tonal self-start" (click)="load()">Try again</button>
       }
     </section>
   `,
 })
 export class ProfilePage {
   private readonly api = inject(AccountApi);
+  private readonly avatars = inject(AvatarCache);
   private readonly destroy = inject(DestroyRef);
+  private readonly userId = signal<string | null>(null);
   private readonly model = signal({ displayName: '', username: '' });
   protected readonly fields = form(this.model, (path) => {
     required(path.displayName);
@@ -96,6 +125,7 @@ export class ProfilePage {
   protected load() {
     return this.work('Could not load your profile.', async () => {
       const profile = await this.api.profile();
+      this.userId.set(profile.id);
       this.model.set({ username: profile.username, displayName: profile.displayName });
       this.hasAvatar.set(profile.hasAvatar);
       this.loaded.set(true);
@@ -120,6 +150,7 @@ export class ProfilePage {
       await this.api.upload(file);
       this.hasAvatar.set(true);
       input.value = '';
+      if (this.userId()) this.avatars.invalidate(this.userId()!);
       await this.loadAvatar();
       this.status.set('Avatar updated.');
     });
@@ -129,6 +160,7 @@ export class ProfilePage {
     return this.work('Could not remove your avatar.', async () => {
       await this.api.removeAvatar();
       this.hasAvatar.set(false);
+      if (this.userId()) this.avatars.invalidate(this.userId()!);
       this.replaceAvatar(null);
       this.status.set('Avatar removed.');
     });
