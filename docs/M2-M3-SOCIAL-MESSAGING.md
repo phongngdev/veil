@@ -24,7 +24,7 @@ All paths use the `/api/v1` prefix and require `Authorization: Bearer <accessTok
 | `PATCH /users/me/privacy` | JSON with at least one privacy field. Returns updated preferences. |
 | `GET /users/search?q=&limit=20` | Searches discoverable, non-blocked users (2–64 chars). Returns `id`, `username`, `displayName`, `hasAvatar`, `relationship`, and `requestId`. |
 | `GET /users/{userId}/avatar` | Returns `image/png` bytes or `404` (including when blocked either way). |
-| `GET /friends` | Returns friends with `online` presence filtered by `showOnlineStatus`. |
+| `GET /friends` | Returns friends with `online` and `presenceStatus` (`online`, `away`, `offline`) filtered by `showOnlineStatus`. |
 | `DELETE /friends/{userId}` | Unfriends the user (`204`). |
 | `GET /friends/requests` | Returns `{ incoming, outgoing }`. |
 | `POST /friends/requests` | JSON `{ targetUserId }`. Returns `201` (`status: "pending"`) or `200` (`status: "accepted"` on mutual request). Returns `403` `cannot_add_user` if blocked or disallowed. |
@@ -57,6 +57,7 @@ All paths use the `/api/v1` prefix and require `Authorization: Bearer <accessTok
 | `message.send` | `{ conversationId, clientMessageId, body }` |
 | `typing.start` / `typing.stop` | `{ conversationId }` |
 | `receipt.delivered` / `receipt.read` | `{ conversationId, seq }` |
+| `presence.status` | `{ status: "online" \| "away" }` |
 
 ### Server-to-client frames
 
@@ -69,7 +70,7 @@ All paths use the `/api/v1` prefix and require `Authorization: Bearer <accessTok
 | `message.new` | `{ message }` |
 | `typing.update` | `{ conversationId, userId, typing }` |
 | `receipt.update` | `{ conversationId, userId, deliveredSeq, readSeq }` |
-| `presence.update` | `{ userId, online }` |
+| `presence.update` | `{ userId, online, status }` |
 | `social.friend_request.received` | Friend request object |
 | `social.friend_request.accepted` | `{ requestId, accepterId, requesterId }` |
 | `social.friend_request.rejected` | `{ requestId }` |

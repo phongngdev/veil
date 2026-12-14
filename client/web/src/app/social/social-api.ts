@@ -2,6 +2,8 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Service } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
+export type PresenceStatus = 'online' | 'away' | 'offline';
+
 export interface UserSummary {
   id: string;
   username: string;
@@ -19,6 +21,7 @@ export interface UserSearchResult extends UserSummary {
 export interface FriendView extends UserSummary {
   friendsSince: string;
   online: boolean;
+  presenceStatus?: PresenceStatus;
 }
 
 export interface FriendRequestView {

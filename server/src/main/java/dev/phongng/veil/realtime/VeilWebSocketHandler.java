@@ -59,7 +59,8 @@ class VeilWebSocketHandler extends TextWebSocketHandler {
 	record TypingUpdatePayload(UUID conversationId, UUID userId, boolean typing) {}
 	record ReceiptPayload(UUID conversationId, long seq) {}
 	record ReceiptUpdatePayload(UUID conversationId, UUID userId, long deliveredSeq, Long readSeq) {}
-	record PresenceUpdatePayload(UUID userId, boolean online) {}
+	record PresenceStatusPayload(String status) {}
+	record PresenceUpdatePayload(UUID userId, boolean online, String status) {}
 
 	@Override
 	public void afterConnectionEstablished(WebSocketSession session) {
@@ -71,10 +72,11 @@ class VeilWebSocketHandler extends TextWebSocketHandler {
 		registry.register(session, principal, connectionId);
 		registry.sendToConnection(connectionId, envelope("hello", null,
 				new HelloPayload(connectionId, principal.userId(), HEARTBEAT_INTERVAL_MS)));
-		boolean becameOnline = presence.connect(principal.userId(), connectionId);
-		if (becameOnline && privacy.showsOnlineStatus(principal.userId())) {
-			broadcastPresence(principal.userId(), true);
-		}
+		presence.connect(principal.userId(), connectionId).ifPresent(nextStatus -> {
+			if (privacy.showsOnlineStatus(principal.userId())) {
+				broadcastPresence(principal.userId(), nextStatus);
+			}
+		});
 	}
 
 	@Override
@@ -108,6 +110,7 @@ class VeilWebSocketHandler extends TextWebSocketHandler {
 				case "typing.stop" -> handleTyping(principal, frame, false);
 				case "receipt.delivered" -> handleReceipt(principal, frame, false);
 				case "receipt.read" -> handleReceipt(principal, frame, true);
+				case "presence.status" -> handlePresenceStatus(principal, connectionId, frame);
 				default -> sendError(connectionId, frame.requestId(), "unsupported_type", "Unsupported message type.");
 			}
 		}
@@ -134,16 +137,19 @@ class VeilWebSocketHandler extends TextWebSocketHandler {
 			return;
 		}
 		registry.unregister(connectionId);
-		boolean becameOffline = presence.disconnect(principal.userId(), connectionId);
-		if (becameOffline && privacy.showsOnlineStatus(principal.userId())) {
-			broadcastPresence(principal.userId(), false);
-		}
+		presence.disconnect(principal.userId(), connectionId).ifPresent(nextStatus -> {
+			if (privacy.showsOnlineStatus(principal.userId())) {
+				broadcastPresence(principal.userId(), nextStatus);
+			}
+		});
 	}
 
 	@EventListener
 	void onPrivacyPresenceChanged(PrivacyService.PrivacyPresenceChanged event) {
-		if (presence.hasActiveConnections(event.userId())) {
-			broadcastPresence(event.userId(), event.showOnlineStatus());
+		String effective = presence.currentEffectiveStatus(event.userId());
+		if (!PresenceService.STATUS_OFFLINE.equals(effective)) {
+			broadcastPresence(event.userId(),
+					event.showOnlineStatus() ? effective : PresenceService.STATUS_OFFLINE);
 		}
 	}
 
@@ -216,11 +222,26 @@ class VeilWebSocketHandler extends TextWebSocketHandler {
 		}
 	}
 
-	private void broadcastPresence(UUID userId, boolean online) {
+	private void handlePresenceStatus(Sessions.Principal principal, UUID connectionId, InboundFrame frame)
+			throws JacksonException {
+		PresenceStatusPayload payload = decodePayload(frame.payload(), PresenceStatusPayload.class);
+		String status = payload.status();
+		if (!PresenceService.STATUS_ONLINE.equals(status) && !PresenceService.STATUS_AWAY.equals(status)) {
+			throw ApiProblem.field("status", "Status must be 'online' or 'away'.");
+		}
+		presence.setStatus(principal.userId(), connectionId, status).ifPresent(nextStatus -> {
+			if (privacy.showsOnlineStatus(principal.userId())) {
+				broadcastPresence(principal.userId(), nextStatus);
+			}
+		});
+	}
+
+	private void broadcastPresence(UUID userId, String status) {
 		List<UUID> friends = social.friendIds(userId);
 		if (!friends.isEmpty()) {
+			boolean online = !PresenceService.STATUS_OFFLINE.equals(status);
 			registry.sendToUsers(friends, envelope("presence.update", null,
-					new PresenceUpdatePayload(userId, online)));
+					new PresenceUpdatePayload(userId, online, status)));
 		}
 	}
 

@@ -42,6 +42,7 @@
 
   --md-success: light-dark(#146c2e, #6dd58c);
   --md-on-success: light-dark(#ffffff, #003914);
+  --md-away: light-dark(#b26a00, #ffb74d);
 
   --md-scrim: rgba(0, 0, 0, 0.45);
   font-family:
@@ -83,6 +84,7 @@
 
   --color-success: var(--md-success);
   --color-on-success: var(--md-on-success);
+  --color-away: var(--md-away);
 }
 
 @layer base {

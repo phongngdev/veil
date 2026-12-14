@@ -1,6 +1,7 @@
 import { computed, DestroyRef, effect, inject, Service, signal } from '@angular/core';
 import { Auth } from '../account/auth';
 import { WsClient, WsEnvelope } from '../core/ws-client';
+import { PresenceStatus } from '../social/social-api';
 import { ChatApi, ConversationView, MessageView } from './chat-api';
 
 export interface ChatMessageItem {
@@ -306,12 +307,21 @@ export class ChatStore {
         break;
       }
       case 'presence.update': {
-        const payload = event.payload as { userId?: string; online?: boolean };
+        const payload = event.payload as {
+          userId?: string;
+          online?: boolean;
+          status?: PresenceStatus;
+        };
         if (payload?.userId && typeof payload.online === 'boolean') {
+          const nextStatus: PresenceStatus =
+            payload.status ?? (payload.online ? 'online' : 'offline');
           this.conversations.update((list) =>
             list.map((conv) =>
               conv.peer.id === payload.userId
-                ? { ...conv, peer: { ...conv.peer, online: payload.online! } }
+                ? {
+                    ...conv,
+                    peer: { ...conv.peer, online: payload.online!, presenceStatus: nextStatus },
+                  }
                 : conv,
             ),
           );

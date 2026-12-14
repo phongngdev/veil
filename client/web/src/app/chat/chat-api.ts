@@ -1,10 +1,11 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Service } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { UserSummary } from '../social/social-api';
+import { PresenceStatus, UserSummary } from '../social/social-api';
 
 export interface ConversationPeer extends UserSummary {
   online: boolean;
+  presenceStatus?: PresenceStatus;
 }
 
 export interface MessageView {

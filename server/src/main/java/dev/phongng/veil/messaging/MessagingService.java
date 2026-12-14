@@ -45,7 +45,8 @@ public class MessagingService {
 		this.clock = clock;
 	}
 
-	public record ConversationPeer(UUID id, String username, String displayName, boolean hasAvatar, boolean online) {}
+	public record ConversationPeer(UUID id, String username, String displayName, boolean hasAvatar,
+			boolean online, String presenceStatus) {}
 
 	public record MessageView(UUID id, UUID conversationId, long seq, UUID senderId,
 			UUID clientMessageId, String body, OffsetDateTime createdAt) {}
@@ -114,11 +115,14 @@ public class MessagingService {
 				friendPeerIds.add(r.peerId());
 			}
 		}
-		Set<UUID> onlinePeers = presence.onlineUserIds(friendPeerIds);
+		Map<UUID, String> statuses = presence.presenceStatuses(friendPeerIds);
 
 		return rows.stream().map(r -> {
 			boolean canSend = canSendMap.getOrDefault(r.peerId(), false);
-			boolean online = canSend && onlinePeers.contains(r.peerId());
+			String presenceStatus = canSend
+					? statuses.getOrDefault(r.peerId(), PresenceService.STATUS_OFFLINE)
+					: PresenceService.STATUS_OFFLINE;
+			boolean online = !PresenceService.STATUS_OFFLINE.equals(presenceStatus);
 			MessageView lastMsg = r.msgId() == null ? null : new MessageView(
 					r.msgId(), r.convId(), r.msgSeq(), r.msgSenderId(), r.msgClientId(), r.msgBody(), r.msgCreatedAt());
 			long unread = Math.max(0L, r.lastSeq() - r.myLastReadSeq());
@@ -126,7 +130,8 @@ public class MessagingService {
 			return new ConversationView(
 					r.convId(),
 					r.kind(),
-					new ConversationPeer(r.peerId(), r.peerUsername(), r.peerDisplayName(), r.peerHasAvatar(), online),
+					new ConversationPeer(r.peerId(), r.peerUsername(), r.peerDisplayName(),
+							r.peerHasAvatar(), online, presenceStatus),
 					canSend,
 					lastMsg,
 					unread,

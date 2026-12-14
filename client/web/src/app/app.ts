@@ -1,18 +1,151 @@
-import { Component, inject } from '@angular/core';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { Component, computed, effect, ElementRef, inject, signal, viewChild } from '@angular/core';
+import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { AccountApi } from './account/account-api';
 import { Auth } from './account/auth';
 import { ChatStore } from './chat/chat-store';
+import { PresenceTracker } from './core/presence-tracker';
 import { ThemeService } from './core/theme';
+import { UserAvatar } from './core/user-avatar';
 import { SocialStore } from './social/social-store';
 
 @Component({
-  imports: [RouterLink, RouterLinkActive, RouterOutlet],
+  imports: [RouterLink, RouterLinkActive, RouterOutlet, UserAvatar],
   selector: 'app-root',
   templateUrl: './app.html',
+  host: {
+    '(window:click)': 'closeMenu()',
+    '(window:keydown)': 'onGlobalKeydown($event)',
+  },
 })
 export class App {
   protected readonly auth = inject(Auth);
+  protected readonly account = inject(AccountApi);
   protected readonly theme = inject(ThemeService);
   protected readonly social = inject(SocialStore);
   protected readonly chat = inject(ChatStore);
+  protected readonly presence = inject(PresenceTracker);
+  private readonly router = inject(Router);
+
+  private readonly shortcutsDialog = viewChild<ElementRef<HTMLDialogElement>>('shortcutsDialog');
+
+  protected readonly menuOpen = signal(false);
+  protected readonly statusText = computed(() => {
+    switch (this.presence.effectiveStatus()) {
+      case 'online':
+        return 'Online';
+      case 'away':
+        return 'Away';
+      default:
+        return 'Offline';
+    }
+  });
+
+  protected readonly shortcuts = [
+    { keys: 'Alt + 1', action: 'Open Chats' },
+    { keys: 'Alt + 2', action: 'Open Friends' },
+    { keys: 'Alt + ,', action: 'Open Settings' },
+    { keys: 'Ctrl + /  or  ?', action: 'Keyboard shortcuts' },
+    { keys: 'Enter', action: 'Send message' },
+    { keys: 'Shift + Enter', action: 'New line in composer' },
+    { keys: 'Esc', action: 'Close menu or dialog' },
+  ];
+
+  constructor() {
+    effect(() => {
+      const state = this.auth.state();
+      if (state === 'signedIn') {
+        void this.account.profile().catch(() => {});
+      } else if (state === 'signedOut') {
+        this.menuOpen.set(false);
+        this.account.clearCachedProfile();
+      }
+    });
+  }
+
+  protected toggleMenu(event: MouseEvent): void {
+    event.stopPropagation();
+    this.menuOpen.update((open) => !open);
+  }
+
+  protected closeMenu(): void {
+    if (this.menuOpen()) {
+      this.menuOpen.set(false);
+    }
+  }
+
+  protected openSettings(): void {
+    this.menuOpen.set(false);
+    void this.router.navigate(['/settings']);
+  }
+
+  protected openShortcuts(): void {
+    this.menuOpen.set(false);
+    this.shortcutsDialog()?.nativeElement.showModal();
+  }
+
+  protected toggleAway(): void {
+    this.presence.setManualAway(!this.presence.manualAway());
+  }
+
+  protected toggleTheme(): void {
+    this.theme.toggle();
+  }
+
+  protected signOut(): void {
+    this.menuOpen.set(false);
+    void this.auth.logout();
+  }
+
+  protected onDialogBackdropClick(event: MouseEvent, dialog: HTMLDialogElement): void {
+    if ('closedBy' in HTMLDialogElement.prototype || event.target !== dialog) return;
+    const rect = dialog.getBoundingClientRect();
+    const inside =
+      rect.top <= event.clientY &&
+      event.clientY <= rect.top + rect.height &&
+      rect.left <= event.clientX &&
+      event.clientX <= rect.left + rect.width;
+    if (!inside) dialog.close();
+  }
+
+  protected onGlobalKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Escape') {
+      this.closeMenu();
+      return;
+    }
+    if (this.auth.state() !== 'signedIn') return;
+
+    if ((event.ctrlKey || event.metaKey) && event.key === '/') {
+      event.preventDefault();
+      this.openShortcuts();
+      return;
+    }
+
+    const target = event.target as HTMLElement | null;
+    const editing =
+      target !== null &&
+      (target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT' ||
+        target.isContentEditable);
+    if (editing) return;
+
+    if (event.altKey && !event.ctrlKey && !event.metaKey) {
+      if (event.key === '1') {
+        event.preventDefault();
+        void this.router.navigate(['/chats']);
+      } else if (event.key === '2') {
+        event.preventDefault();
+        void this.router.navigate(['/friends']);
+      } else if (event.key === ',') {
+        event.preventDefault();
+        void this.router.navigate(['/settings']);
+      }
+      return;
+    }
+
+    if (event.key === '?' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      event.preventDefault();
+      this.openShortcuts();
+    }
+  }
 }

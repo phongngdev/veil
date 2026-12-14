@@ -95,11 +95,13 @@ type FriendsTab = 'friends' | 'requests' | 'search' | 'blocked';
                     [hasAvatar]="friend.hasAvatar"
                     [showPresence]="true"
                     [online]="friend.online"
+                    [presenceStatus]="friend.presenceStatus ?? null"
                   />
                   <div class="min-w-0">
                     <p class="truncate font-semibold">{{ friend.displayName }}</p>
                     <p class="truncate text-sm text-on-surface-variant">
-                      &#64;{{ friend.username }} · {{ friend.online ? 'Online' : 'Offline' }}
+                      &#64;{{ friend.username }} ·
+                      {{ statusLabel(friend.presenceStatus, friend.online) }}
                     </p>
                   </div>
                 </div>
@@ -418,6 +420,12 @@ export class FriendsPage {
     inject(DestroyRef).onDestroy(() => {
       if (this.debounceTimer !== undefined) clearTimeout(this.debounceTimer);
     });
+  }
+
+  protected statusLabel(status: string | undefined, online: boolean): string {
+    const resolved = status ?? (online ? 'online' : 'offline');
+    if (resolved === 'away') return 'Away';
+    return resolved === 'online' ? 'Online' : 'Offline';
   }
 
   protected tabClass(target: FriendsTab): string {

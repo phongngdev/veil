@@ -78,6 +78,7 @@ import { ChatMessageItem, ChatStore } from './chat-store';
                 [hasAvatar]="conv.peer.hasAvatar"
                 [showPresence]="conv.canSend"
                 [online]="conv.peer.online"
+                [presenceStatus]="conv.peer.presenceStatus ?? null"
               />
               <div class="min-w-0 flex-1">
                 <div class="flex items-baseline justify-between gap-2">
@@ -145,6 +146,7 @@ import { ChatMessageItem, ChatStore } from './chat-store';
                 [hasAvatar]="conv.peer.hasAvatar"
                 [showPresence]="conv.canSend"
                 [online]="conv.peer.online"
+                [presenceStatus]="conv.peer.presenceStatus ?? null"
               />
               <div class="min-w-0">
                 <h2 class="truncate text-base font-semibold">{{ conv.peer.displayName }}</h2>
@@ -155,7 +157,7 @@ import { ChatMessageItem, ChatStore } from './chat-store';
                   } @else if (chat.activePeerTyping()) {
                     Typing…
                   } @else {
-                    {{ conv.peer.online ? 'Online' : 'Offline' }}
+                    {{ peerStatusLabel(conv.peer.presenceStatus, conv.peer.online) }}
                   }
                 </p>
               </div>
@@ -418,6 +420,12 @@ export class ChatsPage {
         queueMicrotask(() => this.scrollToBottom());
       }
     });
+  }
+
+  protected peerStatusLabel(status: string | undefined, online: boolean): string {
+    const resolved = status ?? (online ? 'online' : 'offline');
+    if (resolved === 'away') return 'Away';
+    return resolved === 'online' ? 'Online' : 'Offline';
   }
 
   protected isMine(msg: ChatMessageItem): boolean {

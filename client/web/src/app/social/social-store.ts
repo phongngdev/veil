@@ -5,6 +5,7 @@ import {
   BlockedUserView,
   FriendRequestView,
   FriendView,
+  PresenceStatus,
   PrivacyPreferences,
   SocialApi,
 } from './social-api';
@@ -46,11 +47,19 @@ export class SocialStore {
           this.initialHelloSeen = true;
           break;
         case 'presence.update': {
-          const payload = event.payload as { userId?: string; online?: boolean };
+          const payload = event.payload as {
+            userId?: string;
+            online?: boolean;
+            status?: PresenceStatus;
+          };
           if (payload.userId && typeof payload.online === 'boolean') {
+            const nextStatus: PresenceStatus =
+              payload.status ?? (payload.online ? 'online' : 'offline');
             this.friends.update((list) =>
               list.map((friend) =>
-                friend.id === payload.userId ? { ...friend, online: payload.online! } : friend,
+                friend.id === payload.userId
+                  ? { ...friend, online: payload.online!, presenceStatus: nextStatus }
+                  : friend,
               ),
             );
           }

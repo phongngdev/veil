@@ -3,8 +3,8 @@ package dev.phongng.veil.social;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.context.ApplicationEventPublisher;
@@ -37,7 +37,7 @@ public class SocialService {
 	public record UserSearchResult(UUID id, String username, String displayName, boolean hasAvatar,
 			String relationship, UUID requestId) {}
 	public record FriendView(UUID id, String username, String displayName, boolean hasAvatar,
-			OffsetDateTime friendsSince, boolean online) {}
+			OffsetDateTime friendsSince, boolean online, String presenceStatus) {}
 	public record FriendRequestView(UUID id, UserSummary peer, OffsetDateTime createdAt) {}
 	public record FriendRequestsView(List<FriendRequestView> incoming, List<FriendRequestView> outgoing) {}
 	public record FriendRequestResult(String status, FriendRequestView request, FriendView friend) {}
@@ -196,8 +196,9 @@ public class SocialService {
 				db.sql("DELETE FROM friend_requests WHERE id = ?").param(reqId).update();
 				db.sql("INSERT INTO friendships (user_low, user_high, created_at) VALUES (?, ?, ?)")
 						.params(low(senderId, targetUserId), high(senderId, targetUserId), now).update();
+				String statusValue = presence.statusForUser(targetUserId);
 				var friend = new FriendView(target.id(), target.username(), target.displayName(),
-						target.hasAvatar(), now, presence.isOnline(targetUserId));
+						target.hasAvatar(), now, !PresenceService.STATUS_OFFLINE.equals(statusValue), statusValue);
 				return new Outcome(new FriendRequestResult("accepted", null, friend),
 						new SocialEvent.FriendRequestAccepted(senderId, targetUserId, reqId));
 			}
@@ -245,8 +246,9 @@ public class SocialService {
 					ON CONFLICT DO NOTHING
 					""").params(low(userId, senderId), high(userId, senderId), now).update();
 			UserSummary peer = findUserSummary(senderId).orElseThrow(ApiProblem::missing);
+			String statusValue = presence.statusForUser(senderId);
 			var view = new FriendView(peer.id(), peer.username(), peer.displayName(),
-					peer.hasAvatar(), now, presence.isOnline(senderId));
+					peer.hasAvatar(), now, !PresenceService.STATUS_OFFLINE.equals(statusValue), statusValue);
 			return new Outcome(view, new SocialEvent.FriendRequestAccepted(userId, senderId, requestId));
 		});
 		if (outcome != null) {
@@ -297,10 +299,12 @@ public class SocialService {
 				.query((rs, row) -> new Row(rs.getObject(1, UUID.class), rs.getString(2),
 						rs.getString(3), rs.getBoolean(4), rs.getObject(5, OffsetDateTime.class)))
 				.list();
-		Set<UUID> onlineIds = presence.onlineUserIds(rows.stream().map(Row::id).toList());
-		return rows.stream().map(r -> new FriendView(
-				r.id(), r.username(), r.displayName(), r.hasAvatar(), r.since(), onlineIds.contains(r.id())))
-				.toList();
+		Map<UUID, String> statuses = presence.presenceStatuses(rows.stream().map(Row::id).toList());
+		return rows.stream().map(r -> {
+			String presenceStatus = statuses.getOrDefault(r.id(), PresenceService.STATUS_OFFLINE);
+			return new FriendView(r.id(), r.username(), r.displayName(), r.hasAvatar(), r.since(),
+					!PresenceService.STATUS_OFFLINE.equals(presenceStatus), presenceStatus);
+		}).toList();
 	}
 
 	public void removeFriend(UUID userId, UUID targetUserId) {

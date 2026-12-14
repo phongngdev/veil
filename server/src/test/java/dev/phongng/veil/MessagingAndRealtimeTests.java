@@ -124,6 +124,7 @@ class MessagingAndRealtimeTests {
 
 		JsonNode presenceOn = aliceWsListener.awaitType("presence.update");
 		assertThat(presenceOn.get("payload").get("online").asBoolean()).isTrue();
+		assertThat(presenceOn.get("payload").get("status").asString()).isEqualTo("online");
 
 		// Heartbeat ping -> pong
 		aliceWs.sendText(json.writeValueAsString(Map.of(
@@ -131,13 +132,30 @@ class MessagingAndRealtimeTests {
 		JsonNode pong = aliceWsListener.awaitType("pong");
 		assertThat(pong.get("requestId").asString()).isEqualTo("p-1");
 
-		// Friends list shows Bob online, then hiding online status pushes presence.update(false)
+		// Bob goes away -> Alice receives presence.update(status: away) and GET /friends reflects it
+		bobWs.sendText(json.writeValueAsString(Map.of(
+				"type", "presence.status", "requestId", "st-1", "payload", Map.of("status", "away"))), true);
+		JsonNode presenceAway = aliceWsListener.awaitType("presence.update");
+		assertThat(presenceAway.get("payload").get("online").asBoolean()).isTrue();
+		assertThat(presenceAway.get("payload").get("status").asString()).isEqualTo("away");
+
+		JsonNode friendsAway = json.readTree(getJson("/api/v1/friends", alice.accessToken()).body());
+		assertThat(friendsAway.get(0).get("presenceStatus").asString()).isEqualTo("away");
+
+		// Bob returns online
+		bobWs.sendText(json.writeValueAsString(Map.of(
+				"type", "presence.status", "requestId", "st-2", "payload", Map.of("status", "online"))), true);
+		JsonNode presenceBack = aliceWsListener.awaitType("presence.update");
+		assertThat(presenceBack.get("payload").get("status").asString()).isEqualTo("online");
+
+		// Friends list shows Bob online, then hiding online status pushes presence.update(false, offline)
 		JsonNode friendsList = json.readTree(getJson("/api/v1/friends", alice.accessToken()).body());
 		assertThat(friendsList.get(0).get("online").asBoolean()).isTrue();
 
 		patchJson("/api/v1/users/me/privacy", bob.accessToken(), Map.of("showOnlineStatus", false));
 		JsonNode presenceOff = aliceWsListener.awaitType("presence.update");
 		assertThat(presenceOff.get("payload").get("online").asBoolean()).isFalse();
+		assertThat(presenceOff.get("payload").get("status").asString()).isEqualTo("offline");
 
 		// Send message #1 and verify duplicate prevention with same clientMessageId
 		UUID clientMsg1 = UUID.randomUUID();
