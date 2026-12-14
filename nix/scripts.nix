@@ -13,7 +13,7 @@ let
 in
 [
   (command "vdev" ''
-    exec ${pkgs.process-compose}/bin/process-compose up -f nix/process-compose.yaml "$@"
+    exec ${pkgs.process-compose}/bin/process-compose up --no-server -f nix/process-compose.yaml "$@"
   '')
   (command "vweb" ''
     cd client/web
@@ -21,7 +21,7 @@ in
   '')
   (command "vserver" ''
     cd server
-    exec ./mvnw spring-boot:run "$@"
+    SPRING_PROFILES_ACTIVE="''${SPRING_PROFILES_ACTIVE:-dev}" exec ./mvnw spring-boot:run "$@"
   '')
   (command "vmobile" ''
     cd client/mobile

@@ -12,19 +12,21 @@
     in
     {
       devShells.${system}.default = pkgs.mkShell {
-        packages = (with pkgs; [
-          nodejs_24
-          pnpm
-          curl
-          wget
-          maven
-          git
-          jdk25
-          flutter
+        packages =
+          (with pkgs; [
+            nodejs_24
+            pnpm
+            curl
+            wget
+            maven
+            git
+            jdk25
+            flutter
 
-          nixd
-          nil
-        ]) ++ commands;
+            nixd
+            nil
+          ])
+          ++ commands;
       };
     };
 }

@@ -1,24 +1,18 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { Auth } from './account/auth';
 import { App } from './app';
 
 describe('App', () => {
-  beforeEach(async () => {
-    await TestBed.configureTestingModule({
+  it('renders the Veil shell and session restoration status', () => {
+    TestBed.configureTestingModule({
       imports: [App],
-    })
-      .compileComponents();
-  });
-
-  it('should create the app', () => {
+      providers: [provideRouter([]), { provide: Auth, useValue: { state: () => 'restoring' } }],
+    });
     const fixture = TestBed.createComponent(App);
-    const app = fixture.componentInstance;
-    expect(app).toBeTruthy();
-  });
-
-  it('should render title', async () => {
-    const fixture = TestBed.createComponent(App);
-    await fixture.whenStable();
-    const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.querySelector('h1')?.textContent).toContain('Hello, web');
+    fixture.detectChanges();
+    const shell = fixture.nativeElement as HTMLElement;
+    expect(shell.querySelector('header a')?.textContent).toContain('Veil');
+    expect(shell.querySelector('[role=status]')?.textContent).toContain('Restoring session');
   });
 });

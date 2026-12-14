@@ -2,10 +2,27 @@ spring:
   application:
     name: server
 
+  autoconfigure:
+    exclude: org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
+
   docker:
     compose:
       file: ../infra/compose.yaml
       lifecycle-management: start-only
 
+  flyway:
+    connect-retries: 10
+
   jpa:
     open-in-view: false
+    hibernate:
+      ddl-auto: validate
+
+  mvc:
+    problemdetails:
+      enabled: true
+
+  servlet:
+    multipart:
+      max-file-size: 2MB
+      max-request-size: 3MB

@@ -1,3 +1,65 @@
-/* You can add global styles to this file, and also import other style files */
-
 @import 'tailwindcss';
+
+@layer base {
+  body {
+    @apply bg-slate-100 text-slate-950;
+  }
+
+  a {
+    @apply text-indigo-800 underline underline-offset-4;
+  }
+
+  button {
+    @apply min-h-11 cursor-pointer rounded-lg bg-indigo-800 px-4 py-2 font-semibold text-white disabled:cursor-wait disabled:opacity-60;
+  }
+
+  input {
+    @apply w-full rounded-lg border border-slate-500 bg-white px-3 py-2;
+  }
+
+  :where(a, button, input):focus-visible {
+    @apply outline-2 outline-offset-4 outline-indigo-700;
+  }
+
+  h1 {
+    @apply text-3xl font-bold tracking-tight;
+  }
+
+  h2 {
+    @apply text-lg font-semibold;
+  }
+}
+
+@layer components {
+  .account-card {
+    @apply flex flex-col gap-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8;
+  }
+
+  .account-card form {
+    @apply flex flex-col gap-3;
+  }
+
+  .account-card input {
+    @apply mb-1;
+  }
+
+  .account-card label {
+    @apply font-medium;
+  }
+
+  .secondary {
+    @apply border border-indigo-800 bg-white text-indigo-900;
+  }
+
+  .hint {
+    @apply text-sm text-slate-700;
+  }
+
+  .error {
+    @apply rounded-lg bg-red-50 p-3 text-red-900;
+  }
+
+  .notice {
+    @apply space-y-2 rounded-lg bg-slate-100 p-3;
+  }
+}

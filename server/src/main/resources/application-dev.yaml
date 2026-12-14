@@ -1,0 +1,4 @@
+veil:
+  auth:
+    secure-cookies: false
+    web-origin: http://localhost:4200
