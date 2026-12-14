@@ -1,0 +1,104 @@
+package dev.phongng.veil.users;
+
+import java.util.Locale;
+import java.util.UUID;
+
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.dao.DuplicateKeyException;
+
+import dev.phongng.veil.api.ApiProblem;
+
+@Service
+public class Accounts {
+	private final JdbcClient db;
+	private final PasswordEncoder passwords;
+	private final String dummyHash;
+
+	public Accounts(JdbcClient db, PasswordEncoder passwords) {
+		this.db = db;
+		this.passwords = passwords;
+		this.dummyHash = passwords.encode(UUID.randomUUID().toString());
+	}
+
+	public record Profile(UUID id, String username, String displayName, boolean hasAvatar) {}
+	private record Credentials(UUID id, String hash) {}
+
+	public static String normalize(String username) {
+		return username == null ? "" : username.strip().toLowerCase(Locale.ROOT);
+	}
+
+	public Profile register(String username, String password, String displayName) {
+		username = validUsername(username);
+		displayName = validDisplayName(displayName);
+		if (password == null || password.length() > 256
+				|| password.codePointCount(0, password.length()) < 15
+				|| password.codePointCount(0, password.length()) > 128) {
+			throw ApiProblem.field("password", "Use 15 to 128 characters.");
+		}
+		UUID id = UUID.randomUUID();
+		try {
+			db.sql("INSERT INTO users VALUES (?, ?, ?, ?)").params(id, username, displayName,
+					passwords.encode(password)).update();
+		}
+		catch (DuplicateKeyException ex) {
+			throw ApiProblem.usernameTaken();
+		}
+		return new Profile(id, username, displayName, false);
+	}
+
+	public UUID authenticate(String username, String password) {
+		if (password == null || password.length() > 256) {
+			throw ApiProblem.unauthorized();
+		}
+		var credentials = db.sql("SELECT id, password_hash FROM users WHERE username = ?")
+				.param(normalize(username)).query((rs, row) ->
+						new Credentials(rs.getObject(1, UUID.class), rs.getString(2))).optional();
+		boolean matches = passwords.matches(password, credentials.map(Credentials::hash).orElse(dummyHash));
+		if (!matches || credentials.isEmpty()) {
+			throw ApiProblem.unauthorized();
+		}
+		return credentials.get().id();
+	}
+
+	public Profile profile(UUID id) {
+		return db.sql("""
+				SELECT u.id, u.username, u.display_name, a.user_id IS NOT NULL
+				FROM users u LEFT JOIN user_avatars a ON a.user_id = u.id WHERE u.id = ?
+				""").param(id).query((rs, row) -> new Profile(rs.getObject(1, UUID.class),
+						rs.getString(2), rs.getString(3), rs.getBoolean(4))).single();
+	}
+
+	public Profile update(UUID id, String username, String displayName) {
+		if (username == null && displayName == null) {
+			throw ApiProblem.field("profile", "Provide a username or display name.");
+		}
+		try {
+			db.sql("UPDATE users SET username = COALESCE(?, username), display_name = COALESCE(?, display_name) WHERE id = ?")
+					.param(username == null ? null : validUsername(username))
+					.param(displayName == null ? null : validDisplayName(displayName))
+					.param(id).update();
+		}
+		catch (DuplicateKeyException ex) {
+			throw ApiProblem.usernameTaken();
+		}
+		return profile(id);
+	}
+
+	private static String validUsername(String input) {
+		String username = normalize(input);
+		if (!username.matches("[a-z0-9_]{3,32}")) {
+			throw ApiProblem.field("username", "Use 3 to 32 letters, numbers, or underscores.");
+		}
+		return username;
+	}
+
+	private static String validDisplayName(String input) {
+		String value = input == null ? "" : input.strip();
+		if (value.isEmpty() || value.indexOf(0) >= 0 || value.codePointCount(0, value.length()) > 64) {
+			throw ApiProblem.field("displayName", "Use 1 to 64 characters.");
+		}
+		return value;
+	}
+}

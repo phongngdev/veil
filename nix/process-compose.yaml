@@ -3,3 +3,6 @@ processes:
     command: vweb
   server:
     command: vserver
+    shutdown:
+      signal: 2
+      timeout_seconds: 15

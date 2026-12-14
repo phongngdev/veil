@@ -39,6 +39,7 @@ The project emphasizes network programming, backend engineering, security, and c
 - [x] Define project roadmap and requirements.
 
 ### M1 — Authentication and User Management
+See [M1 authentication and API](M1-AUTHENTICATION.md) for the v0.2.0 contract and release verification.
 
 - [ ] User registration.
 - [ ] User authentication.
