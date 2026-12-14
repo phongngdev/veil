@@ -15,6 +15,7 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -27,17 +28,19 @@ public class Sessions {
 	private static final SecureRandom RANDOM = new SecureRandom();
 	private final JdbcClient db;
 	private final TransactionTemplate transaction;
+	private final ApplicationEventPublisher events;
 	private final Clock clock;
 	private final Duration accessLifetime;
 	private final Duration idleLifetime;
 	private final Duration absoluteLifetime;
 
-	public Sessions(JdbcClient db, TransactionTemplate transaction, Clock clock,
+	public Sessions(JdbcClient db, TransactionTemplate transaction, ApplicationEventPublisher events, Clock clock,
 			@Value("${veil.auth.access-lifetime:PT10M}") Duration accessLifetime,
 			@Value("${veil.auth.idle-lifetime:P7D}") Duration idleLifetime,
 			@Value("${veil.auth.absolute-lifetime:P30D}") Duration absoluteLifetime) {
 		this.db = db;
 		this.transaction = transaction;
+		this.events = events;
 		this.clock = clock;
 		this.accessLifetime = accessLifetime;
 		this.idleLifetime = idleLifetime;
@@ -45,6 +48,7 @@ public class Sessions {
 	}
 
 	public record Principal(UUID userId, UUID sessionId) {}
+	public record SessionRevoked(UUID sessionId) {}
 	public record Tokens(String accessToken, long expiresIn, UUID sessionId, String refreshToken,
 			OffsetDateTime refreshExpiresAt) {}
 	public record SessionView(UUID id, String clientType, OffsetDateTime createdAt,
@@ -53,8 +57,9 @@ public class Sessions {
 			OffsetDateTime absoluteExpiry, OffsetDateTime revokedAt) {}
 
 	public Tokens login(UUID user, String client, String previousRefresh) {
-		return transaction.execute(status -> {
-			logoutLocked(previousRefresh, client);
+		UUID[] revoked = new UUID[1];
+		Tokens tokens = transaction.execute(status -> {
+			revoked[0] = logoutLocked(previousRefresh, client);
 			var now = now();
 			var deadline = now.plus(absoluteLifetime);
 			var idle = earlier(now.plus(idleLifetime), deadline);
@@ -67,9 +72,14 @@ public class Sessions {
 			LOG.info("Session created id={} client={}", id, client);
 			return issue(id, now, idle);
 		});
+		if (revoked[0] != null) {
+			events.publishEvent(new SessionRevoked(revoked[0]));
+		}
+		return tokens;
 	}
 
 	public Tokens refresh(String token, String client) {
+		UUID[] revoked = new UUID[1];
 		Tokens tokens = transaction.execute(status -> {
 			var candidate = lockRefresh(token, client);
 			var now = now();
@@ -82,6 +92,7 @@ public class Sessions {
 			}
 			if (refresh.usedAt() != null) {
 				revokeLocked(refresh.sessionId(), now);
+				revoked[0] = refresh.sessionId();
 				LOG.warn("Refresh token reuse revoked session id={}", refresh.sessionId());
 				return null;
 			}
@@ -92,10 +103,23 @@ public class Sessions {
 					.params(now, idle, refresh.sessionId()).update();
 			return issue(refresh.sessionId(), now, idle);
 		});
+		if (revoked[0] != null) {
+			events.publishEvent(new SessionRevoked(revoked[0]));
+		}
 		if (tokens == null) {
 			throw ApiProblem.unauthorized();
 		}
 		return tokens;
+	}
+
+	public boolean isSessionActive(UUID sessionId) {
+		if (sessionId == null) {
+			return false;
+		}
+		return db.sql("""
+				SELECT 1 FROM auth_sessions
+				WHERE id = ? AND revoked_at IS NULL AND idle_expires_at > ?
+				""").params(sessionId, now()).query(Integer.class).optional().isPresent();
 	}
 
 	public Optional<Principal> authenticate(String token) {
@@ -133,20 +157,28 @@ public class Sessions {
 			throw ApiProblem.missing();
 		}
 		LOG.info("Session revoked id={}", id);
+		events.publishEvent(new SessionRevoked(id));
 	}
 
 	public void logout(String token, String client, UUID expectedSession) {
-		transaction.executeWithoutResult(status -> lockRefresh(token, client).ifPresent(refresh -> {
+		UUID revoked = transaction.execute(status -> lockRefresh(token, client).map(refresh -> {
 			if (expectedSession != null && !expectedSession.equals(refresh.sessionId())) {
 				throw new ApiProblem(HttpStatus.CONFLICT, "session_changed", "The active session changed.");
 			}
 			revokeLocked(refresh.sessionId(), now());
 			LOG.info("Session signed out id={}", refresh.sessionId());
-		}));
+			return refresh.sessionId();
+		}).orElse(null));
+		if (revoked != null) {
+			events.publishEvent(new SessionRevoked(revoked));
+		}
 	}
 
-	private void logoutLocked(String token, String client) {
-		lockRefresh(token, client).ifPresent(refresh -> revokeLocked(refresh.sessionId(), now()));
+	private UUID logoutLocked(String token, String client) {
+		return lockRefresh(token, client).map(refresh -> {
+			revokeLocked(refresh.sessionId(), now());
+			return refresh.sessionId();
+		}).orElse(null);
 	}
 
 	private Optional<Refresh> lockRefresh(String token, String client) {

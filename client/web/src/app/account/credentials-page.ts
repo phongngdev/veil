@@ -7,65 +7,101 @@ import { accountDestination, Auth } from './auth';
 @Component({
   imports: [FormField, RouterLink],
   template: `
-    <section class="account-card">
-      <h1>{{ registration ? 'Create your account' : 'Sign in' }}</h1>
-      @if (!registration && auth.state() === 'unavailable') {
-        <div class="notice">
-          <p>Veil could not restore your session.</p>
-          <button type="button" class="secondary" [disabled]="busy()" (click)="restore()">
-            Try restoring session again
-          </button>
+    <div class="mx-auto flex min-h-full max-w-md flex-col justify-center px-4 py-10">
+      <section class="m3-card flex flex-col gap-5">
+        <div class="flex flex-col gap-1">
+          <h1 class="text-2xl font-bold tracking-tight">
+            {{ registration ? 'Create your account' : 'Sign in to Veil' }}
+          </h1>
+          <p class="text-sm text-on-surface-variant">
+            {{
+              registration
+                ? 'Private real-time messaging across your devices.'
+                : 'Enter your credentials to continue.'
+            }}
+          </p>
         </div>
-      }
-      <form method="post" (submit)="submit($event)">
-        @if (registration) {
-          <label for="display-name">Display name</label>
-          <input id="display-name" autocomplete="nickname" [formField]="fields.displayName" />
+        @if (!registration && auth.state() === 'unavailable') {
+          <div class="m3-surface-card space-y-2">
+            <p class="text-sm">Veil could not restore your session.</p>
+            <button type="button" class="m3-btn-tonal" [disabled]="busy()" (click)="restore()">
+              Try restoring session again
+            </button>
+          </div>
         }
-        <label for="username">Username</label>
-        <input
-          id="username"
-          autocomplete="username"
-          autocapitalize="none"
-          autocorrect="off"
-          spellcheck="false"
-          [formField]="fields.username"
-        />
-        @if (registration) {
-          <p class="hint">3–32 letters, numbers or underscores.</p>
-        }
-        <label for="password">Password</label>
-        <input
-          id="password"
-          [type]="visible() ? 'text' : 'password'"
-          [attr.autocomplete]="registration ? 'new-password' : 'current-password'"
-          [attr.aria-describedby]="registration ? 'password-hint' : null"
-          [formField]="fields.password"
-        />
-        @if (registration) {
-          <p class="hint" id="password-hint">Use 15–128 characters.</p>
-        }
-        <button
-          type="button"
-          class="secondary self-start"
-          (click)="visible.update((value) => !value)"
-        >
-          {{ visible() ? 'Hide password' : 'Show password' }}
-        </button>
-        @if (error()) {
-          <p role="alert" class="error">{{ error() }}</p>
-        }
-        <button type="submit" [disabled]="busy()">
-          {{ busy() ? 'Please wait…' : registration ? 'Create account' : 'Sign in' }}
-        </button>
-      </form>
-      <a [routerLink]="registration ? '/login' : '/register'">
-        {{ registration ? 'Back to sign in' : 'Create an account' }}
-      </a>
-      @if (!registration && signedIn()) {
-        <a routerLink="/profile">Continue to your profile</a>
-      }
-    </section>
+        <form class="flex flex-col gap-3.5" method="post" (submit)="submit($event)">
+          @if (registration) {
+            <div class="flex flex-col gap-1.5">
+              <label for="display-name" class="text-sm font-medium">Display name</label>
+              <input
+                id="display-name"
+                class="m3-input"
+                autocomplete="nickname"
+                [formField]="fields.displayName"
+              />
+            </div>
+          }
+          <div class="flex flex-col gap-1.5">
+            <label for="username" class="text-sm font-medium">Username</label>
+            <input
+              id="username"
+              class="m3-input"
+              autocomplete="username"
+              autocapitalize="none"
+              autocorrect="off"
+              spellcheck="false"
+              [formField]="fields.username"
+            />
+            @if (registration) {
+              <p class="text-xs text-on-surface-variant">3–32 letters, numbers or underscores.</p>
+            }
+          </div>
+          <div class="flex flex-col gap-1.5">
+            <label for="password" class="text-sm font-medium">Password</label>
+            <div class="relative">
+              <input
+                id="password"
+                class="m3-input pr-12"
+                [type]="visible() ? 'text' : 'password'"
+                [attr.autocomplete]="registration ? 'new-password' : 'current-password'"
+                [attr.aria-describedby]="registration ? 'password-hint' : null"
+                [formField]="fields.password"
+              />
+              <button
+                type="button"
+                class="m3-icon-btn absolute top-1/2 right-1 -translate-y-1/2"
+                [attr.aria-label]="visible() ? 'Hide password' : 'Show password'"
+                [attr.aria-pressed]="visible()"
+                (click)="visible.update((value) => !value)"
+              >
+                <span class="material-symbols-rounded" aria-hidden="true">
+                  {{ visible() ? 'visibility_off' : 'visibility' }}
+                </span>
+              </button>
+            </div>
+            @if (registration) {
+              <p class="text-xs text-on-surface-variant" id="password-hint">
+                Use 15–128 characters.
+              </p>
+            }
+          </div>
+          @if (error()) {
+            <p role="alert" class="m3-error-banner">{{ error() }}</p>
+          }
+          <button type="submit" class="m3-btn-filled w-full" [disabled]="busy()">
+            {{ busy() ? 'Please wait…' : registration ? 'Create account' : 'Sign in' }}
+          </button>
+        </form>
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-sm">
+          <a [routerLink]="registration ? '/login' : '/register'">
+            {{ registration ? 'Back to sign in' : 'Create an account' }}
+          </a>
+          @if (!registration && signedIn()) {
+            <a routerLink="/chats">Continue to chats</a>
+          }
+        </div>
+      </section>
+    </div>
   `,
 })
 export class CredentialsPage {

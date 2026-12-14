@@ -7,7 +7,11 @@ import { accountDestination, Auth, authInterceptor } from './auth';
 describe('account authentication', () => {
   it('only accepts known account destinations after login', () => {
     expect(accountDestination('/sessions')).toBe('/sessions');
-    expect(accountDestination('//elsewhere.example')).toBe('/profile');
+    expect(accountDestination('/friends')).toBe('/friends');
+    expect(accountDestination('/chats/123e4567-e89b-12d3-a456-426614174000')).toBe(
+      '/chats/123e4567-e89b-12d3-a456-426614174000',
+    );
+    expect(accountDestination('//elsewhere.example')).toBe('/chats');
   });
 
   it('uses the coordinated refresh result, retries once, and scopes the bearer', async () => {

@@ -4,19 +4,24 @@ import { AccountApi, accountError, Session } from './account-api';
 import { Auth } from './auth';
 
 @Component({
+  selector: 'app-sessions-panel',
   imports: [DatePipe],
   template: `
-    <section class="account-card">
-      <h1>Active sessions</h1>
+    <section class="m3-card flex flex-col gap-5">
+      <h2 class="text-xl font-bold tracking-tight">Active sessions</h2>
       @if (error()) {
-        <p role="alert" class="error">{{ error() }}</p>
+        <p role="alert" class="m3-error-banner">{{ error() }}</p>
       }
-      <p role="status">{{ status() }}</p>
+      @if (status()) {
+        <p role="status" class="m3-status-banner">{{ status() }}</p>
+      } @else {
+        <p role="status" class="sr-only"></p>
+      }
       @if (sessions(); as entries) {
-        <ul class="space-y-4">
+        <ul class="space-y-3">
           @for (session of entries; track session.id) {
-            <li class="space-y-2 rounded-xl border border-slate-300 p-4">
-              <h2>
+            <li class="m3-surface-card space-y-2">
+              <h3 class="font-semibold">
                 {{
                   session.current
                     ? 'This session'
@@ -24,17 +29,26 @@ import { Auth } from './auth';
                       ? 'Web session'
                       : 'App session'
                 }}
-              </h2>
-              <p>Signed in {{ session.createdAt | date: 'medium' }}</p>
-              <p>Last refreshed {{ session.lastRefreshedAt | date: 'medium' }}</p>
+              </h3>
+              <p class="text-sm text-on-surface-variant">
+                Signed in {{ session.createdAt | date: 'medium' }}
+              </p>
+              <p class="text-sm text-on-surface-variant">
+                Last refreshed {{ session.lastRefreshedAt | date: 'medium' }}
+              </p>
               @if (session.current) {
-                <button type="button" class="secondary" [disabled]="busy()" (click)="logout()">
+                <button
+                  type="button"
+                  class="m3-btn-outlined"
+                  [disabled]="busy()"
+                  (click)="logout()"
+                >
                   Sign out
                 </button>
               } @else {
                 <button
                   type="button"
-                  class="secondary"
+                  class="m3-btn-outlined"
                   [disabled]="busy()"
                   (click)="ask(session, confirmation)"
                 >
@@ -43,24 +57,30 @@ import { Auth } from './auth';
               }
             </li>
           } @empty {
-            <li>No active sessions.</li>
+            <li class="text-sm text-on-surface-variant">No active sessions.</li>
           }
         </ul>
       }
-      <button type="button" class="secondary self-start" [disabled]="busy()" (click)="load()">
+      <button type="button" class="m3-btn-tonal self-start" [disabled]="busy()" (click)="load()">
         Refresh sessions
       </button>
       <dialog
         #confirmation
+        closedby="any"
         aria-labelledby="revoke-heading"
         aria-describedby="revoke-description"
-        class="m-auto w-[min(24rem,calc(100%-2rem))] rounded-xl p-6 backdrop:bg-slate-900/60"
+        class="m3-dialog"
+        (click)="onBackdropClick($event, confirmation)"
       >
-        <h2 id="revoke-heading">Revoke this session?</h2>
-        <p id="revoke-description" class="my-4">Veil will sign out on that browser or device.</p>
-        <form method="dialog" class="flex flex-row flex-wrap gap-3">
-          <button class="secondary" type="submit" autofocus>Cancel</button>
-          <button type="button" (click)="revoke(confirmation)">Revoke session</button>
+        <h3 id="revoke-heading" class="text-lg font-semibold">Revoke this session?</h3>
+        <p id="revoke-description" class="my-3 text-sm text-on-surface-variant">
+          Veil will sign out on that browser or device.
+        </p>
+        <form method="dialog" class="mt-4 flex flex-wrap justify-end gap-2">
+          <button class="m3-btn-text" type="submit" autofocus>Cancel</button>
+          <button type="button" class="m3-btn-danger" (click)="revoke(confirmation)">
+            Revoke session
+          </button>
         </form>
       </dialog>
     </section>
@@ -105,6 +125,17 @@ export class SessionsPage {
 
   protected logout() {
     return this.work('Could not sign out.', () => this.auth.logout());
+  }
+
+  protected onBackdropClick(event: MouseEvent, dialog: HTMLDialogElement) {
+    if ('closedBy' in HTMLDialogElement.prototype || event.target !== dialog) return;
+    const rect = dialog.getBoundingClientRect();
+    const inside =
+      rect.top <= event.clientY &&
+      event.clientY <= rect.top + rect.height &&
+      rect.left <= event.clientX &&
+      event.clientX <= rect.left + rect.width;
+    if (!inside) dialog.close();
   }
 
   private async work(fallback: string, operation: () => Promise<void>) {

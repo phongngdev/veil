@@ -1,0 +1,57 @@
+package dev.phongng.veil.messaging;
+
+import java.util.List;
+import java.util.UUID;
+
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import dev.phongng.veil.auth.Sessions;
+
+@RestController
+@RequestMapping("/api/v1/conversations")
+class ConversationsController {
+	private final MessagingService messaging;
+
+	ConversationsController(MessagingService messaging) {
+		this.messaging = messaging;
+	}
+
+	record OpenDirect(UUID peerUserId) {}
+	record MarkRead(long lastReadSeq) {}
+	record ReadState(UUID conversationId, long lastReadSeq, long deliveredSeq) {}
+
+	@GetMapping
+	List<MessagingService.ConversationView> list(@AuthenticationPrincipal Sessions.Principal principal) {
+		return messaging.listConversations(principal.userId());
+	}
+
+	@PostMapping(path = "/direct", consumes = "application/json")
+	MessagingService.ConversationView openDirect(@AuthenticationPrincipal Sessions.Principal principal,
+			@RequestBody OpenDirect body) {
+		return messaging.openDirectConversation(principal.userId(), body.peerUserId());
+	}
+
+	@GetMapping("/{conversationId}/messages")
+	MessagingService.MessagePage messages(@AuthenticationPrincipal Sessions.Principal principal,
+			@PathVariable UUID conversationId,
+			@RequestParam(required = false) Long beforeSeq,
+			@RequestParam(required = false) Long afterSeq,
+			@RequestParam(defaultValue = "50") int limit) {
+		return messaging.getMessages(principal.userId(), conversationId, beforeSeq, afterSeq, limit);
+	}
+
+	@PostMapping(path = "/{conversationId}/read", consumes = "application/json")
+	ReadState markRead(@AuthenticationPrincipal Sessions.Principal principal,
+			@PathVariable UUID conversationId,
+			@RequestBody MarkRead body) {
+		var event = messaging.markRead(principal.userId(), conversationId, body.lastReadSeq());
+		return new ReadState(conversationId, event.ownReadSeq(), event.deliveredSeq());
+	}
+}

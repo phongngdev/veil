@@ -41,33 +41,34 @@ The project emphasizes network programming, backend engineering, security, and c
 ### M1 — Authentication and User Management
 See [M1 authentication and API](M1-AUTHENTICATION.md) for the v0.2.0 contract and release verification.
 
-- [ ] User registration.
-- [ ] User authentication.
-- [ ] Access and refresh tokens.
-- [ ] Session management.
-- [ ] User profiles.
-- [ ] Authentication and authorization tests.
+- [x] User registration.
+- [x] User authentication.
+- [x] Access and refresh tokens.
+- [x] Session management.
+- [x] User profiles.
+- [x] Authentication and authorization tests.
 
 ### M2 — Social System
+See [M2 and M3 social system and messaging](M2-M3-SOCIAL-MESSAGING.md) for the v0.3.0 – v0.4.0 contract.
 
-- [ ] User discovery and search.
-- [ ] Friend requests.
-- [ ] Friend list management.
-- [ ] User blocking.
-- [ ] Privacy preferences.
+- [x] User discovery and search.
+- [x] Friend requests.
+- [x] Friend list management.
+- [x] User blocking.
+- [x] Privacy preferences.
 
 ### M3 — Real-time Messaging
 
-- [ ] WebSocket connection management.
-- [ ] Private conversations.
-- [ ] Real-time text messaging.
-- [ ] Persistent message history.
-- [ ] Online and offline presence.
-- [ ] Typing indicators.
-- [ ] Message delivery and read receipts.
-- [ ] Automatic reconnection.
-- [ ] Offline message synchronization.
-- [ ] Duplicate message prevention.
+- [x] WebSocket connection management.
+- [x] Private conversations.
+- [x] Real-time text messaging.
+- [x] Persistent message history.
+- [x] Online and offline presence.
+- [x] Typing indicators.
+- [x] Message delivery and read receipts.
+- [x] Automatic reconnection.
+- [x] Offline message synchronization.
+- [x] Duplicate message prevention.
 
 ### M4 — Group Conversations and Attachments
 

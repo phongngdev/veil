@@ -1,5 +1,5 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { inject, Service } from '@angular/core';
+import { inject, Service, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { Credentials } from './auth';
 
@@ -25,31 +25,48 @@ const sessionsUrl = '/api/v1/auth/sessions';
 @Service()
 export class AccountApi {
   private readonly http = inject(HttpClient);
+  private readonly profileState = signal<Profile | null>(null);
+
+  readonly currentProfile = this.profileState.asReadonly();
 
   register(body: Credentials & { displayName: string }) {
     return firstValueFrom(this.http.post<Profile>('/api/v1/auth/register', body));
   }
 
-  profile() {
-    return firstValueFrom(this.http.get<Profile>(profileUrl));
+  async profile() {
+    const profile = await firstValueFrom(this.http.get<Profile>(profileUrl));
+    this.profileState.set(profile);
+    return profile;
   }
 
-  update(body: Pick<Profile, 'username' | 'displayName'>) {
-    return firstValueFrom(this.http.patch<Profile>(profileUrl, body));
+  async update(body: Pick<Profile, 'username' | 'displayName'>) {
+    const profile = await firstValueFrom(this.http.patch<Profile>(profileUrl, body));
+    this.profileState.set(profile);
+    return profile;
   }
 
   avatar() {
     return firstValueFrom(this.http.get(profileUrl + '/avatar', { responseType: 'blob' }));
   }
 
-  upload(file: File) {
-    const body = new FormData();
-    body.append('file', file);
-    return firstValueFrom(this.http.put<void>(profileUrl + '/avatar', body));
+  async upload(file: File) {
+    await firstValueFrom(this.http.put<void>(profileUrl + '/avatar', this.avatarForm(file)));
+    this.profileState.update((current) => (current ? { ...current, hasAvatar: true } : current));
   }
 
-  removeAvatar() {
-    return firstValueFrom(this.http.delete<void>(profileUrl + '/avatar'));
+  async removeAvatar() {
+    await firstValueFrom(this.http.delete<void>(profileUrl + '/avatar'));
+    this.profileState.update((current) => (current ? { ...current, hasAvatar: false } : current));
+  }
+
+  clearCachedProfile() {
+    this.profileState.set(null);
+  }
+
+  private avatarForm(file: File) {
+    const body = new FormData();
+    body.append('file', file);
+    return body;
   }
 
   sessions() {

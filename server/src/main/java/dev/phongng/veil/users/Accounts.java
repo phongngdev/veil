@@ -3,21 +3,24 @@ package dev.phongng.veil.users;
 import java.util.Locale;
 import java.util.UUID;
 
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-import org.springframework.dao.DuplicateKeyException;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import dev.phongng.veil.api.ApiProblem;
 
 @Service
 public class Accounts {
 	private final JdbcClient db;
+	private final TransactionTemplate transaction;
 	private final PasswordEncoder passwords;
 	private final String dummyHash;
 
-	public Accounts(JdbcClient db, PasswordEncoder passwords) {
+	public Accounts(JdbcClient db, TransactionTemplate transaction, PasswordEncoder passwords) {
 		this.db = db;
+		this.transaction = transaction;
 		this.passwords = passwords;
 		this.dummyHash = passwords.encode(UUID.randomUUID().toString());
 	}
@@ -30,22 +33,25 @@ public class Accounts {
 	}
 
 	public Profile register(String username, String password, String displayName) {
-		username = validUsername(username);
-		displayName = validDisplayName(displayName);
+		String validUser = validUsername(username);
+		String validDisplay = validDisplayName(displayName);
 		if (password == null || password.length() > 256
 				|| password.codePointCount(0, password.length()) < 15
 				|| password.codePointCount(0, password.length()) > 128) {
 			throw ApiProblem.field("password", "Use 15 to 128 characters.");
 		}
 		UUID id = UUID.randomUUID();
+		String hash = passwords.encode(password);
 		try {
-			db.sql("INSERT INTO users VALUES (?, ?, ?, ?)").params(id, username, displayName,
-					passwords.encode(password)).update();
+			transaction.executeWithoutResult(status -> {
+				db.sql("INSERT INTO users VALUES (?, ?, ?, ?)").params(id, validUser, validDisplay, hash).update();
+				db.sql("INSERT INTO user_privacy_preferences (user_id) VALUES (?)").param(id).update();
+			});
 		}
 		catch (DuplicateKeyException ex) {
 			throw ApiProblem.usernameTaken();
 		}
-		return new Profile(id, username, displayName, false);
+		return new Profile(id, validUser, validDisplay, false);
 	}
 
 	public UUID authenticate(String username, String password) {

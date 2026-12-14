@@ -18,7 +18,7 @@ import org.springframework.web.multipart.MultipartFile;
 import dev.phongng.veil.api.ApiProblem;
 
 @Service
-class Avatars {
+public class Avatars {
 	private static final int MAX_BYTES = 2 * 1024 * 1024;
 	private static final int MAX_DIMENSION = 2048;
 	private static final int AVATAR_DIMENSION = 256;
@@ -28,7 +28,7 @@ class Avatars {
 		this.db = db;
 	}
 
-	byte[] get(UUID user) {
+	public byte[] get(UUID user) {
 		return db.sql("SELECT image FROM user_avatars WHERE user_id = ?").param(user)
 				.query((rs, row) -> rs.getBytes(1)).optional().orElseThrow(ApiProblem::missing);
 	}
