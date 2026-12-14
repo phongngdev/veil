@@ -11,13 +11,17 @@ import {
 } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { accountError } from '../account/account-api';
+import { AttachmentCache } from '../core/attachment-cache';
 import { UserAvatar } from '../core/user-avatar';
 import { WsClient } from '../core/ws-client';
 import { SocialStore } from '../social/social-store';
+import { AttachmentView, ChatApi, ConversationView } from './chat-api';
 import { ChatMessageItem, ChatStore } from './chat-store';
+import { CreateGroupDialog } from './create-group-dialog';
+import { GroupDetailsDialog } from './group-details-dialog';
 
 @Component({
-  imports: [DatePipe, RouterLink, UserAvatar],
+  imports: [DatePipe, RouterLink, UserAvatar, CreateGroupDialog, GroupDetailsDialog],
   host: {
     '(window:click)': 'closeContextMenu()',
     '(window:keydown.escape)': 'closeContextMenu()',
@@ -36,14 +40,25 @@ import { ChatMessageItem, ChatStore } from './chat-store';
           class="flex items-center justify-between gap-2 border-b border-outline-variant/50 px-4 py-3.5"
         >
           <h1 class="text-xl font-bold tracking-tight">Chats</h1>
-          <a
-            routerLink="/friends"
-            class="m3-btn-tonal no-underline"
-            aria-label="Start a chat from friends"
-          >
-            <span class="material-symbols-rounded" aria-hidden="true">person_add</span>
-            Friends
-          </a>
+          <div class="flex items-center gap-1.5">
+            <button
+              type="button"
+              class="m3-btn-tonal"
+              aria-label="Create new group"
+              (click)="createGroupDialog()?.open()"
+            >
+              <span class="material-symbols-rounded" aria-hidden="true">group_add</span>
+              New group
+            </button>
+            <a
+              routerLink="/friends"
+              class="m3-icon-btn no-underline"
+              aria-label="Start a chat from friends"
+              title="Friends"
+            >
+              <span class="material-symbols-rounded" aria-hidden="true">person_add</span>
+            </a>
+          </div>
         </div>
 
         <div class="px-3 py-2.5">
@@ -62,9 +77,7 @@ import { ChatMessageItem, ChatStore } from './chat-store';
           @for (conv of filteredConversations(); track conv.id) {
             <a
               [routerLink]="['/chats', conv.id]"
-              (contextmenu)="
-                openContextMenu($event, conv.peer.id, conv.peer.displayName, conv.canSend)
-              "
+              (contextmenu)="onConversationContextMenu($event, conv)"
               [class]="
                 'mb-1 flex items-center gap-3 rounded-2xl px-3 py-2.5 no-underline transition ' +
                 (conv.id === chat.activeConversationId()
@@ -72,17 +85,26 @@ import { ChatMessageItem, ChatStore } from './chat-store';
                   : 'text-on-surface hover:bg-on-surface/5')
               "
             >
-              <app-user-avatar
-                [userId]="conv.peer.id"
-                [name]="conv.peer.displayName"
-                [hasAvatar]="conv.peer.hasAvatar"
-                [showPresence]="conv.canSend"
-                [online]="conv.peer.online"
-                [presenceStatus]="conv.peer.presenceStatus ?? null"
-              />
+              @if (conv.kind === 'direct' && conv.peer) {
+                <app-user-avatar
+                  [userId]="conv.peer.id"
+                  [name]="conv.peer.displayName"
+                  [hasAvatar]="conv.peer.hasAvatar"
+                  [showPresence]="conv.canSend"
+                  [online]="conv.peer.online"
+                  [presenceStatus]="conv.peer.presenceStatus ?? null"
+                />
+              } @else {
+                <div
+                  class="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary-container text-on-primary-container"
+                  aria-hidden="true"
+                >
+                  <span class="material-symbols-rounded">groups</span>
+                </div>
+              }
               <div class="min-w-0 flex-1">
                 <div class="flex items-baseline justify-between gap-2">
-                  <span class="truncate text-sm font-semibold">{{ conv.peer.displayName }}</span>
+                  <span class="truncate text-sm font-semibold">{{ conversationTitle(conv) }}</span>
                   @if (conv.lastMessage; as last) {
                     <span class="shrink-0 text-[11px] text-on-surface-variant">
                       {{ last.createdAt | date: 'shortTime' }}
@@ -91,11 +113,7 @@ import { ChatMessageItem, ChatStore } from './chat-store';
                 </div>
                 <div class="mt-0.5 flex items-center justify-between gap-2">
                   <span class="truncate text-xs text-on-surface-variant">
-                    @if (conv.lastMessage; as last) {
-                      {{ last.senderId === chat.myUserId() ? 'You: ' : '' }}{{ last.body }}
-                    } @else {
-                      No messages yet
-                    }
+                    {{ lastMessagePreview(conv) }}
                   </span>
                   @if (conv.unreadCount > 0) {
                     <span
@@ -112,7 +130,7 @@ import { ChatMessageItem, ChatStore } from './chat-store';
               @if (chat.loadingConversations()) {
                 Loading conversations…
               } @else {
-                No conversations yet. Pick a friend to start messaging.
+                No conversations yet. Pick a friend or create a group to start messaging.
               }
             </div>
           }
@@ -122,15 +140,17 @@ import { ChatMessageItem, ChatStore } from './chat-store';
       <section
         aria-label="Active conversation"
         [class]="
-          'flex min-w-0 flex-1 flex-col bg-surface ' + (activeConv() ? 'flex' : 'hidden md:flex')
+          'relative flex min-w-0 flex-1 flex-col bg-surface ' +
+          (activeConv() ? 'flex' : 'hidden md:flex')
         "
+        (dragover)="onDragOver($event)"
+        (dragleave)="onDragLeave($event)"
+        (drop)="onDrop($event)"
       >
         @if (activeConv(); as conv) {
           <header
             class="flex items-center justify-between gap-3 border-b border-outline-variant/60 bg-surface-lowest px-4 py-3"
-            (contextmenu)="
-              openContextMenu($event, conv.peer.id, conv.peer.displayName, conv.canSend)
-            "
+            (contextmenu)="onConversationContextMenu($event, conv)"
           >
             <div class="flex min-w-0 items-center gap-3">
               <a
@@ -140,28 +160,61 @@ import { ChatMessageItem, ChatStore } from './chat-store';
               >
                 <span class="material-symbols-rounded" aria-hidden="true">arrow_back</span>
               </a>
-              <app-user-avatar
-                [userId]="conv.peer.id"
-                [name]="conv.peer.displayName"
-                [hasAvatar]="conv.peer.hasAvatar"
-                [showPresence]="conv.canSend"
-                [online]="conv.peer.online"
-                [presenceStatus]="conv.peer.presenceStatus ?? null"
-              />
-              <div class="min-w-0">
-                <h2 class="truncate text-base font-semibold">{{ conv.peer.displayName }}</h2>
-                <p class="truncate text-xs text-on-surface-variant">
-                  &#64;{{ conv.peer.username }} ·
-                  @if (!conv.canSend) {
-                    Read-only
-                  } @else if (chat.activePeerTyping()) {
-                    Typing…
-                  } @else {
-                    {{ peerStatusLabel(conv.peer.presenceStatus, conv.peer.online) }}
-                  }
-                </p>
-              </div>
+              @if (conv.kind === 'direct' && conv.peer) {
+                <app-user-avatar
+                  [userId]="conv.peer.id"
+                  [name]="conv.peer.displayName"
+                  [hasAvatar]="conv.peer.hasAvatar"
+                  [showPresence]="conv.canSend"
+                  [online]="conv.peer.online"
+                  [presenceStatus]="conv.peer.presenceStatus ?? null"
+                />
+                <div class="min-w-0">
+                  <h2 class="truncate text-base font-semibold">{{ conv.peer.displayName }}</h2>
+                  <p class="truncate text-xs text-on-surface-variant">
+                    &#64;{{ conv.peer.username }} ·
+                    @if (!conv.canSend) {
+                      Read-only
+                    } @else if (chat.activePeerTyping()) {
+                      Typing…
+                    } @else {
+                      {{ peerStatusLabel(conv.peer.presenceStatus, conv.peer.online) }}
+                    }
+                  </p>
+                </div>
+              } @else {
+                <div
+                  class="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary-container text-on-primary-container"
+                  aria-hidden="true"
+                >
+                  <span class="material-symbols-rounded">groups</span>
+                </div>
+                <div class="min-w-0">
+                  <h2 class="truncate text-base font-semibold">{{ conv.title || 'Group' }}</h2>
+                  <p class="truncate text-xs text-on-surface-variant">
+                    {{ conv.memberCount ?? chat.activeGroupMembers().length }} members ·
+                    @if (conv.dissolvedAt) {
+                      Dissolved (read-only)
+                    } @else if (groupTypingLabel(); as typingText) {
+                      {{ typingText }}
+                    } @else {
+                      {{ conv.myRole ?? 'member' }}
+                    }
+                  </p>
+                </div>
+              }
             </div>
+
+            @if (conv.kind === 'group') {
+              <button
+                type="button"
+                class="m3-btn-tonal shrink-0"
+                (click)="groupDetailsDialog()?.open()"
+              >
+                <span class="material-symbols-rounded" aria-hidden="true">info</span>
+                Group info
+              </button>
+            }
           </header>
 
           @if (ws.state() === 'reconnecting' || ws.state() === 'connecting') {
@@ -183,6 +236,25 @@ import { ChatMessageItem, ChatStore } from './chat-store';
             </p>
           }
 
+          @if (dragActive() && conv.canSend) {
+            <div
+              class="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-primary/10 backdrop-blur-[1px]"
+            >
+              <div
+                class="rounded-3xl border-2 border-dashed border-primary bg-surface-lowest px-8 py-6 text-center shadow-lg"
+              >
+                <span
+                  class="material-symbols-rounded text-primary"
+                  style="font-size: 36px"
+                  aria-hidden="true"
+                >
+                  upload_file
+                </span>
+                <p class="mt-2 text-sm font-semibold">Drop files to attach</p>
+              </div>
+            </div>
+          }
+
           <div #scroller class="flex flex-1 flex-col gap-2 overflow-y-auto px-4 py-4">
             @if (chat.activeHasMore()) {
               <button
@@ -197,19 +269,177 @@ import { ChatMessageItem, ChatStore } from './chat-store';
 
             @for (msg of chat.activeMessages(); track msg.clientMessageId) {
               @let mine = isMine(msg);
-              <div [class]="'flex flex-col ' + (mine ? 'items-end' : 'items-start')">
+              @let deleted = !!msg.deletedAt;
+              <div [class]="'group flex flex-col ' + (mine ? 'items-end' : 'items-start')">
+                @if (conv.kind === 'group' && !mine) {
+                  <span class="mb-0.5 px-1 text-[11px] font-medium text-on-surface-variant">
+                    {{ msg.senderDisplayName || msg.senderUsername || 'Member' }}
+                  </span>
+                }
+
                 <div
                   [class]="
-                    'max-w-[min(34rem,82%)] rounded-2xl px-4 py-2.5 text-sm whitespace-pre-wrap break-words ' +
-                    (mine
-                      ? 'rounded-br-sm bg-primary text-on-primary'
-                      : 'rounded-bl-sm bg-surface-container text-on-surface')
+                    'flex max-w-[min(34rem,85%)] items-end gap-1.5 ' +
+                    (mine ? 'flex-row-reverse' : 'flex-row')
                   "
                 >
-                  {{ msg.body }}
+                  @if (editingMessageId() === msg.id) {
+                    <form
+                      class="flex min-w-60 flex-col gap-2 rounded-2xl border border-outline bg-surface-lowest p-3"
+                      (submit)="saveEdit($event, conv.id, msg.id)"
+                    >
+                      <label [for]="'edit-msg-' + msg.id" class="sr-only">Edit message</label>
+                      <textarea
+                        [id]="'edit-msg-' + msg.id"
+                        rows="2"
+                        maxlength="4000"
+                        class="m3-input resize-none"
+                        [value]="editDraft()"
+                        (input)="editDraft.set($any($event.target).value)"
+                        (keydown.escape)="cancelEdit()"
+                      ></textarea>
+                      <div class="flex justify-end gap-1.5">
+                        <button type="button" class="m3-btn-text" (click)="cancelEdit()">
+                          Cancel
+                        </button>
+                        <button
+                          type="submit"
+                          class="m3-btn-filled"
+                          [disabled]="busy() || !editDraft().trim()"
+                        >
+                          Save
+                        </button>
+                      </div>
+                    </form>
+                  } @else {
+                    <div
+                      [class]="
+                        'rounded-2xl px-4 py-2.5 text-sm break-words ' +
+                        (deleted
+                          ? 'border border-outline-variant/60 bg-surface-low italic text-on-surface-variant'
+                          : mine
+                            ? 'rounded-br-sm bg-primary text-on-primary'
+                            : 'rounded-bl-sm bg-surface-container text-on-surface')
+                      "
+                    >
+                      @if (deleted) {
+                        <span>Message deleted</span>
+                      } @else {
+                        @if (msg.attachments && msg.attachments.length > 0) {
+                          <div class="mb-1.5 flex flex-col gap-2">
+                            @for (att of msg.attachments; track att.id) {
+                              @if (att.image) {
+                                @let imgSrc = attachmentCache.imageUrl(att.id)();
+                                @if (imgSrc) {
+                                  <button
+                                    type="button"
+                                    class="block cursor-pointer overflow-hidden rounded-xl border-0 bg-transparent p-0"
+                                    [attr.aria-label]="'Preview image ' + att.filename"
+                                    (click)="openLightbox(att, imgSrc, lightboxDialog)"
+                                  >
+                                    <img
+                                      [src]="imgSrc"
+                                      [alt]="att.filename"
+                                      class="max-h-64 max-w-full rounded-xl object-contain"
+                                    />
+                                  </button>
+                                } @else {
+                                  <div class="rounded-xl bg-on-surface/10 px-3 py-2 text-xs">
+                                    Loading {{ att.filename }}…
+                                  </div>
+                                }
+                              } @else {
+                                <div
+                                  [class]="
+                                    'flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-xs ' +
+                                    (mine
+                                      ? 'bg-on-primary/15 text-on-primary'
+                                      : 'bg-surface-lowest text-on-surface')
+                                  "
+                                >
+                                  <div class="flex min-w-0 items-center gap-2">
+                                    <span
+                                      class="material-symbols-rounded shrink-0"
+                                      aria-hidden="true"
+                                    >
+                                      description
+                                    </span>
+                                    <div class="min-w-0">
+                                      <div class="truncate font-medium">{{ att.filename }}</div>
+                                      <div class="opacity-80">{{ formatSize(att.sizeBytes) }}</div>
+                                    </div>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    class="m3-icon-btn shrink-0"
+                                    [attr.aria-label]="'Download ' + att.filename"
+                                    (click)="downloadAttachment(att)"
+                                  >
+                                    <span class="material-symbols-rounded" aria-hidden="true"
+                                      >download</span
+                                    >
+                                  </button>
+                                </div>
+                              }
+                            }
+                          </div>
+                        }
+                        @if (msg.body) {
+                          <div class="whitespace-pre-wrap">{{ msg.body }}</div>
+                        }
+                      }
+                    </div>
+
+                    @if (
+                      !deleted &&
+                      msg.status === 'sent' &&
+                      (canEditMessage(msg, conv) || canDeleteMessage(msg, conv))
+                    ) {
+                      <div
+                        class="flex items-center gap-0.5 opacity-0 transition group-focus-within:opacity-100 group-hover:opacity-100"
+                      >
+                        @if (canEditMessage(msg, conv)) {
+                          <button
+                            type="button"
+                            class="m3-icon-btn size-8"
+                            aria-label="Edit message"
+                            (click)="startEdit(msg)"
+                          >
+                            <span
+                              class="material-symbols-rounded"
+                              style="font-size: 18px"
+                              aria-hidden="true"
+                            >
+                              edit
+                            </span>
+                          </button>
+                        }
+                        @if (canDeleteMessage(msg, conv)) {
+                          <button
+                            type="button"
+                            class="m3-icon-btn size-8 text-error"
+                            aria-label="Delete message"
+                            (click)="askDeleteMessage(msg, deleteMsgDialog)"
+                          >
+                            <span
+                              class="material-symbols-rounded"
+                              style="font-size: 18px"
+                              aria-hidden="true"
+                            >
+                              delete
+                            </span>
+                          </button>
+                        }
+                      </div>
+                    }
+                  }
                 </div>
+
                 <div class="mt-1 flex items-center gap-2 px-1 text-[11px] text-on-surface-variant">
                   <span>{{ msg.createdAt | date: 'shortTime' }}</span>
+                  @if (msg.editedAt && !deleted) {
+                    <span>(edited)</span>
+                  }
                   @if (mine) {
                     @switch (msg.status) {
                       @case ('sending') {
@@ -226,9 +456,13 @@ import { ChatMessageItem, ChatStore } from './chat-store';
                         </button>
                       }
                       @default {
-                        <span>{{
-                          receiptLabel(msg, conv.peerLastDeliveredSeq, conv.peerLastReadSeq)
-                        }}</span>
+                        @if (conv.kind === 'direct') {
+                          <span>{{
+                            receiptLabel(msg, conv.peerLastDeliveredSeq, conv.peerLastReadSeq)
+                          }}</span>
+                        } @else if (groupSeenLabel(msg); as seenText) {
+                          <span>{{ seenText }}</span>
+                        }
                       }
                     }
                   }
@@ -238,8 +472,10 @@ import { ChatMessageItem, ChatStore } from './chat-store';
               <p class="m-auto text-sm text-on-surface-variant">
                 @if (chat.loadingMessages()) {
                   Loading messages…
+                } @else if (conv.kind === 'group') {
+                  Say hello to {{ conv.title || 'the group' }}.
                 } @else {
-                  Say hello to {{ conv.peer.displayName }}.
+                  Say hello to {{ conv.peer?.displayName }}.
                 }
               </p>
             }
@@ -247,7 +483,63 @@ import { ChatMessageItem, ChatStore } from './chat-store';
 
           <footer class="border-t border-outline-variant/60 bg-surface-lowest px-4 py-3">
             @if (conv.canSend) {
+              @if (stagedAttachments().length > 0 || uploadingCount() > 0) {
+                <div class="mb-2 flex flex-wrap items-center gap-2">
+                  @for (att of stagedAttachments(); track att.id) {
+                    <div
+                      class="flex items-center gap-2 rounded-xl border border-outline-variant bg-surface-container px-2.5 py-1.5 text-xs"
+                    >
+                      <span
+                        class="material-symbols-rounded text-primary"
+                        style="font-size: 16px"
+                        aria-hidden="true"
+                      >
+                        {{ att.image ? 'image' : 'description' }}
+                      </span>
+                      <span class="max-w-44 truncate font-medium">{{ att.filename }}</span>
+                      <span class="text-on-surface-variant">{{ formatSize(att.sizeBytes) }}</span>
+                      <button
+                        type="button"
+                        class="m3-icon-btn size-6"
+                        [attr.aria-label]="'Remove ' + att.filename"
+                        (click)="removeStagedAttachment(att.id)"
+                      >
+                        <span
+                          class="material-symbols-rounded"
+                          style="font-size: 16px"
+                          aria-hidden="true"
+                        >
+                          close
+                        </span>
+                      </button>
+                    </div>
+                  }
+                  @if (uploadingCount() > 0) {
+                    <span class="text-xs text-on-surface-variant">
+                      Uploading {{ uploadingCount() }}…
+                    </span>
+                  }
+                </div>
+              }
+
               <form class="flex items-end gap-2" (submit)="send($event, conv.id)">
+                <input
+                  #fileInput
+                  type="file"
+                  multiple
+                  class="hidden"
+                  aria-label="Choose attachments"
+                  (change)="onFilesSelected($event, conv.id)"
+                />
+                <button
+                  type="button"
+                  class="m3-icon-btn shrink-0"
+                  aria-label="Attach files"
+                  [disabled]="stagedAttachments().length >= 5"
+                  (click)="fileInput.click()"
+                >
+                  <span class="material-symbols-rounded" aria-hidden="true">attach_file</span>
+                </button>
                 <label for="message-composer" class="sr-only">Message</label>
                 <textarea
                   id="message-composer"
@@ -258,11 +550,14 @@ import { ChatMessageItem, ChatStore } from './chat-store';
                   [value]="draft()"
                   (input)="onDraftInput($event, conv.id)"
                   (keydown)="onKeydown($event, conv.id)"
+                  (paste)="onPaste($event, conv.id)"
                 ></textarea>
                 <button
                   type="submit"
                   class="m3-btn-filled shrink-0"
-                  [disabled]="!draft().trim()"
+                  [disabled]="
+                    uploadingCount() > 0 || (!draft().trim() && stagedAttachments().length === 0)
+                  "
                   aria-label="Send message"
                 >
                   <span class="material-symbols-rounded" aria-hidden="true">send</span>
@@ -274,7 +569,11 @@ import { ChatMessageItem, ChatStore } from './chat-store';
                 role="status"
                 class="rounded-xl bg-surface-container px-4 py-3 text-center text-sm text-on-surface-variant"
               >
-                This conversation is read-only because you are not currently friends.
+                @if (conv.kind === 'group' && conv.dissolvedAt) {
+                  This group has been dissolved and is now read-only.
+                } @else {
+                  This conversation is read-only because you are not currently friends.
+                }
               </p>
             }
           </footer>
@@ -288,9 +587,15 @@ import { ChatMessageItem, ChatStore } from './chat-store';
             >
             <h2 class="text-lg font-semibold">Select a conversation</h2>
             <p class="text-sm text-on-surface-variant">
-              Choose an existing thread on the left or open Friends to start a new direct chat.
+              Choose an existing thread on the left, create a group, or open Friends to start a
+              direct chat.
             </p>
-            <a routerLink="/friends" class="m3-btn-tonal no-underline">Go to Friends</a>
+            <div class="flex gap-2">
+              <button type="button" class="m3-btn-filled" (click)="createGroupDialog()?.open()">
+                New group
+              </button>
+              <a routerLink="/friends" class="m3-btn-tonal no-underline">Go to Friends</a>
+            </div>
           </div>
         }
       </section>
@@ -349,7 +654,9 @@ import { ChatMessageItem, ChatStore } from './chat-store';
           }
         </p>
         <div class="mt-5 flex justify-end gap-2">
-          <button type="button" class="m3-btn-text" (click)="actionDialog.close()">Cancel</button>
+          <button type="button" class="m3-btn-text" autofocus (click)="actionDialog.close()">
+            Cancel
+          </button>
           <button
             type="button"
             class="m3-btn-danger"
@@ -360,22 +667,113 @@ import { ChatMessageItem, ChatStore } from './chat-store';
           </button>
         </div>
       </dialog>
+
+      <dialog
+        #deleteMsgDialog
+        closedby="any"
+        aria-labelledby="delete-msg-title"
+        aria-describedby="delete-msg-desc"
+        class="m3-dialog"
+        (click)="onDialogBackdropClick($event, deleteMsgDialog)"
+      >
+        <h2 id="delete-msg-title" class="text-lg font-semibold">Delete message?</h2>
+        <p id="delete-msg-desc" class="my-3 text-sm text-on-surface-variant">
+          This removes the message content and any attached files for everyone in the conversation.
+        </p>
+        <div class="mt-5 flex justify-end gap-2">
+          <button type="button" class="m3-btn-text" autofocus (click)="deleteMsgDialog.close()">
+            Cancel
+          </button>
+          <button
+            type="button"
+            class="m3-btn-danger"
+            [disabled]="busy()"
+            (click)="confirmDeleteMessage(deleteMsgDialog)"
+          >
+            Delete
+          </button>
+        </div>
+      </dialog>
+
+      <dialog
+        #lightboxDialog
+        closedby="any"
+        aria-labelledby="lightbox-title"
+        class="m3-dialog w-[min(56rem,calc(100%-2rem))] p-4"
+        (click)="onDialogBackdropClick($event, lightboxDialog)"
+      >
+        @if (lightboxImage(); as item) {
+          <div class="flex items-center justify-between gap-2 pb-3">
+            <h2 id="lightbox-title" class="truncate text-sm font-semibold">
+              {{ item.attachment.filename }}
+            </h2>
+            <div class="flex items-center gap-1">
+              <button
+                type="button"
+                class="m3-icon-btn"
+                aria-label="Download image"
+                (click)="downloadAttachment(item.attachment)"
+              >
+                <span class="material-symbols-rounded" aria-hidden="true">download</span>
+              </button>
+              <button
+                type="button"
+                class="m3-icon-btn"
+                aria-label="Close image preview"
+                (click)="lightboxDialog.close()"
+              >
+                <span class="material-symbols-rounded" aria-hidden="true">close</span>
+              </button>
+            </div>
+          </div>
+          <img
+            [src]="item.src"
+            [alt]="item.attachment.filename"
+            class="mx-auto max-h-[75vh] max-w-full rounded-2xl object-contain"
+          />
+        }
+      </dialog>
+
+      <app-create-group-dialog #createGroupModal (created)="onGroupCreated($event)" />
+      @if (activeConv(); as conv) {
+        @if (conv.kind === 'group') {
+          <app-group-details-dialog
+            #groupDetailsModal
+            [conversation]="conv"
+            (left)="onGroupLeft()"
+          />
+        }
+      }
     </div>
   `,
 })
 export class ChatsPage {
   protected readonly chat = inject(ChatStore);
   protected readonly ws = inject(WsClient);
+  protected readonly attachmentCache = inject(AttachmentCache);
+  private readonly api = inject(ChatApi);
   private readonly social = inject(SocialStore);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
 
   private readonly scroller = viewChild<ElementRef<HTMLDivElement>>('scroller');
+  protected readonly createGroupDialog = viewChild(CreateGroupDialog);
+  protected readonly groupDetailsDialog = viewChild(GroupDetailsDialog);
 
   protected readonly filter = signal('');
   protected readonly draft = signal('');
   protected readonly busy = signal(false);
   protected readonly actionError = signal('');
+  protected readonly stagedAttachments = signal<AttachmentView[]>([]);
+  protected readonly uploadingCount = signal(0);
+  protected readonly dragActive = signal(false);
+  protected readonly editingMessageId = signal<string | null>(null);
+  protected readonly editDraft = signal('');
+  protected readonly pendingDeleteMsg = signal<ChatMessageItem | null>(null);
+  protected readonly lightboxImage = signal<{ attachment: AttachmentView; src: string } | null>(
+    null,
+  );
+
   protected readonly contextMenu = signal<{
     x: number;
     y: number;
@@ -394,10 +792,25 @@ export class ChatsPage {
     const q = this.filter().trim().toLowerCase();
     const list = this.chat.conversations();
     if (!q) return list;
-    return list.filter(
-      (c) =>
-        c.peer.displayName.toLowerCase().includes(q) || c.peer.username.toLowerCase().includes(q),
-    );
+    return list.filter((c) => {
+      if (c.kind === 'group') {
+        return (c.title ?? '').toLowerCase().includes(q);
+      }
+      return (
+        (c.peer?.displayName.toLowerCase().includes(q) ?? false) ||
+        (c.peer?.username.toLowerCase().includes(q) ?? false)
+      );
+    });
+  });
+
+  protected readonly groupTypingLabel = computed(() => {
+    const ids = this.chat.activeTypingUserIds();
+    if (ids.length === 0) return '';
+    const members = this.chat.activeGroupMembers();
+    const names = ids.map((id) => members.find((m) => m.userId === id)?.displayName ?? 'Someone');
+    if (names.length === 1) return `${names[0]} is typing…`;
+    if (names.length === 2) return `${names[0]} and ${names[1]} are typing…`;
+    return `${names.length} people are typing…`;
   });
 
   private lastRenderedCount = 0;
@@ -405,6 +818,8 @@ export class ChatsPage {
   constructor() {
     const sub = this.route.paramMap.subscribe((params) => {
       const id = params.get('conversationId');
+      this.stagedAttachments.set([]);
+      this.editingMessageId.set(null);
       void this.chat.selectConversation(id);
     });
     inject(DestroyRef).onDestroy(() => {
@@ -420,6 +835,25 @@ export class ChatsPage {
         queueMicrotask(() => this.scrollToBottom());
       }
     });
+  }
+
+  protected conversationTitle(conv: ConversationView): string {
+    return conv.kind === 'group' ? conv.title || 'Group' : conv.peer?.displayName || 'Direct chat';
+  }
+
+  protected lastMessagePreview(conv: ConversationView): string {
+    const last = conv.lastMessage;
+    if (!last) return 'No messages yet';
+    if (last.deletedAt) return 'Message deleted';
+    const prefix =
+      last.senderId === this.chat.myUserId()
+        ? 'You: '
+        : conv.kind === 'group' && last.senderDisplayName
+          ? `${last.senderDisplayName}: `
+          : '';
+    if (last.body) return prefix + last.body;
+    const count = last.attachments?.length ?? 0;
+    return prefix + (count > 1 ? `${count} attachments` : 'Attachment');
   }
 
   protected peerStatusLabel(status: string | undefined, online: boolean): string {
@@ -438,6 +872,179 @@ export class ChatsPage {
     if (readSeq > 0 && msg.seq <= readSeq) return 'Read';
     if (deliveredSeq > 0 && msg.seq <= deliveredSeq) return 'Delivered';
     return 'Sent';
+  }
+
+  protected groupSeenLabel(msg: ChatMessageItem): string {
+    if (msg.seq === null) return '';
+    const me = this.chat.myUserId();
+    const seen = this.chat
+      .activeGroupMembers()
+      .filter((m) => m.userId !== me && m.lastReadSeq >= msg.seq!);
+    if (seen.length === 0) return '';
+    return `Seen by ${seen.length}`;
+  }
+
+  protected canEditMessage(msg: ChatMessageItem, conv: ConversationView): boolean {
+    return conv.canSend && this.isMine(msg);
+  }
+
+  protected canDeleteMessage(msg: ChatMessageItem, conv: ConversationView): boolean {
+    if (this.isMine(msg)) return true;
+    if (conv.kind !== 'group') return false;
+    if (conv.myRole === 'owner') return true;
+    if (conv.myRole === 'admin') {
+      const sender = this.chat.activeGroupMembers().find((m) => m.userId === msg.senderId);
+      return !sender || sender.role === 'member';
+    }
+    return false;
+  }
+
+  protected formatSize(bytes: number): string {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
+  protected startEdit(msg: ChatMessageItem): void {
+    this.editingMessageId.set(msg.id);
+    this.editDraft.set(msg.body);
+  }
+
+  protected cancelEdit(): void {
+    this.editingMessageId.set(null);
+    this.editDraft.set('');
+  }
+
+  protected saveEdit(event: SubmitEvent, conversationId: string, messageId: string): void {
+    event.preventDefault();
+    const body = this.editDraft().trim();
+    if (!body || this.busy()) return;
+    this.busy.set(true);
+    this.actionError.set('');
+    void (async () => {
+      try {
+        await this.chat.editMessage(conversationId, messageId, body);
+        this.cancelEdit();
+      } catch (err: unknown) {
+        this.actionError.set(accountError(err, 'Could not edit message.'));
+      } finally {
+        this.busy.set(false);
+      }
+    })();
+  }
+
+  protected askDeleteMessage(msg: ChatMessageItem, dialog: HTMLDialogElement): void {
+    this.pendingDeleteMsg.set(msg);
+    dialog.showModal();
+  }
+
+  protected confirmDeleteMessage(dialog: HTMLDialogElement): void {
+    const msg = this.pendingDeleteMsg();
+    dialog.close();
+    if (!msg || this.busy()) return;
+    this.busy.set(true);
+    this.actionError.set('');
+    void (async () => {
+      try {
+        await this.chat.deleteMessage(msg.conversationId, msg.id);
+      } catch (err: unknown) {
+        this.actionError.set(accountError(err, 'Could not delete message.'));
+      } finally {
+        this.busy.set(false);
+      }
+    })();
+  }
+
+  protected onFilesSelected(event: Event, conversationId: string): void {
+    const input = event.target as HTMLInputElement;
+    if (input.files && input.files.length > 0) {
+      void this.uploadFiles([...input.files], conversationId);
+      input.value = '';
+    }
+  }
+
+  protected onDragOver(event: DragEvent): void {
+    if (!this.activeConv()?.canSend) return;
+    if (event.dataTransfer?.types.includes('Files')) {
+      event.preventDefault();
+      this.dragActive.set(true);
+    }
+  }
+
+  protected onDragLeave(event: DragEvent): void {
+    if (event.currentTarget === event.target) {
+      this.dragActive.set(false);
+    }
+  }
+
+  protected onDrop(event: DragEvent): void {
+    event.preventDefault();
+    this.dragActive.set(false);
+    const conv = this.activeConv();
+    if (!conv?.canSend) return;
+    const files = event.dataTransfer?.files;
+    if (files && files.length > 0) {
+      void this.uploadFiles([...files], conv.id);
+    }
+  }
+
+  protected onPaste(event: ClipboardEvent, conversationId: string): void {
+    const items = event.clipboardData?.files;
+    if (items && items.length > 0) {
+      event.preventDefault();
+      void this.uploadFiles([...items], conversationId);
+    }
+  }
+
+  protected removeStagedAttachment(attachmentId: string): void {
+    this.stagedAttachments.update((list) => list.filter((a) => a.id !== attachmentId));
+  }
+
+  protected openLightbox(attachment: AttachmentView, src: string, dialog: HTMLDialogElement): void {
+    this.lightboxImage.set({ attachment, src });
+    dialog.showModal();
+  }
+
+  protected downloadAttachment(attachment: AttachmentView): void {
+    this.actionError.set('');
+    void this.attachmentCache
+      .downloadFile(attachment.id, attachment.filename)
+      .catch((err: unknown) => {
+        this.actionError.set(accountError(err, 'Could not download attachment.'));
+      });
+  }
+
+  protected onGroupCreated(conv: ConversationView): void {
+    void this.router.navigate(['/chats', conv.id]);
+  }
+
+  protected onGroupLeft(): void {
+    void this.router.navigate(['/chats']);
+  }
+
+  private async uploadFiles(files: File[], conversationId: string): Promise<void> {
+    const remainingSlots = Math.max(0, 5 - this.stagedAttachments().length);
+    const batch = files.slice(0, remainingSlots);
+    if (batch.length === 0) {
+      this.actionError.set('You can attach up to 5 files per message.');
+      return;
+    }
+    this.actionError.set('');
+    this.uploadingCount.update((c) => c + batch.length);
+    try {
+      for (const file of batch) {
+        try {
+          const uploaded = await this.api.uploadAttachment(conversationId, file);
+          this.stagedAttachments.update((list) => [...list, uploaded]);
+        } catch (err: unknown) {
+          this.actionError.set(accountError(err, `Could not upload ${file.name}.`));
+        } finally {
+          this.uploadingCount.update((c) => Math.max(0, c - 1));
+        }
+      }
+    } catch {
+      this.uploadingCount.set(0);
+    }
   }
 
   protected onDraftInput(event: Event, conversationId: string): void {
@@ -461,10 +1068,13 @@ export class ChatsPage {
   }
 
   private submitDraft(conversationId: string): void {
+    if (this.uploadingCount() > 0) return;
     const text = this.draft();
-    if (!text.trim()) return;
+    const attachments = this.stagedAttachments();
+    if (!text.trim() && attachments.length === 0) return;
     this.draft.set('');
-    this.chat.sendMessage(conversationId, text);
+    this.stagedAttachments.set([]);
+    this.chat.sendMessage(conversationId, text, attachments);
     queueMicrotask(() => this.scrollToBottom(true));
   }
 
@@ -475,6 +1085,11 @@ export class ChatsPage {
     if (force || nearBottom || el.scrollTop === 0) {
       el.scrollTop = el.scrollHeight;
     }
+  }
+
+  protected onConversationContextMenu(event: MouseEvent, conv: ConversationView): void {
+    if (conv.kind !== 'direct' || !conv.peer) return;
+    this.openContextMenu(event, conv.peer.id, conv.peer.displayName, conv.canSend);
   }
 
   protected openContextMenu(

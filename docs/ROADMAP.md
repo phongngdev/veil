@@ -71,14 +71,15 @@ See [M2 and M3 social system and messaging](M2-M3-SOCIAL-MESSAGING.md) for the v
 - [x] Duplicate message prevention.
 
 ### M4 — Group Conversations and Attachments
+See [M4 group conversations and attachments](M4-GROUPS-ATTACHMENTS.md) for the v0.5.0 contract.
 
-- [ ] Group conversation creation.
-- [ ] Group membership management.
-- [ ] Group roles and permissions.
-- [ ] Group messaging.
-- [ ] Message editing and deletion.
-- [ ] Image and file sharing.
-- [ ] Attachment validation.
+- [x] Group conversation creation.
+- [x] Group membership management.
+- [x] Group roles and permissions.
+- [x] Group messaging.
+- [x] Message editing and deletion.
+- [x] Image and file sharing.
+- [x] Attachment validation.
 
 ### M5 — Voice and Video Communication
 

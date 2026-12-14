@@ -26,6 +26,12 @@ export const routes: Routes = [
     loadComponent: () => import('./chat/chats-page').then((m) => m.ChatsPage),
   },
   {
+    path: 'invite/:code',
+    title: 'Join group | Veil',
+    canActivate: [accountGuard],
+    loadComponent: () => import('./chat/invite-join-page').then((m) => m.InviteJoinPage),
+  },
+  {
     path: 'friends',
     title: 'Friends | Veil',
     canActivate: [accountGuard],
