@@ -17,6 +17,7 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
 
 import dev.phongng.veil.api.ApiProblem;
 import dev.phongng.veil.auth.Sessions;
+import dev.phongng.veil.messaging.GroupEvent;
 import dev.phongng.veil.messaging.MessagingService;
 import dev.phongng.veil.social.SocialEvent;
 import dev.phongng.veil.social.SocialService;
@@ -52,9 +53,13 @@ class VeilWebSocketHandler extends TextWebSocketHandler {
 	record InboundFrame(String type, String requestId, JsonNode payload) {}
 	record HelloPayload(UUID connectionId, UUID userId, long heartbeatIntervalMs) {}
 	record ErrorPayload(String code, String detail) {}
-	record SendPayload(UUID conversationId, UUID clientMessageId, String body) {}
+	record SendPayload(UUID conversationId, UUID clientMessageId, String body, List<UUID> attachmentIds) {}
+	record EditPayload(UUID conversationId, UUID messageId, String body) {}
+	record DeletePayload(UUID conversationId, UUID messageId) {}
 	record MessageAckPayload(UUID clientMessageId, boolean duplicate, MessagingService.MessageView message) {}
 	record MessageNewPayload(MessagingService.MessageView message) {}
+	record MessageUpdatedPayload(MessagingService.MessageView message) {}
+	record MessageDeletedPayload(UUID conversationId, UUID messageId, OffsetDateTime deletedAt, UUID deletedBy) {}
 	record TypingPayload(UUID conversationId) {}
 	record TypingUpdatePayload(UUID conversationId, UUID userId, boolean typing) {}
 	record ReceiptPayload(UUID conversationId, long seq) {}
@@ -106,6 +111,8 @@ class VeilWebSocketHandler extends TextWebSocketHandler {
 					registry.sendToConnection(connectionId, envelope("pong", frame.requestId(), Map.of()));
 				}
 				case "message.send" -> handleSend(principal, connectionId, frame);
+				case "message.edit" -> handleEdit(principal, frame);
+				case "message.delete" -> handleDelete(principal, frame);
 				case "typing.start" -> handleTyping(principal, frame, true);
 				case "typing.stop" -> handleTyping(principal, frame, false);
 				case "receipt.delivered" -> handleReceipt(principal, frame, false);
@@ -158,9 +165,46 @@ class VeilWebSocketHandler extends TextWebSocketHandler {
 		registry.sendToUser(event.actorId(), envelope("receipt.update", null,
 				new ReceiptUpdatePayload(event.conversationId(), event.actorId(),
 						event.deliveredSeq(), event.ownReadSeq())));
-		registry.sendToUser(event.peerUserId(), envelope("receipt.update", null,
-				new ReceiptUpdatePayload(event.conversationId(), event.actorId(),
-						event.deliveredSeq(), event.peerVisibleReadSeq())));
+		for (MessagingService.RecipientReceipt recipient : event.recipients()) {
+			registry.sendToUser(recipient.userId(), envelope("receipt.update", null,
+					new ReceiptUpdatePayload(event.conversationId(), event.actorId(),
+							recipient.deliveredSeq(), recipient.visibleReadSeq())));
+		}
+	}
+
+	@EventListener
+	void onMessageUpdated(MessagingService.MessageUpdatedEvent event) {
+		registry.sendToUsers(event.recipientUserIds(),
+				envelope("message.updated", null, new MessageUpdatedPayload(event.message())));
+	}
+
+	@EventListener
+	void onMessageDeleted(MessagingService.MessageDeletedEvent event) {
+		registry.sendToUsers(event.recipientUserIds(),
+				envelope("message.deleted", null,
+						new MessageDeletedPayload(event.conversationId(), event.messageId(),
+								event.deletedAt(), event.deletedBy())));
+	}
+
+	@EventListener
+	void onGroupEvent(GroupEvent event) {
+		switch (event) {
+			case GroupEvent.GroupUpdated e ->
+				registry.sendToUsers(e.recipientUserIds(), envelope("group.updated", null,
+						Map.of("conversationId", e.conversationId())));
+			case GroupEvent.MemberJoined e ->
+				registry.sendToUsers(e.recipientUserIds(), envelope("group.member.joined", null,
+						Map.of("conversationId", e.conversationId(), "userId", e.userId())));
+			case GroupEvent.MemberRemoved e ->
+				registry.sendToUsers(e.recipientUserIds(), envelope("group.member.removed", null,
+						Map.of("conversationId", e.conversationId(), "userId", e.userId(), "actorId", e.actorId())));
+			case GroupEvent.MemberRoleUpdated e ->
+				registry.sendToUsers(e.recipientUserIds(), envelope("group.member.role_updated", null,
+						Map.of("conversationId", e.conversationId(), "userId", e.userId(), "role", e.role())));
+			case GroupEvent.GroupDissolved e ->
+				registry.sendToUsers(e.recipientUserIds(), envelope("group.dissolved", null,
+						Map.of("conversationId", e.conversationId(), "dissolvedAt", e.dissolvedAt())));
+		}
 	}
 
 	@EventListener
@@ -193,22 +237,34 @@ class VeilWebSocketHandler extends TextWebSocketHandler {
 			throws JacksonException {
 		SendPayload payload = decodePayload(frame.payload(), SendPayload.class);
 		var result = messaging.sendMessage(principal.userId(), payload.conversationId(),
-				payload.clientMessageId(), payload.body());
+				payload.clientMessageId(), payload.body(), payload.attachmentIds());
 		registry.sendToConnection(connectionId, envelope("message.ack", frame.requestId(),
 				new MessageAckPayload(payload.clientMessageId(), result.duplicate(), result.message())));
 		if (!result.duplicate()) {
 			var push = envelope("message.new", null, new MessageNewPayload(result.message()));
 			registry.sendToUserExcept(principal.userId(), connectionId, push);
-			registry.sendToUser(result.peerUserId(), push);
+			registry.sendToUsers(result.recipientUserIds(), push);
 		}
+	}
+
+	private void handleEdit(Sessions.Principal principal, InboundFrame frame) throws JacksonException {
+		EditPayload payload = decodePayload(frame.payload(), EditPayload.class);
+		messaging.editMessage(principal.userId(), payload.conversationId(), payload.messageId(), payload.body());
+	}
+
+	private void handleDelete(Sessions.Principal principal, InboundFrame frame) throws JacksonException {
+		DeletePayload payload = decodePayload(frame.payload(), DeletePayload.class);
+		messaging.deleteMessage(principal.userId(), payload.conversationId(), payload.messageId());
 	}
 
 	private void handleTyping(Sessions.Principal principal, InboundFrame frame, boolean typing)
 			throws JacksonException {
 		TypingPayload payload = decodePayload(frame.payload(), TypingPayload.class);
-		messaging.directPeerForTyping(principal.userId(), payload.conversationId())
-				.ifPresent(peerId -> registry.sendToUser(peerId, envelope("typing.update", null,
-						new TypingUpdatePayload(payload.conversationId(), principal.userId(), typing))));
+		List<UUID> recipients = messaging.recipientsForTyping(principal.userId(), payload.conversationId());
+		if (!recipients.isEmpty()) {
+			registry.sendToUsers(recipients, envelope("typing.update", null,
+					new TypingUpdatePayload(payload.conversationId(), principal.userId(), typing)));
+		}
 	}
 
 	private void handleReceipt(Sessions.Principal principal, InboundFrame frame, boolean read)

@@ -2,16 +2,36 @@ import { computed, DestroyRef, effect, inject, Service, signal } from '@angular/
 import { Auth } from '../account/auth';
 import { WsClient, WsEnvelope } from '../core/ws-client';
 import { PresenceStatus } from '../social/social-api';
-import { ChatApi, ConversationView, MessageView } from './chat-api';
+import {
+  AttachmentView,
+  ChatApi,
+  ConversationView,
+  GroupMemberView,
+  MessageView,
+} from './chat-api';
+
+export interface IncomingMessageToast {
+  id: string;
+  conversationId: string;
+  kind: 'direct' | 'group';
+  title: string;
+  senderName: string;
+  preview: string;
+}
 
 export interface ChatMessageItem {
   id: string;
   conversationId: string;
   seq: number | null;
   senderId: string;
+  senderUsername?: string;
+  senderDisplayName?: string;
   clientMessageId: string;
   body: string;
   createdAt: string;
+  editedAt?: string | null;
+  deletedAt?: string | null;
+  attachments?: AttachmentView[];
   status: 'sending' | 'sent' | 'failed';
 }
 
@@ -26,13 +46,25 @@ export class ChatStore {
   readonly activeConversationId = signal<string | null>(null);
   readonly messagesByConversation = signal<Record<string, ChatMessageItem[]>>({});
   readonly hasMoreByConversation = signal<Record<string, boolean>>({});
-  readonly typingByConversation = signal<Record<string, boolean>>({});
+  readonly typingByConversation = signal<Record<string, string[]>>({});
+  readonly membersByConversation = signal<Record<string, GroupMemberView[]>>({});
   readonly loadingConversations = signal(false);
   readonly loadingMessages = signal(false);
   readonly error = signal('');
+  readonly incomingToast = signal<IncomingMessageToast | null>(null);
 
   readonly totalUnreadCount = computed(() =>
     this.conversations().reduce((sum, conv) => sum + conv.unreadCount, 0),
+  );
+  readonly directUnreadCount = computed(() =>
+    this.conversations()
+      .filter((conv) => conv.kind === 'direct')
+      .reduce((sum, conv) => sum + conv.unreadCount, 0),
+  );
+  readonly groupUnreadCount = computed(() =>
+    this.conversations()
+      .filter((conv) => conv.kind === 'group')
+      .reduce((sum, conv) => sum + conv.unreadCount, 0),
   );
   readonly activeConversation = computed(
     () => this.conversations().find((c) => c.id === this.activeConversationId()) ?? null,
@@ -45,9 +77,14 @@ export class ChatStore {
     const id = this.activeConversationId();
     return id ? (this.hasMoreByConversation()[id] ?? false) : false;
   });
-  readonly activePeerTyping = computed(() => {
+  readonly activeTypingUserIds = computed(() => {
     const id = this.activeConversationId();
-    return id ? (this.typingByConversation()[id] ?? false) : false;
+    return id ? (this.typingByConversation()[id] ?? []) : [];
+  });
+  readonly activePeerTyping = computed(() => this.activeTypingUserIds().length > 0);
+  readonly activeGroupMembers = computed(() => {
+    const id = this.activeConversationId();
+    return id ? (this.membersByConversation()[id] ?? []) : [];
   });
 
   private initialHelloSeen = false;
@@ -59,6 +96,7 @@ export class ChatStore {
   private lastTypingSentAt = 0;
   private typingStopTimer?: ReturnType<typeof setTimeout>;
   private typingConversationId: string | null = null;
+  private toastTimer?: ReturnType<typeof setTimeout>;
 
   constructor() {
     effect(() => {
@@ -92,6 +130,7 @@ export class ChatStore {
       for (const timer of this.typingTimers.values()) clearTimeout(timer);
       this.typingTimers.clear();
       if (this.typingStopTimer !== undefined) clearTimeout(this.typingStopTimer);
+      if (this.toastTimer !== undefined) clearTimeout(this.toastTimer);
     });
   }
 
@@ -112,18 +151,42 @@ export class ChatStore {
     this.activeConversationId.set(conversationId);
     if (!conversationId) return;
 
+    const conv = this.conversations().find((c) => c.id === conversationId);
+    if (conv?.kind === 'group') {
+      void this.loadGroupMembers(conversationId);
+    }
+
     if (!this.messagesByConversation()[conversationId]) {
       await this.loadLatestMessages(conversationId);
-    } else {
-      const conv = this.conversations().find((c) => c.id === conversationId);
-      if (conv && conv.unreadCount > 0) {
-        this.markConversationRead(conversationId, conv.lastSeq);
-      }
+    } else if (conv && conv.unreadCount > 0) {
+      this.markConversationRead(conversationId, conv.lastSeq);
+    }
+  }
+
+  async loadGroupMembers(conversationId: string): Promise<GroupMemberView[]> {
+    try {
+      const members = await this.api.groupMembers(conversationId);
+      this.membersByConversation.update((map) => ({ ...map, [conversationId]: members }));
+      return members;
+    } catch {
+      return this.membersByConversation()[conversationId] ?? [];
     }
   }
 
   async openDirectConversation(peerUserId: string): Promise<ConversationView> {
     const conv = await this.api.openDirect(peerUserId);
+    this.upsertConversation(conv);
+    await this.selectConversation(conv.id);
+    return conv;
+  }
+
+  async createGroup(body: {
+    title: string;
+    memberIds: string[];
+    allowMemberInvite?: boolean;
+    inviteLinksEnabled?: boolean;
+  }): Promise<ConversationView> {
+    const conv = await this.api.createGroup(body);
     this.upsertConversation(conv);
     await this.selectConversation(conv.id);
     return conv;
@@ -158,9 +221,9 @@ export class ChatStore {
     }
   }
 
-  sendMessage(conversationId: string, rawBody: string): void {
+  sendMessage(conversationId: string, rawBody: string, attachments: AttachmentView[] = []): void {
     const body = rawBody.trim();
-    if (!body) return;
+    if (!body && attachments.length === 0) return;
     const conv = this.conversations().find((c) => c.id === conversationId);
     if (conv && !conv.canSend) return;
 
@@ -176,6 +239,7 @@ export class ChatStore {
       clientMessageId,
       body,
       createdAt: new Date().toISOString(),
+      attachments,
       status: 'sending',
     };
 
@@ -184,8 +248,13 @@ export class ChatStore {
       [conversationId]: [...(map[conversationId] ?? []), optimistic],
     }));
 
+    const attachmentIds = attachments.map((a) => a.id);
     this.pendingByRequest.set(requestId, { conversationId, clientMessageId });
-    const sent = this.ws.send('message.send', { conversationId, clientMessageId, body }, requestId);
+    const sent = this.ws.send(
+      'message.send',
+      { conversationId, clientMessageId, body, attachmentIds },
+      requestId,
+    );
     if (!sent) {
       this.pendingByRequest.delete(requestId);
       this.updateMessageStatus(conversationId, clientMessageId, 'failed');
@@ -200,16 +269,32 @@ export class ChatStore {
 
     this.updateMessageStatus(conversationId, clientMessageId, 'sending');
     const requestId = crypto.randomUUID();
+    const attachmentIds = (item.attachments ?? []).map((a) => a.id);
     this.pendingByRequest.set(requestId, { conversationId, clientMessageId });
     const sent = this.ws.send(
       'message.send',
-      { conversationId, clientMessageId, body: item.body },
+      { conversationId, clientMessageId, body: item.body, attachmentIds },
       requestId,
     );
     if (!sent) {
       this.pendingByRequest.delete(requestId);
       this.updateMessageStatus(conversationId, clientMessageId, 'failed');
     }
+  }
+
+  async editMessage(conversationId: string, messageId: string, body: string): Promise<void> {
+    const updated = await this.api.editMessage(conversationId, messageId, body);
+    this.reconcileServerMessage(updated, false);
+  }
+
+  async deleteMessage(conversationId: string, messageId: string): Promise<void> {
+    const result = await this.api.deleteMessage(conversationId, messageId);
+    this.applyMessageDeleted(
+      result.conversationId,
+      result.messageId,
+      result.deletedAt,
+      result.deletedBy,
+    );
   }
 
   notifyTyping(conversationId: string): void {
@@ -262,7 +347,7 @@ export class ChatStore {
         };
         if (event.requestId) this.pendingByRequest.delete(event.requestId);
         if (payload?.message) {
-          this.reconcileServerMessage(payload.message);
+          this.reconcileServerMessage(payload.message, true);
         }
         break;
       }
@@ -270,6 +355,30 @@ export class ChatStore {
         const payload = event.payload as { message?: MessageView };
         if (payload?.message) {
           this.handleIncomingMessage(payload.message);
+        }
+        break;
+      }
+      case 'message.updated': {
+        const payload = event.payload as { message?: MessageView };
+        if (payload?.message) {
+          this.reconcileServerMessage(payload.message, false);
+        }
+        break;
+      }
+      case 'message.deleted': {
+        const payload = event.payload as {
+          conversationId?: string;
+          messageId?: string;
+          deletedAt?: string;
+          deletedBy?: string;
+        };
+        if (payload?.conversationId && payload.messageId && payload.deletedAt) {
+          this.applyMessageDeleted(
+            payload.conversationId,
+            payload.messageId,
+            payload.deletedAt,
+            payload.deletedBy ?? '',
+          );
         }
         break;
       }
@@ -285,7 +394,7 @@ export class ChatStore {
           payload.userId !== this.myUserId() &&
           typeof payload.typing === 'boolean'
         ) {
-          this.setTyping(payload.conversationId, payload.typing);
+          this.setTyping(payload.conversationId, payload.userId, payload.typing);
         }
         break;
       }
@@ -317,7 +426,7 @@ export class ChatStore {
             payload.status ?? (payload.online ? 'online' : 'offline');
           this.conversations.update((list) =>
             list.map((conv) =>
-              conv.peer.id === payload.userId
+              conv.peer && conv.peer.id === payload.userId
                 ? {
                     ...conv,
                     peer: { ...conv.peer, online: payload.online!, presenceStatus: nextStatus },
@@ -325,6 +434,27 @@ export class ChatStore {
                 : conv,
             ),
           );
+        }
+        break;
+      }
+      case 'group.member.removed': {
+        const payload = event.payload as { conversationId?: string; userId?: string };
+        if (payload?.userId && payload.userId === this.myUserId() && payload.conversationId) {
+          this.removeConversationLocally(payload.conversationId);
+        } else if (payload?.conversationId) {
+          void this.refreshGroupState(payload.conversationId);
+        }
+        break;
+      }
+      case 'group.updated':
+      case 'group.member.joined':
+      case 'group.member.role_updated':
+      case 'group.dissolved': {
+        const payload = event.payload as { conversationId?: string };
+        if (payload?.conversationId) {
+          void this.refreshGroupState(payload.conversationId);
+        } else {
+          void this.loadConversations();
         }
         break;
       }
@@ -371,16 +501,48 @@ export class ChatStore {
     }
 
     const active = this.activeConversation();
-    if (active && active.unreadCount > 0) {
-      this.markConversationRead(active.id, active.lastSeq);
+    if (active) {
+      if (active.kind === 'group') {
+        void this.loadGroupMembers(active.id);
+      }
+      if (active.unreadCount > 0) {
+        this.markConversationRead(active.id, active.lastSeq);
+      }
+    }
+  }
+
+  removeConversationLocally(conversationId: string): void {
+    this.conversations.update((list) => list.filter((c) => c.id !== conversationId));
+    this.messagesByConversation.update((map) => {
+      const next = { ...map };
+      delete next[conversationId];
+      return next;
+    });
+    this.membersByConversation.update((map) => {
+      const next = { ...map };
+      delete next[conversationId];
+      return next;
+    });
+    if (this.activeConversationId() === conversationId) {
+      this.activeConversationId.set(null);
+    }
+  }
+
+  private async refreshGroupState(conversationId: string): Promise<void> {
+    await this.loadConversations();
+    if (
+      this.activeConversationId() === conversationId ||
+      this.membersByConversation()[conversationId]
+    ) {
+      await this.loadGroupMembers(conversationId);
     }
   }
 
   private handleIncomingMessage(message: MessageView): void {
     const convId = message.conversationId;
     const isMine = message.senderId === this.myUserId();
-    this.setTyping(convId, false);
-    this.reconcileServerMessage(message);
+    this.setTyping(convId, message.senderId, false);
+    this.reconcileServerMessage(message, true);
 
     const known = this.conversations().some((c) => c.id === convId);
     if (!known) {
@@ -394,6 +556,7 @@ export class ChatStore {
       if (this.activeConversationId() === convId && visible) {
         this.markConversationRead(convId, message.seq);
       } else {
+        this.showIncomingToast(message);
         this.conversations.update((list) =>
           list.map((conv) =>
             conv.id === convId
@@ -405,7 +568,42 @@ export class ChatStore {
     }
   }
 
-  private reconcileServerMessage(message: MessageView): void {
+  dismissToast(): void {
+    if (this.toastTimer !== undefined) {
+      clearTimeout(this.toastTimer);
+      this.toastTimer = undefined;
+    }
+    this.incomingToast.set(null);
+  }
+
+  private showIncomingToast(message: MessageView): void {
+    const conv = this.conversations().find((c) => c.id === message.conversationId);
+    const kind = conv?.kind ?? 'direct';
+    const senderName =
+      message.senderDisplayName ?? message.senderUsername ?? conv?.peer?.displayName ?? 'Someone';
+    const title = kind === 'group' ? (conv?.title ?? 'Group chat') : senderName;
+    const preview =
+      message.body.trim() ||
+      ((message.attachments?.length ?? 0) > 1 ? 'Sent attachments' : 'Sent an attachment');
+
+    if (this.toastTimer !== undefined) {
+      clearTimeout(this.toastTimer);
+    }
+    this.incomingToast.set({
+      id: message.id,
+      conversationId: message.conversationId,
+      kind,
+      title,
+      senderName,
+      preview,
+    });
+    this.toastTimer = setTimeout(() => {
+      this.incomingToast.set(null);
+      this.toastTimer = undefined;
+    }, 5000);
+  }
+
+  private reconcileServerMessage(message: MessageView, bumpConversation: boolean): void {
     const convId = message.conversationId;
     const item: ChatMessageItem = { ...message, status: 'sent' };
 
@@ -420,6 +618,10 @@ export class ChatStore {
     this.conversations.update((list) => {
       const updated = list.map((conv) => {
         if (conv.id !== convId) return conv;
+        if (!bumpConversation) {
+          const updatedLast = conv.lastMessage?.id === message.id ? message : conv.lastMessage;
+          return { ...conv, lastMessage: updatedLast };
+        }
         const nextSeq = Math.max(conv.lastSeq, message.seq);
         const nextMyRead =
           message.senderId === this.myUserId()
@@ -434,8 +636,37 @@ export class ChatStore {
           updatedAt: message.createdAt,
         };
       });
-      return [...updated].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      return bumpConversation
+        ? [...updated].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+        : updated;
     });
+  }
+
+  private applyMessageDeleted(
+    conversationId: string,
+    messageId: string,
+    deletedAt: string,
+    _deletedBy: string,
+  ): void {
+    this.messagesByConversation.update((map) => {
+      const list = map[conversationId];
+      if (!list) return map;
+      return {
+        ...map,
+        [conversationId]: list.map((m) =>
+          m.id === messageId ? { ...m, body: '', deletedAt, attachments: [] } : m,
+        ),
+      };
+    });
+    this.conversations.update((list) =>
+      list.map((conv) => {
+        if (conv.id !== conversationId || conv.lastMessage?.id !== messageId) return conv;
+        return {
+          ...conv,
+          lastMessage: { ...conv.lastMessage, body: '', deletedAt, attachments: [] },
+        };
+      }),
+    );
   }
 
   private mergeMessages(conversationId: string, incoming: MessageView[]): void {
@@ -488,20 +719,48 @@ export class ChatStore {
         };
       }),
     );
+
+    if (readSeq !== null) {
+      this.membersByConversation.update((map) => {
+        const list = map[conversationId];
+        if (!list) return map;
+        return {
+          ...map,
+          [conversationId]: list.map((member) =>
+            member.userId === userId
+              ? { ...member, lastReadSeq: Math.max(member.lastReadSeq, readSeq) }
+              : member,
+          ),
+        };
+      });
+    }
   }
 
-  private setTyping(conversationId: string, typing: boolean): void {
-    const prev = this.typingTimers.get(conversationId);
+  private setTyping(conversationId: string, userId: string, typing: boolean): void {
+    const key = `${conversationId}:${userId}`;
+    const prev = this.typingTimers.get(key);
     if (prev !== undefined) clearTimeout(prev);
-    this.typingTimers.delete(conversationId);
+    this.typingTimers.delete(key);
 
-    this.typingByConversation.update((map) => ({ ...map, [conversationId]: typing }));
+    this.typingByConversation.update((map) => {
+      const current = map[conversationId] ?? [];
+      const next = typing
+        ? current.includes(userId)
+          ? current
+          : [...current, userId]
+        : current.filter((id) => id !== userId);
+      return { ...map, [conversationId]: next };
+    });
+
     if (typing) {
       this.typingTimers.set(
-        conversationId,
+        key,
         setTimeout(() => {
-          this.typingByConversation.update((map) => ({ ...map, [conversationId]: false }));
-          this.typingTimers.delete(conversationId);
+          this.typingByConversation.update((map) => ({
+            ...map,
+            [conversationId]: (map[conversationId] ?? []).filter((id) => id !== userId),
+          }));
+          this.typingTimers.delete(key);
         }, 5000),
       );
     }
@@ -546,7 +805,9 @@ export class ChatStore {
     this.messagesByConversation.set({});
     this.hasMoreByConversation.set({});
     this.typingByConversation.set({});
+    this.membersByConversation.set({});
     this.error.set('');
+    this.dismissToast();
     this.initialHelloSeen = false;
     this.pendingByRequest.clear();
   }

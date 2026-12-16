@@ -4,7 +4,9 @@ import java.util.List;
 import java.util.UUID;
 
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -26,6 +28,7 @@ class ConversationsController {
 	record OpenDirect(UUID peerUserId) {}
 	record MarkRead(long lastReadSeq) {}
 	record ReadState(UUID conversationId, long lastReadSeq, long deliveredSeq) {}
+	record EditMessage(String body) {}
 
 	@GetMapping
 	List<MessagingService.ConversationView> list(@AuthenticationPrincipal Sessions.Principal principal) {
@@ -53,5 +56,20 @@ class ConversationsController {
 			@RequestBody MarkRead body) {
 		var event = messaging.markRead(principal.userId(), conversationId, body.lastReadSeq());
 		return new ReadState(conversationId, event.ownReadSeq(), event.deliveredSeq());
+	}
+
+	@PatchMapping(path = "/{conversationId}/messages/{messageId}", consumes = "application/json")
+	MessagingService.MessageView editMessage(@AuthenticationPrincipal Sessions.Principal principal,
+			@PathVariable UUID conversationId,
+			@PathVariable UUID messageId,
+			@RequestBody EditMessage body) {
+		return messaging.editMessage(principal.userId(), conversationId, messageId, body.body());
+	}
+
+	@DeleteMapping("/{conversationId}/messages/{messageId}")
+	MessagingService.DeleteResult deleteMessage(@AuthenticationPrincipal Sessions.Principal principal,
+			@PathVariable UUID conversationId,
+			@PathVariable UUID messageId) {
+		return messaging.deleteMessage(principal.userId(), conversationId, messageId);
 	}
 }

@@ -1,0 +1,662 @@
+import { DatePipe } from '@angular/common';
+import {
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
+import QRCode from 'qrcode';
+import { accountError } from '../account/account-api';
+import { UserAvatar } from '../core/user-avatar';
+import { SocialStore } from '../social/social-store';
+import { ChatApi, ConversationView, GroupInviteView, GroupMemberView } from './chat-api';
+import { ChatStore } from './chat-store';
+
+const FIXED_INVITE_HOURS = 720;
+
+@Component({
+  selector: 'app-group-details-dialog',
+  imports: [DatePipe, UserAvatar],
+  template: `
+    <dialog
+      #dialogEl
+      closedby="any"
+      aria-labelledby="group-details-title"
+      class="m3-dialog max-h-[88vh] w-[min(34rem,calc(100%-2rem))] overflow-y-auto"
+      (click)="onBackdropClick($event, dialogEl)"
+    >
+      @let conv = conversation();
+      <div class="flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <h2 id="group-details-title" class="truncate text-lg font-semibold">
+            {{ conv.title || 'Group details' }}
+          </h2>
+          <p class="text-xs text-on-surface-variant">
+            {{ conv.memberCount ?? members().length }} members
+            @if (conv.dissolvedAt) {
+              · Dissolved (read-only)
+            }
+          </p>
+        </div>
+        <button
+          type="button"
+          class="m3-icon-btn"
+          aria-label="Close group details"
+          (click)="dialogEl.close()"
+        >
+          <span class="material-symbols-rounded" aria-hidden="true">close</span>
+        </button>
+      </div>
+
+      <div class="mt-4 flex gap-2 border-b border-outline-variant/60 pb-2" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          [attr.aria-selected]="tab() === 'members'"
+          [class]="tab() === 'members' ? 'm3-btn-tonal' : 'm3-btn-text'"
+          (click)="tab.set('members')"
+        >
+          Members &amp; Settings
+        </button>
+        @if (canViewInvites()) {
+          <button
+            type="button"
+            role="tab"
+            [attr.aria-selected]="tab() === 'invites'"
+            [class]="tab() === 'invites' ? 'm3-btn-tonal' : 'm3-btn-text'"
+            (click)="openInvitesTab()"
+          >
+            Invite Link &amp; QR
+          </button>
+        }
+      </div>
+
+      @if (error()) {
+        <p role="alert" class="m3-error-banner mt-3">{{ error() }}</p>
+      }
+      @if (notice()) {
+        <p role="status" class="m3-status-banner mt-3">{{ notice() }}</p>
+      }
+
+      @if (tab() === 'members') {
+        <div class="mt-4 flex flex-col gap-4">
+          @if (isAdminOrOwner() && !conv.dissolvedAt) {
+            <form
+              class="flex flex-col gap-3 rounded-2xl bg-surface-low p-3.5"
+              (submit)="saveSettings($event)"
+            >
+              <label
+                for="edit-group-title"
+                class="text-xs font-semibold tracking-wide text-on-surface-variant uppercase"
+              >
+                Group settings
+              </label>
+              <input
+                id="edit-group-title"
+                type="text"
+                maxlength="100"
+                class="m3-input"
+                [value]="editTitle()"
+                (input)="editTitle.set($any($event.target).value)"
+              />
+              <label class="flex cursor-pointer items-center justify-between gap-3 text-sm">
+                <span>Allow members to invite friends</span>
+                <input
+                  type="checkbox"
+                  class="size-4 accent-primary"
+                  [checked]="editAllowMemberInvite()"
+                  (change)="editAllowMemberInvite.set($any($event.target).checked)"
+                />
+              </label>
+              <label class="flex cursor-pointer items-center justify-between gap-3 text-sm">
+                <span>Enable invite links &amp; QR code</span>
+                <input
+                  type="checkbox"
+                  class="size-4 accent-primary"
+                  [checked]="editInviteLinksEnabled()"
+                  (change)="editInviteLinksEnabled.set($any($event.target).checked)"
+                />
+              </label>
+              <div class="flex justify-end">
+                <button
+                  type="submit"
+                  class="m3-btn-tonal"
+                  [disabled]="busy() || !editTitle().trim()"
+                >
+                  Save settings
+                </button>
+              </div>
+            </form>
+          }
+
+          @if (canInvite() && !conv.dissolvedAt && invitableFriends().length > 0) {
+            <form class="flex items-center gap-2" (submit)="inviteFriend($event)">
+              <label for="add-friend-select" class="sr-only">Invite a friend</label>
+              <select
+                id="add-friend-select"
+                class="m3-input flex-1"
+                [value]="selectedFriendId()"
+                (change)="selectedFriendId.set($any($event.target).value)"
+              >
+                <option value="">Invite a friend to this group…</option>
+                @for (friend of invitableFriends(); track friend.id) {
+                  <option [value]="friend.id">
+                    {{ friend.displayName }} (&#64;{{ friend.username }})
+                  </option>
+                }
+              </select>
+              <button
+                type="submit"
+                class="m3-btn-filled shrink-0"
+                [disabled]="busy() || !selectedFriendId()"
+              >
+                Add
+              </button>
+            </form>
+          }
+
+          <div class="flex flex-col gap-1.5">
+            <h3 class="text-xs font-semibold tracking-wide text-on-surface-variant uppercase">
+              Members
+            </h3>
+            @for (member of members(); track member.userId) {
+              <div
+                class="flex items-center justify-between gap-2 rounded-2xl bg-surface-low px-3 py-2"
+              >
+                <div class="flex min-w-0 items-center gap-2.5">
+                  <app-user-avatar
+                    [userId]="member.userId"
+                    [name]="member.displayName"
+                    [hasAvatar]="member.hasAvatar"
+                    [showPresence]="true"
+                    [online]="member.online"
+                    [presenceStatus]="member.presenceStatus"
+                    size="sm"
+                  />
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-1.5">
+                      <span class="truncate text-sm font-medium">{{ member.displayName }}</span>
+                      <span
+                        class="rounded-full bg-secondary-container px-2 py-0.5 text-[10px] font-semibold text-on-secondary-container uppercase"
+                      >
+                        {{ member.role }}
+                      </span>
+                    </div>
+                    <p class="truncate text-xs text-on-surface-variant">
+                      &#64;{{ member.username }}
+                    </p>
+                  </div>
+                </div>
+
+                @if (!conv.dissolvedAt && member.userId !== chat.myUserId()) {
+                  <div class="flex shrink-0 items-center gap-1">
+                    @if (conv.myRole === 'owner') {
+                      <button
+                        type="button"
+                        class="m3-btn-text text-xs"
+                        [disabled]="busy()"
+                        (click)="toggleRole(member)"
+                      >
+                        {{ member.role === 'admin' ? 'Demote' : 'Make admin' }}
+                      </button>
+                      <button
+                        type="button"
+                        class="m3-btn-text text-xs"
+                        [disabled]="busy()"
+                        (click)="transferOwnership(member)"
+                      >
+                        Make owner
+                      </button>
+                    }
+                    @if (canRemove(member)) {
+                      <button
+                        type="button"
+                        class="m3-icon-btn text-error"
+                        [attr.aria-label]="'Remove ' + member.displayName"
+                        [disabled]="busy()"
+                        (click)="removeMember(member)"
+                      >
+                        <span class="material-symbols-rounded" aria-hidden="true"
+                          >person_remove</span
+                        >
+                      </button>
+                    }
+                  </div>
+                }
+              </div>
+            }
+          </div>
+
+          <div class="border-t border-outline-variant/60 pt-3">
+            @if (conv.myRole === 'owner' && !conv.dissolvedAt && members().length > 1) {
+              @if (!showOwnerLeaveWarning()) {
+                <button
+                  type="button"
+                  class="m3-btn-outlined w-full border-error text-error hover:bg-error/10"
+                  [disabled]="busy()"
+                  (click)="showOwnerLeaveWarning.set(true)"
+                >
+                  Leave group
+                </button>
+              } @else {
+                <div class="rounded-2xl border border-error/50 bg-error-container/40 p-3.5 text-sm">
+                  <p class="font-semibold text-on-surface">You are the group owner</p>
+                  <p class="mt-1 text-xs text-on-surface-variant">
+                    Transfer ownership to another member above before leaving, or dissolve the group
+                    for everyone (all members become read-only).
+                  </p>
+                  <div class="mt-3 flex flex-wrap justify-end gap-2">
+                    <button
+                      type="button"
+                      class="m3-btn-text"
+                      (click)="showOwnerLeaveWarning.set(false)"
+                    >
+                      Keep group
+                    </button>
+                    <button
+                      type="button"
+                      class="m3-btn-danger"
+                      [disabled]="busy()"
+                      (click)="leaveGroup(true, dialogEl)"
+                    >
+                      Dissolve group
+                    </button>
+                  </div>
+                </div>
+              }
+            } @else {
+              <button
+                type="button"
+                class="m3-btn-outlined w-full border-error text-error hover:bg-error/10"
+                [disabled]="busy()"
+                (click)="leaveGroup(conv.myRole === 'owner' && !conv.dissolvedAt, dialogEl)"
+              >
+                {{
+                  conv.myRole === 'owner' && !conv.dissolvedAt ? 'Dissolve group' : 'Leave group'
+                }}
+              </button>
+            }
+          </div>
+        </div>
+      } @else {
+        <div class="mt-4 flex flex-col gap-4">
+          @if (!conv.inviteLinksEnabled) {
+            <p class="m3-status-banner">Invite links are currently disabled in Group settings.</p>
+          } @else if (loadingInvites()) {
+            <p class="py-6 text-center text-sm text-on-surface-variant">Loading invite link…</p>
+          } @else if (activeInvite(); as invite) {
+            <div
+              class="flex flex-col items-center gap-3 rounded-2xl border border-outline-variant/60 bg-surface-low p-4"
+            >
+              @if (qrDataUrl()) {
+                <div class="rounded-2xl bg-white p-3 shadow-xs">
+                  <img
+                    [src]="qrDataUrl()"
+                    [alt]="'QR code for ' + (conv.title || 'group') + ' invite'"
+                    width="264"
+                    height="264"
+                    class="size-64 sm:size-68"
+                  />
+                </div>
+              }
+
+              <div
+                class="w-full overflow-x-auto rounded-xl bg-surface-lowest px-3 py-2 text-center"
+              >
+                <code class="block whitespace-nowrap text-xs font-medium text-primary">{{
+                  inviteUrl(invite.code)
+                }}</code>
+              </div>
+
+              <p class="text-xs text-on-surface-variant">
+                Valid for 30 days · Expires {{ invite.expiresAt | date: 'mediumDate' }}
+              </p>
+
+              <div class="flex flex-wrap justify-center gap-2 pt-1">
+                <button type="button" class="m3-btn-filled" (click)="copyInvite(invite.code)">
+                  <span class="material-symbols-rounded" aria-hidden="true">content_copy</span>
+                  Copy link
+                </button>
+                @if (!conv.dissolvedAt && canInvite()) {
+                  <button
+                    type="button"
+                    class="m3-btn-tonal"
+                    [disabled]="busy()"
+                    (click)="resetInvite()"
+                  >
+                    <span class="material-symbols-rounded" aria-hidden="true">refresh</span>
+                    Reset link
+                  </button>
+                }
+                @if (!conv.dissolvedAt && canRevoke(invite)) {
+                  <button
+                    type="button"
+                    class="m3-btn-text text-error"
+                    [disabled]="busy()"
+                    (click)="revokeInvite(invite.id)"
+                  >
+                    Revoke
+                  </button>
+                }
+              </div>
+            </div>
+          } @else {
+            <div
+              class="flex flex-col items-center gap-3 rounded-2xl bg-surface-low p-6 text-center"
+            >
+              <span
+                class="material-symbols-rounded text-primary"
+                style="font-size: 36px"
+                aria-hidden="true"
+              >
+                qr_code_2
+              </span>
+              <p class="text-sm text-on-surface-variant">
+                Generate a shareable link and QR code (valid for 30 days) so anyone with the link
+                can join this group.
+              </p>
+              @if (!conv.dissolvedAt && canInvite()) {
+                <button
+                  type="button"
+                  class="m3-btn-filled"
+                  [disabled]="busy()"
+                  (click)="generateInvite()"
+                >
+                  Generate invite link &amp; QR
+                </button>
+              }
+            </div>
+          }
+        </div>
+      }
+    </dialog>
+  `,
+})
+export class GroupDetailsDialog {
+  protected readonly chat = inject(ChatStore);
+  private readonly api = inject(ChatApi);
+  private readonly social = inject(SocialStore);
+
+  private readonly dialogEl = viewChild<ElementRef<HTMLDialogElement>>('dialogEl');
+  readonly conversation = input.required<ConversationView>();
+  readonly left = output<string>();
+
+  protected readonly tab = signal<'members' | 'invites'>('members');
+  protected readonly busy = signal(false);
+  protected readonly loadingInvites = signal(false);
+  protected readonly error = signal('');
+  protected readonly notice = signal('');
+  protected readonly showOwnerLeaveWarning = signal(false);
+
+  protected readonly editTitle = signal('');
+  protected readonly editAllowMemberInvite = signal(true);
+  protected readonly editInviteLinksEnabled = signal(true);
+  protected readonly selectedFriendId = signal('');
+
+  protected readonly invites = signal<GroupInviteView[]>([]);
+  protected readonly activeInvite = computed(() => this.invites()[0] ?? null);
+  protected readonly qrDataUrl = signal<string | null>(null);
+
+  protected readonly members = computed(() => {
+    const conv = this.conversation();
+    return this.chat.membersByConversation()[conv.id] ?? [];
+  });
+
+  protected readonly isAdminOrOwner = computed(() => {
+    const role = this.conversation().myRole;
+    return role === 'owner' || role === 'admin';
+  });
+
+  protected readonly canInvite = computed(() => {
+    const conv = this.conversation();
+    return this.isAdminOrOwner() || Boolean(conv.allowMemberInvite);
+  });
+
+  protected readonly canViewInvites = computed(() => {
+    const conv = this.conversation();
+    return (
+      this.isAdminOrOwner() || (Boolean(conv.allowMemberInvite) && Boolean(conv.inviteLinksEnabled))
+    );
+  });
+
+  protected readonly invitableFriends = computed(() => {
+    const memberIds = new Set(this.members().map((m) => m.userId));
+    return this.social.friends().filter((f) => !memberIds.has(f.id));
+  });
+
+  open(): void {
+    const conv = this.conversation();
+    this.tab.set('members');
+    this.error.set('');
+    this.notice.set('');
+    this.showOwnerLeaveWarning.set(false);
+    this.editTitle.set(conv.title ?? '');
+    this.editAllowMemberInvite.set(Boolean(conv.allowMemberInvite));
+    this.editInviteLinksEnabled.set(Boolean(conv.inviteLinksEnabled));
+    this.selectedFriendId.set('');
+    this.qrDataUrl.set(null);
+    if (this.social.friends().length === 0) {
+      void this.social.loadAll();
+    }
+    void this.chat.loadGroupMembers(conv.id);
+    this.dialogEl()?.nativeElement.showModal();
+  }
+
+  protected openInvitesTab(): void {
+    this.tab.set('invites');
+    this.error.set('');
+    this.notice.set('');
+    void this.loadInvites();
+  }
+
+  protected canRemove(member: GroupMemberView): boolean {
+    const role = this.conversation().myRole;
+    if (role === 'owner') return member.role !== 'owner';
+    if (role === 'admin') return member.role === 'member';
+    return false;
+  }
+
+  protected canRevoke(invite: GroupInviteView): boolean {
+    return this.isAdminOrOwner() || invite.createdBy === this.chat.myUserId();
+  }
+
+  protected inviteUrl(code: string): string {
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    return `${origin}/invite/${code}`;
+  }
+
+  protected saveSettings(event: SubmitEvent): void {
+    event.preventDefault();
+    const conv = this.conversation();
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.error.set('');
+    this.notice.set('');
+    void (async () => {
+      try {
+        await this.api.updateGroup(conv.id, {
+          title: this.editTitle().trim(),
+          allowMemberInvite: this.editAllowMemberInvite(),
+          inviteLinksEnabled: this.editInviteLinksEnabled(),
+        });
+        await this.chat.loadConversations();
+        this.notice.set('Group settings saved.');
+      } catch (err: unknown) {
+        this.error.set(accountError(err, 'Could not save group settings.'));
+      } finally {
+        this.busy.set(false);
+      }
+    })();
+  }
+
+  protected inviteFriend(event: SubmitEvent): void {
+    event.preventDefault();
+    const friendId = this.selectedFriendId();
+    const conv = this.conversation();
+    if (!friendId || this.busy()) return;
+    this.busy.set(true);
+    this.error.set('');
+    void (async () => {
+      try {
+        await this.api.addGroupMember(conv.id, friendId);
+        this.selectedFriendId.set('');
+        await Promise.all([this.chat.loadGroupMembers(conv.id), this.chat.loadConversations()]);
+      } catch (err: unknown) {
+        this.error.set(accountError(err, 'Could not add member.'));
+      } finally {
+        this.busy.set(false);
+      }
+    })();
+  }
+
+  protected toggleRole(member: GroupMemberView): void {
+    const conv = this.conversation();
+    const nextRole = member.role === 'admin' ? 'member' : 'admin';
+    this.runAction(async () => {
+      await this.api.updateMemberRole(conv.id, member.userId, nextRole);
+      await this.chat.loadGroupMembers(conv.id);
+    }, 'Could not update member role.');
+  }
+
+  protected transferOwnership(member: GroupMemberView): void {
+    const conv = this.conversation();
+    this.runAction(async () => {
+      await this.api.transferOwnership(conv.id, member.userId);
+      this.showOwnerLeaveWarning.set(false);
+      await Promise.all([this.chat.loadGroupMembers(conv.id), this.chat.loadConversations()]);
+      this.notice.set(`Ownership transferred to ${member.displayName}.`);
+    }, 'Could not transfer ownership.');
+  }
+
+  protected removeMember(member: GroupMemberView): void {
+    const conv = this.conversation();
+    this.runAction(async () => {
+      await this.api.removeGroupMember(conv.id, member.userId);
+      await Promise.all([this.chat.loadGroupMembers(conv.id), this.chat.loadConversations()]);
+    }, 'Could not remove member.');
+  }
+
+  protected leaveGroup(dissolve: boolean, dialog: HTMLDialogElement): void {
+    const conv = this.conversation();
+    this.runAction(async () => {
+      await this.api.leaveGroup(conv.id, dissolve);
+      if (dissolve) {
+        await this.chat.loadConversations();
+        dialog.close();
+      } else {
+        this.chat.removeConversationLocally(conv.id);
+        dialog.close();
+        this.left.emit(conv.id);
+      }
+    }, 'Could not leave group.');
+  }
+
+  protected generateInvite(): void {
+    const conv = this.conversation();
+    this.runAction(async () => {
+      const created = await this.api.createInvite(conv.id, {
+        expiresInHours: FIXED_INVITE_HOURS,
+        maxUses: null,
+      });
+      this.invites.set([created]);
+      await this.renderQr(created.code);
+    }, 'Could not generate invite link.');
+  }
+
+  protected resetInvite(): void {
+    const conv = this.conversation();
+    const existing = [...this.invites()];
+    this.runAction(async () => {
+      for (const inv of existing) {
+        await this.api.revokeInvite(conv.id, inv.id).catch(() => {});
+      }
+      const created = await this.api.createInvite(conv.id, {
+        expiresInHours: FIXED_INVITE_HOURS,
+        maxUses: null,
+      });
+      this.invites.set([created]);
+      await this.renderQr(created.code);
+      this.notice.set('Invite link reset.');
+    }, 'Could not reset invite link.');
+  }
+
+  protected revokeInvite(inviteId: string): void {
+    const conv = this.conversation();
+    this.runAction(async () => {
+      await this.api.revokeInvite(conv.id, inviteId);
+      this.invites.update((list) => list.filter((i) => i.id !== inviteId));
+      const next = this.invites()[0];
+      if (next) {
+        await this.renderQr(next.code);
+      } else {
+        this.qrDataUrl.set(null);
+      }
+    }, 'Could not revoke invite link.');
+  }
+
+  protected async copyInvite(code: string): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(this.inviteUrl(code));
+      this.notice.set('Invite link copied to clipboard.');
+    } catch {
+      this.error.set('Could not copy invite link.');
+    }
+  }
+
+  private async loadInvites(): Promise<void> {
+    this.loadingInvites.set(true);
+    try {
+      const list = await this.api.listInvites(this.conversation().id);
+      this.invites.set(list);
+      if (list[0]) {
+        await this.renderQr(list[0].code);
+      } else {
+        this.qrDataUrl.set(null);
+      }
+    } catch (err: unknown) {
+      this.error.set(accountError(err, 'Could not load invite link.'));
+    } finally {
+      this.loadingInvites.set(false);
+    }
+  }
+
+  private async renderQr(code: string): Promise<void> {
+    try {
+      const url = await QRCode.toDataURL(this.inviteUrl(code), { width: 280, margin: 2 });
+      this.qrDataUrl.set(url);
+    } catch {
+      this.qrDataUrl.set(null);
+    }
+  }
+
+  private runAction(task: () => Promise<void>, fallback: string): void {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.error.set('');
+    this.notice.set('');
+    void (async () => {
+      try {
+        await task();
+      } catch (err: unknown) {
+        this.error.set(accountError(err, fallback));
+      } finally {
+        this.busy.set(false);
+      }
+    })();
+  }
+
+  protected onBackdropClick(event: MouseEvent, dialog: HTMLDialogElement): void {
+    if ('closedBy' in HTMLDialogElement.prototype || event.target !== dialog) return;
+    const rect = dialog.getBoundingClientRect();
+    const inside =
+      rect.top <= event.clientY &&
+      event.clientY <= rect.top + rect.height &&
+      rect.left <= event.clientX &&
+      event.clientX <= rect.left + rect.width;
+    if (!inside) dialog.close();
+  }
+}

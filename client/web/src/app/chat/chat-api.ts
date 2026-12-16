@@ -8,20 +8,43 @@ export interface ConversationPeer extends UserSummary {
   presenceStatus?: PresenceStatus;
 }
 
+export type GroupRole = 'owner' | 'admin' | 'member';
+
+export interface AttachmentView {
+  id: string;
+  filename: string;
+  contentType: string;
+  sizeBytes: number;
+  image: boolean;
+  width: number | null;
+  height: number | null;
+}
+
 export interface MessageView {
   id: string;
   conversationId: string;
   seq: number;
   senderId: string;
+  senderUsername?: string;
+  senderDisplayName?: string;
   clientMessageId: string;
   body: string;
   createdAt: string;
+  editedAt?: string | null;
+  deletedAt?: string | null;
+  attachments?: AttachmentView[];
 }
 
 export interface ConversationView {
   id: string;
-  kind: 'direct';
-  peer: ConversationPeer;
+  kind: 'direct' | 'group';
+  peer: ConversationPeer | null;
+  title?: string | null;
+  myRole?: GroupRole | null;
+  memberCount?: number;
+  allowMemberInvite?: boolean;
+  inviteLinksEnabled?: boolean;
+  dissolvedAt?: string | null;
   canSend: boolean;
   lastMessage: MessageView | null;
   unreadCount: number;
@@ -37,6 +60,37 @@ export interface MessagePage {
   hasMore: boolean;
 }
 
+export interface GroupMemberView {
+  userId: string;
+  username: string;
+  displayName: string;
+  hasAvatar: boolean;
+  role: GroupRole;
+  joinedAt: string;
+  lastReadSeq: number;
+  online: boolean;
+  presenceStatus: PresenceStatus;
+}
+
+export interface GroupInviteView {
+  id: string;
+  code: string;
+  createdBy: string;
+  expiresAt: string;
+  maxUses: number | null;
+  useCount: number;
+  createdAt: string;
+}
+
+export interface InvitePreviewView {
+  code: string;
+  conversationId: string;
+  title: string;
+  memberCount: number;
+  expiresAt: string;
+  alreadyMember: boolean;
+}
+
 @Service()
 export class ChatApi {
   private readonly http = inject(HttpClient);
@@ -48,6 +102,117 @@ export class ChatApi {
   openDirect(peerUserId: string) {
     return firstValueFrom(
       this.http.post<ConversationView>('/api/v1/conversations/direct', { peerUserId }),
+    );
+  }
+
+  createGroup(body: {
+    title: string;
+    memberIds: string[];
+    allowMemberInvite?: boolean;
+    inviteLinksEnabled?: boolean;
+  }) {
+    return firstValueFrom(this.http.post<ConversationView>('/api/v1/conversations/groups', body));
+  }
+
+  updateGroup(
+    conversationId: string,
+    body: { title?: string; allowMemberInvite?: boolean; inviteLinksEnabled?: boolean },
+  ) {
+    return firstValueFrom(
+      this.http.patch<ConversationView>(
+        `/api/v1/conversations/${encodeURIComponent(conversationId)}`,
+        body,
+      ),
+    );
+  }
+
+  groupMembers(conversationId: string) {
+    return firstValueFrom(
+      this.http.get<GroupMemberView[]>(
+        `/api/v1/conversations/${encodeURIComponent(conversationId)}/members`,
+      ),
+    );
+  }
+
+  addGroupMember(conversationId: string, userId: string) {
+    return firstValueFrom(
+      this.http.post<void>(`/api/v1/conversations/${encodeURIComponent(conversationId)}/members`, {
+        userId,
+      }),
+    );
+  }
+
+  updateMemberRole(conversationId: string, userId: string, role: 'admin' | 'member') {
+    return firstValueFrom(
+      this.http.patch<void>(
+        `/api/v1/conversations/${encodeURIComponent(conversationId)}/members/${encodeURIComponent(userId)}`,
+        { role },
+      ),
+    );
+  }
+
+  removeGroupMember(conversationId: string, userId: string) {
+    return firstValueFrom(
+      this.http.delete<void>(
+        `/api/v1/conversations/${encodeURIComponent(conversationId)}/members/${encodeURIComponent(userId)}`,
+      ),
+    );
+  }
+
+  transferOwnership(conversationId: string, newOwnerUserId: string) {
+    return firstValueFrom(
+      this.http.post<void>(
+        `/api/v1/conversations/${encodeURIComponent(conversationId)}/transfer-ownership`,
+        { newOwnerUserId },
+      ),
+    );
+  }
+
+  leaveGroup(conversationId: string, dissolve = false) {
+    return firstValueFrom(
+      this.http.post<void>(`/api/v1/conversations/${encodeURIComponent(conversationId)}/leave`, {
+        dissolve,
+      }),
+    );
+  }
+
+  listInvites(conversationId: string) {
+    return firstValueFrom(
+      this.http.get<GroupInviteView[]>(
+        `/api/v1/conversations/${encodeURIComponent(conversationId)}/invites`,
+      ),
+    );
+  }
+
+  createInvite(
+    conversationId: string,
+    options?: { expiresInHours?: number; maxUses?: number | null },
+  ) {
+    return firstValueFrom(
+      this.http.post<GroupInviteView>(
+        `/api/v1/conversations/${encodeURIComponent(conversationId)}/invites`,
+        options ?? {},
+      ),
+    );
+  }
+
+  revokeInvite(conversationId: string, inviteId: string) {
+    return firstValueFrom(
+      this.http.delete<void>(
+        `/api/v1/conversations/${encodeURIComponent(conversationId)}/invites/${encodeURIComponent(inviteId)}`,
+      ),
+    );
+  }
+
+  previewInvite(code: string) {
+    return firstValueFrom(
+      this.http.get<InvitePreviewView>(`/api/v1/invites/${encodeURIComponent(code)}`),
+    );
+  }
+
+  joinInvite(code: string) {
+    return firstValueFrom(
+      this.http.post<ConversationView>(`/api/v1/invites/${encodeURIComponent(code)}/join`, {}),
     );
   }
 
@@ -72,6 +237,39 @@ export class ChatApi {
       this.http.post<{ conversationId: string; lastReadSeq: number; deliveredSeq: number }>(
         `/api/v1/conversations/${encodeURIComponent(conversationId)}/read`,
         { lastReadSeq },
+      ),
+    );
+  }
+
+  editMessage(conversationId: string, messageId: string, body: string) {
+    return firstValueFrom(
+      this.http.patch<MessageView>(
+        `/api/v1/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}`,
+        { body },
+      ),
+    );
+  }
+
+  deleteMessage(conversationId: string, messageId: string) {
+    return firstValueFrom(
+      this.http.delete<{
+        conversationId: string;
+        messageId: string;
+        deletedAt: string;
+        deletedBy: string;
+      }>(
+        `/api/v1/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}`,
+      ),
+    );
+  }
+
+  uploadAttachment(conversationId: string, file: File) {
+    const form = new FormData();
+    form.append('file', file, file.name);
+    return firstValueFrom(
+      this.http.post<AttachmentView>(
+        `/api/v1/conversations/${encodeURIComponent(conversationId)}/attachments`,
+        form,
       ),
     );
   }
