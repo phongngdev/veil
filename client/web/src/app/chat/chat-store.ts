@@ -10,6 +10,15 @@ import {
   MessageView,
 } from './chat-api';
 
+export interface IncomingMessageToast {
+  id: string;
+  conversationId: string;
+  kind: 'direct' | 'group';
+  title: string;
+  senderName: string;
+  preview: string;
+}
+
 export interface ChatMessageItem {
   id: string;
   conversationId: string;
@@ -42,9 +51,20 @@ export class ChatStore {
   readonly loadingConversations = signal(false);
   readonly loadingMessages = signal(false);
   readonly error = signal('');
+  readonly incomingToast = signal<IncomingMessageToast | null>(null);
 
   readonly totalUnreadCount = computed(() =>
     this.conversations().reduce((sum, conv) => sum + conv.unreadCount, 0),
+  );
+  readonly directUnreadCount = computed(() =>
+    this.conversations()
+      .filter((conv) => conv.kind === 'direct')
+      .reduce((sum, conv) => sum + conv.unreadCount, 0),
+  );
+  readonly groupUnreadCount = computed(() =>
+    this.conversations()
+      .filter((conv) => conv.kind === 'group')
+      .reduce((sum, conv) => sum + conv.unreadCount, 0),
   );
   readonly activeConversation = computed(
     () => this.conversations().find((c) => c.id === this.activeConversationId()) ?? null,
@@ -76,6 +96,7 @@ export class ChatStore {
   private lastTypingSentAt = 0;
   private typingStopTimer?: ReturnType<typeof setTimeout>;
   private typingConversationId: string | null = null;
+  private toastTimer?: ReturnType<typeof setTimeout>;
 
   constructor() {
     effect(() => {
@@ -109,6 +130,7 @@ export class ChatStore {
       for (const timer of this.typingTimers.values()) clearTimeout(timer);
       this.typingTimers.clear();
       if (this.typingStopTimer !== undefined) clearTimeout(this.typingStopTimer);
+      if (this.toastTimer !== undefined) clearTimeout(this.toastTimer);
     });
   }
 
@@ -534,6 +556,7 @@ export class ChatStore {
       if (this.activeConversationId() === convId && visible) {
         this.markConversationRead(convId, message.seq);
       } else {
+        this.showIncomingToast(message);
         this.conversations.update((list) =>
           list.map((conv) =>
             conv.id === convId
@@ -543,6 +566,41 @@ export class ChatStore {
         );
       }
     }
+  }
+
+  dismissToast(): void {
+    if (this.toastTimer !== undefined) {
+      clearTimeout(this.toastTimer);
+      this.toastTimer = undefined;
+    }
+    this.incomingToast.set(null);
+  }
+
+  private showIncomingToast(message: MessageView): void {
+    const conv = this.conversations().find((c) => c.id === message.conversationId);
+    const kind = conv?.kind ?? 'direct';
+    const senderName =
+      message.senderDisplayName ?? message.senderUsername ?? conv?.peer?.displayName ?? 'Someone';
+    const title = kind === 'group' ? (conv?.title ?? 'Group chat') : senderName;
+    const preview =
+      message.body.trim() ||
+      ((message.attachments?.length ?? 0) > 1 ? 'Sent attachments' : 'Sent an attachment');
+
+    if (this.toastTimer !== undefined) {
+      clearTimeout(this.toastTimer);
+    }
+    this.incomingToast.set({
+      id: message.id,
+      conversationId: message.conversationId,
+      kind,
+      title,
+      senderName,
+      preview,
+    });
+    this.toastTimer = setTimeout(() => {
+      this.incomingToast.set(null);
+      this.toastTimer = undefined;
+    }, 5000);
   }
 
   private reconcileServerMessage(message: MessageView, bumpConversation: boolean): void {
@@ -749,6 +807,7 @@ export class ChatStore {
     this.typingByConversation.set({});
     this.membersByConversation.set({});
     this.error.set('');
+    this.dismissToast();
     this.initialHelloSeen = false;
     this.pendingByRequest.clear();
   }

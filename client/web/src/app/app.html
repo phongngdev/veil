@@ -21,11 +21,11 @@
         >
           <span class="material-symbols-rounded" aria-hidden="true">chat_bubble</span>
           <span>Chats</span>
-          @if (chat.totalUnreadCount() > 0) {
+          @if (chat.directUnreadCount() > 0) {
             <span
               class="absolute top-1 right-2 inline-flex min-w-4 items-center justify-center rounded-full bg-error px-1 text-[10px] font-bold text-on-error"
             >
-              {{ chat.totalUnreadCount() }}
+              {{ chat.directUnreadCount() }}
             </span>
           }
         </a>
@@ -43,6 +43,23 @@
               class="absolute top-1 right-2 inline-flex min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-on-primary"
             >
               {{ social.pendingRequestCount() }}
+            </span>
+          }
+        </a>
+
+        <a
+          routerLink="/groups"
+          routerLinkActive="bg-secondary-container text-on-secondary-container"
+          ariaCurrentWhenActive="page"
+          class="group relative flex flex-col items-center gap-0.5 rounded-2xl px-4 py-1.5 text-xs font-medium text-on-surface-variant no-underline transition hover:bg-on-surface/5 md:w-16 md:px-2"
+        >
+          <span class="material-symbols-rounded" aria-hidden="true">groups</span>
+          <span>Groups</span>
+          @if (chat.groupUnreadCount() > 0) {
+            <span
+              class="absolute top-1 right-2 inline-flex min-w-4 items-center justify-center rounded-full bg-error px-1 text-[10px] font-bold text-on-error"
+            >
+              {{ chat.groupUnreadCount() }}
             </span>
           }
         </a>
@@ -196,6 +213,49 @@
       <router-outlet />
     </main>
   </div>
+
+  @if (chat.incomingToast(); as toast) {
+    <div
+      role="status"
+      aria-live="polite"
+      class="fixed right-4 bottom-20 z-50 flex w-[min(22rem,calc(100%-2rem))] items-center gap-3 rounded-2xl bg-primary p-3 text-on-primary shadow-xl md:bottom-5"
+    >
+      <button
+        type="button"
+        class="flex min-w-0 flex-1 cursor-pointer items-center gap-3 bg-transparent p-0 text-left text-inherit"
+        (click)="openToast(toast)"
+      >
+        <span
+          class="flex size-10 shrink-0 items-center justify-center rounded-full bg-on-primary/15"
+          aria-hidden="true"
+        >
+          <span class="material-symbols-rounded">{{
+            toast.kind === 'group' ? 'groups' : 'chat_bubble'
+          }}</span>
+        </span>
+        <span class="min-w-0 flex-1">
+          <span class="block truncate text-sm font-semibold">{{ toast.title }}</span>
+          <span class="block truncate text-xs opacity-90">
+            @if (toast.kind === 'group') {
+              {{ toast.senderName }}: {{ toast.preview }}
+            } @else {
+              {{ toast.preview }}
+            }
+          </span>
+        </span>
+      </button>
+      <button
+        type="button"
+        class="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-transparent text-on-primary transition hover:bg-on-primary/15"
+        aria-label="Dismiss notification"
+        (click)="chat.dismissToast()"
+      >
+        <span class="material-symbols-rounded" style="font-size: 18px" aria-hidden="true"
+          >close</span
+        >
+      </button>
+    </div>
+  }
 
   <dialog
     #shortcutsDialog

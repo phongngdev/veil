@@ -17,12 +17,28 @@ export const routes: Routes = [
     path: 'chats',
     title: 'Chats | Veil',
     canActivate: [accountGuard],
+    data: { mode: 'direct' },
     loadComponent: () => import('./chat/chats-page').then((m) => m.ChatsPage),
   },
   {
     path: 'chats/:conversationId',
     title: 'Chats | Veil',
     canActivate: [accountGuard],
+    data: { mode: 'direct' },
+    loadComponent: () => import('./chat/chats-page').then((m) => m.ChatsPage),
+  },
+  {
+    path: 'groups',
+    title: 'Groups | Veil',
+    canActivate: [accountGuard],
+    data: { mode: 'group' },
+    loadComponent: () => import('./chat/chats-page').then((m) => m.ChatsPage),
+  },
+  {
+    path: 'groups/:conversationId',
+    title: 'Groups | Veil',
+    canActivate: [accountGuard],
+    data: { mode: 'group' },
     loadComponent: () => import('./chat/chats-page').then((m) => m.ChatsPage),
   },
   {

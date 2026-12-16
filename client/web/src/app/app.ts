@@ -2,7 +2,7 @@ import { Component, computed, effect, ElementRef, inject, signal, viewChild } fr
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AccountApi } from './account/account-api';
 import { Auth } from './account/auth';
-import { ChatStore } from './chat/chat-store';
+import { ChatStore, IncomingMessageToast } from './chat/chat-store';
 import { PresenceTracker } from './core/presence-tracker';
 import { ThemeService } from './core/theme';
 import { UserAvatar } from './core/user-avatar';
@@ -43,6 +43,7 @@ export class App {
   protected readonly shortcuts = [
     { keys: 'Alt + 1', action: 'Open Chats' },
     { keys: 'Alt + 2', action: 'Open Friends' },
+    { keys: 'Alt + 3', action: 'Open Groups' },
     { keys: 'Alt + ,', action: 'Open Settings' },
     { keys: 'Ctrl + /  or  ?', action: 'Keyboard shortcuts' },
     { keys: 'Enter', action: 'Send message' },
@@ -96,6 +97,12 @@ export class App {
     void this.auth.logout();
   }
 
+  protected openToast(toast: IncomingMessageToast): void {
+    this.chat.dismissToast();
+    const base = toast.kind === 'group' ? '/groups' : '/chats';
+    void this.router.navigate([base, toast.conversationId]);
+  }
+
   protected onDialogBackdropClick(event: MouseEvent, dialog: HTMLDialogElement): void {
     if ('closedBy' in HTMLDialogElement.prototype || event.target !== dialog) return;
     const rect = dialog.getBoundingClientRect();
@@ -136,6 +143,9 @@ export class App {
       } else if (event.key === '2') {
         event.preventDefault();
         void this.router.navigate(['/friends']);
+      } else if (event.key === '3') {
+        event.preventDefault();
+        void this.router.navigate(['/groups']);
       } else if (event.key === ',') {
         event.preventDefault();
         void this.router.navigate(['/settings']);

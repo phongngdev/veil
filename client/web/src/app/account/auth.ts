@@ -24,7 +24,8 @@ export function accountDestination(returnUrl: string | null): string {
     returnUrl === '/profile' ||
     returnUrl === '/sessions' ||
     returnUrl === '/chats' ||
-    /^\/chats\/[0-9a-f-]+$/i.test(returnUrl) ||
+    returnUrl === '/groups' ||
+    /^\/(chats|groups)\/[0-9a-f-]+$/i.test(returnUrl) ||
     /^\/invite\/[A-Za-z0-9_-]+$/.test(returnUrl)
   ) {
     return returnUrl;
@@ -154,7 +155,7 @@ export class Auth {
     this.status.set('signedOut');
     if (
       redirect &&
-      /^\/(chats|friends|settings|profile|sessions|invite)([/?#]|$)/.test(this.router.url)
+      /^\/(chats|groups|friends|settings|profile|sessions|invite)([/?#]|$)/.test(this.router.url)
     ) {
       void this.router.navigate(['/login'], {
         queryParams: { returnUrl: accountDestination(this.router.url.split(/[?#]/)[0]) },

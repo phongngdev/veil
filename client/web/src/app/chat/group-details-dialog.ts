@@ -16,6 +16,8 @@ import { SocialStore } from '../social/social-store';
 import { ChatApi, ConversationView, GroupInviteView, GroupMemberView } from './chat-api';
 import { ChatStore } from './chat-store';
 
+const FIXED_INVITE_HOURS = 720;
+
 @Component({
   selector: 'app-group-details-dialog',
   imports: [DatePipe, UserAvatar],
@@ -68,7 +70,7 @@ import { ChatStore } from './chat-store';
             [class]="tab() === 'invites' ? 'm3-btn-tonal' : 'm3-btn-text'"
             (click)="openInvitesTab()"
           >
-            Invite Links &amp; QR
+            Invite Link &amp; QR
           </button>
         }
       </div>
@@ -89,7 +91,7 @@ import { ChatStore } from './chat-store';
             >
               <label
                 for="edit-group-title"
-                class="text-xs font-semibold uppercase tracking-wide text-on-surface-variant"
+                class="text-xs font-semibold tracking-wide text-on-surface-variant uppercase"
               >
                 Group settings
               </label>
@@ -158,7 +160,7 @@ import { ChatStore } from './chat-store';
           }
 
           <div class="flex flex-col gap-1.5">
-            <h3 class="text-xs font-semibold uppercase tracking-wide text-on-surface-variant">
+            <h3 class="text-xs font-semibold tracking-wide text-on-surface-variant uppercase">
               Members
             </h3>
             @for (member of members(); track member.userId) {
@@ -179,7 +181,7 @@ import { ChatStore } from './chat-store';
                     <div class="flex items-center gap-1.5">
                       <span class="truncate text-sm font-medium">{{ member.displayName }}</span>
                       <span
-                        class="rounded-full bg-secondary-container px-2 py-0.5 text-[10px] font-semibold uppercase text-on-secondary-container"
+                        class="rounded-full bg-secondary-container px-2 py-0.5 text-[10px] font-semibold text-on-secondary-container uppercase"
                       >
                         {{ member.role }}
                       </span>
@@ -284,121 +286,91 @@ import { ChatStore } from './chat-store';
         <div class="mt-4 flex flex-col gap-4">
           @if (!conv.inviteLinksEnabled) {
             <p class="m3-status-banner">Invite links are currently disabled in Group settings.</p>
-          } @else if (!conv.dissolvedAt && canInvite()) {
-            <form
-              class="flex flex-col gap-3 rounded-2xl bg-surface-low p-3.5"
-              (submit)="createInvite($event)"
+          } @else if (loadingInvites()) {
+            <p class="py-6 text-center text-sm text-on-surface-variant">Loading invite link…</p>
+          } @else if (activeInvite(); as invite) {
+            <div
+              class="flex flex-col items-center gap-3 rounded-2xl border border-outline-variant/60 bg-surface-low p-4"
             >
-              <div class="grid grid-cols-2 gap-3">
-                <div>
-                  <label
-                    for="invite-expiry"
-                    class="mb-1 block text-xs font-medium text-on-surface-variant"
-                  >
-                    Expires in
-                  </label>
-                  <select
-                    id="invite-expiry"
-                    class="m3-input"
-                    [value]="expiresInHours()"
-                    (change)="expiresInHours.set(+$any($event.target).value)"
-                  >
-                    <option [value]="1">1 hour</option>
-                    <option [value]="24">24 hours</option>
-                    <option [value]="168">7 days</option>
-                    <option [value]="720">30 days</option>
-                  </select>
-                </div>
-                <div>
-                  <label
-                    for="invite-max-uses"
-                    class="mb-1 block text-xs font-medium text-on-surface-variant"
-                  >
-                    Max uses (optional)
-                  </label>
-                  <input
-                    id="invite-max-uses"
-                    type="number"
-                    min="1"
-                    placeholder="Unlimited"
-                    class="m3-input"
-                    [value]="maxUses()"
-                    (input)="maxUses.set($any($event.target).value)"
+              @if (qrDataUrl()) {
+                <div class="rounded-2xl bg-white p-3 shadow-xs">
+                  <img
+                    [src]="qrDataUrl()"
+                    [alt]="'QR code for ' + (conv.title || 'group') + ' invite'"
+                    width="264"
+                    height="264"
+                    class="size-64 sm:size-68"
                   />
                 </div>
+              }
+
+              <div
+                class="w-full overflow-x-auto rounded-xl bg-surface-lowest px-3 py-2 text-center"
+              >
+                <code class="block whitespace-nowrap text-xs font-medium text-primary">{{
+                  inviteUrl(invite.code)
+                }}</code>
               </div>
-              <button type="submit" class="m3-btn-filled self-end" [disabled]="busy()">
-                Generate invite link &amp; QR
-              </button>
-            </form>
-          }
 
-          <div class="flex flex-col gap-2.5">
-            @for (invite of invites(); track invite.id) {
-              <div class="rounded-2xl border border-outline-variant/60 bg-surface-low p-3">
-                <div class="flex items-center justify-between gap-2">
-                  <code class="truncate text-xs font-medium text-primary">{{
-                    inviteUrl(invite.code)
-                  }}</code>
-                  <div class="flex shrink-0 items-center gap-1">
-                    <button
-                      type="button"
-                      class="m3-icon-btn"
-                      aria-label="Copy invite link"
-                      (click)="copyInvite(invite.code)"
-                    >
-                      <span class="material-symbols-rounded" aria-hidden="true">content_copy</span>
-                    </button>
-                    <button
-                      type="button"
-                      class="m3-icon-btn"
-                      [attr.aria-label]="
-                        activeQrCode() === invite.code ? 'Hide QR code' : 'Show QR code'
-                      "
-                      (click)="toggleQr(invite.code)"
-                    >
-                      <span class="material-symbols-rounded" aria-hidden="true">qr_code_2</span>
-                    </button>
-                    @if (canRevoke(invite)) {
-                      <button
-                        type="button"
-                        class="m3-icon-btn text-error"
-                        aria-label="Revoke invite link"
-                        [disabled]="busy()"
-                        (click)="revokeInvite(invite.id)"
-                      >
-                        <span class="material-symbols-rounded" aria-hidden="true">delete</span>
-                      </button>
-                    }
-                  </div>
-                </div>
-                <p class="mt-1 text-[11px] text-on-surface-variant">
-                  Expires {{ invite.expiresAt | date: 'medium' }} · {{ invite.useCount }}
-                  @if (invite.maxUses) {
-                    / {{ invite.maxUses }}
-                  }
-                  uses
-                </p>
+              <p class="text-xs text-on-surface-variant">
+                Valid for 30 days · Expires {{ invite.expiresAt | date: 'mediumDate' }}
+              </p>
 
-                @if (activeQrCode() === invite.code && qrDataUrl()) {
-                  <div class="mt-3 flex flex-col items-center gap-2 rounded-xl bg-white p-3">
-                    <img
-                      [src]="qrDataUrl()"
-                      [alt]="'QR code for ' + (conv.title || 'group') + ' invite'"
-                      width="192"
-                      height="192"
-                      class="size-48"
-                    />
-                    <span class="text-xs text-slate-600">Scan to join {{ conv.title }}</span>
-                  </div>
+              <div class="flex flex-wrap justify-center gap-2 pt-1">
+                <button type="button" class="m3-btn-filled" (click)="copyInvite(invite.code)">
+                  <span class="material-symbols-rounded" aria-hidden="true">content_copy</span>
+                  Copy link
+                </button>
+                @if (!conv.dissolvedAt && canInvite()) {
+                  <button
+                    type="button"
+                    class="m3-btn-tonal"
+                    [disabled]="busy()"
+                    (click)="resetInvite()"
+                  >
+                    <span class="material-symbols-rounded" aria-hidden="true">refresh</span>
+                    Reset link
+                  </button>
+                }
+                @if (!conv.dissolvedAt && canRevoke(invite)) {
+                  <button
+                    type="button"
+                    class="m3-btn-text text-error"
+                    [disabled]="busy()"
+                    (click)="revokeInvite(invite.id)"
+                  >
+                    Revoke
+                  </button>
                 }
               </div>
-            } @empty {
-              <p class="py-4 text-center text-sm text-on-surface-variant">
-                No active invite links yet.
+            </div>
+          } @else {
+            <div
+              class="flex flex-col items-center gap-3 rounded-2xl bg-surface-low p-6 text-center"
+            >
+              <span
+                class="material-symbols-rounded text-primary"
+                style="font-size: 36px"
+                aria-hidden="true"
+              >
+                qr_code_2
+              </span>
+              <p class="text-sm text-on-surface-variant">
+                Generate a shareable link and QR code (valid for 30 days) so anyone with the link
+                can join this group.
               </p>
-            }
-          </div>
+              @if (!conv.dissolvedAt && canInvite()) {
+                <button
+                  type="button"
+                  class="m3-btn-filled"
+                  [disabled]="busy()"
+                  (click)="generateInvite()"
+                >
+                  Generate invite link &amp; QR
+                </button>
+              }
+            </div>
+          }
         </div>
       }
     </dialog>
@@ -415,6 +387,7 @@ export class GroupDetailsDialog {
 
   protected readonly tab = signal<'members' | 'invites'>('members');
   protected readonly busy = signal(false);
+  protected readonly loadingInvites = signal(false);
   protected readonly error = signal('');
   protected readonly notice = signal('');
   protected readonly showOwnerLeaveWarning = signal(false);
@@ -425,9 +398,7 @@ export class GroupDetailsDialog {
   protected readonly selectedFriendId = signal('');
 
   protected readonly invites = signal<GroupInviteView[]>([]);
-  protected readonly expiresInHours = signal(24);
-  protected readonly maxUses = signal('');
-  protected readonly activeQrCode = signal<string | null>(null);
+  protected readonly activeInvite = computed(() => this.invites()[0] ?? null);
   protected readonly qrDataUrl = signal<string | null>(null);
 
   protected readonly members = computed(() => {
@@ -467,7 +438,6 @@ export class GroupDetailsDialog {
     this.editAllowMemberInvite.set(Boolean(conv.allowMemberInvite));
     this.editInviteLinksEnabled.set(Boolean(conv.inviteLinksEnabled));
     this.selectedFriendId.set('');
-    this.activeQrCode.set(null);
     this.qrDataUrl.set(null);
     if (this.social.friends().length === 0) {
       void this.social.loadAll();
@@ -478,6 +448,8 @@ export class GroupDetailsDialog {
 
   protected openInvitesTab(): void {
     this.tab.set('invites');
+    this.error.set('');
+    this.notice.set('');
     void this.loadInvites();
   }
 
@@ -583,18 +555,33 @@ export class GroupDetailsDialog {
     }, 'Could not leave group.');
   }
 
-  protected createInvite(event: SubmitEvent): void {
-    event.preventDefault();
+  protected generateInvite(): void {
     const conv = this.conversation();
-    const parsedMax = this.maxUses().trim() ? Number(this.maxUses().trim()) : null;
     this.runAction(async () => {
       const created = await this.api.createInvite(conv.id, {
-        expiresInHours: this.expiresInHours(),
-        maxUses: parsedMax && Number.isFinite(parsedMax) && parsedMax > 0 ? parsedMax : null,
+        expiresInHours: FIXED_INVITE_HOURS,
+        maxUses: null,
       });
-      this.invites.update((list) => [created, ...list]);
-      await this.toggleQr(created.code);
-    }, 'Could not create invite link.');
+      this.invites.set([created]);
+      await this.renderQr(created.code);
+    }, 'Could not generate invite link.');
+  }
+
+  protected resetInvite(): void {
+    const conv = this.conversation();
+    const existing = [...this.invites()];
+    this.runAction(async () => {
+      for (const inv of existing) {
+        await this.api.revokeInvite(conv.id, inv.id).catch(() => {});
+      }
+      const created = await this.api.createInvite(conv.id, {
+        expiresInHours: FIXED_INVITE_HOURS,
+        maxUses: null,
+      });
+      this.invites.set([created]);
+      await this.renderQr(created.code);
+      this.notice.set('Invite link reset.');
+    }, 'Could not reset invite link.');
   }
 
   protected revokeInvite(inviteId: string): void {
@@ -602,6 +589,12 @@ export class GroupDetailsDialog {
     this.runAction(async () => {
       await this.api.revokeInvite(conv.id, inviteId);
       this.invites.update((list) => list.filter((i) => i.id !== inviteId));
+      const next = this.invites()[0];
+      if (next) {
+        await this.renderQr(next.code);
+      } else {
+        this.qrDataUrl.set(null);
+      }
     }, 'Could not revoke invite link.');
   }
 
@@ -614,27 +607,29 @@ export class GroupDetailsDialog {
     }
   }
 
-  protected async toggleQr(code: string): Promise<void> {
-    if (this.activeQrCode() === code) {
-      this.activeQrCode.set(null);
-      this.qrDataUrl.set(null);
-      return;
-    }
-    try {
-      const url = await QRCode.toDataURL(this.inviteUrl(code), { width: 192, margin: 1 });
-      this.activeQrCode.set(code);
-      this.qrDataUrl.set(url);
-    } catch {
-      this.error.set('Could not generate QR code.');
-    }
-  }
-
   private async loadInvites(): Promise<void> {
+    this.loadingInvites.set(true);
     try {
       const list = await this.api.listInvites(this.conversation().id);
       this.invites.set(list);
+      if (list[0]) {
+        await this.renderQr(list[0].code);
+      } else {
+        this.qrDataUrl.set(null);
+      }
     } catch (err: unknown) {
-      this.error.set(accountError(err, 'Could not load invite links.'));
+      this.error.set(accountError(err, 'Could not load invite link.'));
+    } finally {
+      this.loadingInvites.set(false);
+    }
+  }
+
+  private async renderQr(code: string): Promise<void> {
+    try {
+      const url = await QRCode.toDataURL(this.inviteUrl(code), { width: 280, margin: 2 });
+      this.qrDataUrl.set(url);
+    } catch {
+      this.qrDataUrl.set(null);
     }
   }
 

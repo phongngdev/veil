@@ -92,7 +92,7 @@ export class InviteJoinPage {
     try {
       const conv = await this.api.joinInvite(code);
       await this.chat.loadConversations();
-      await this.router.navigate(['/chats', conv.id]);
+      await this.router.navigate(['/groups', conv.id]);
     } catch (err: unknown) {
       this.error.set(accountError(err, 'Could not join this group.'));
     } finally {

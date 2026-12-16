@@ -19,9 +19,17 @@ import { AttachmentView, ChatApi, ConversationView } from './chat-api';
 import { ChatMessageItem, ChatStore } from './chat-store';
 import { CreateGroupDialog } from './create-group-dialog';
 import { GroupDetailsDialog } from './group-details-dialog';
+import { JoinGroupDialog } from './join-group-dialog';
 
 @Component({
-  imports: [DatePipe, RouterLink, UserAvatar, CreateGroupDialog, GroupDetailsDialog],
+  imports: [
+    DatePipe,
+    RouterLink,
+    UserAvatar,
+    CreateGroupDialog,
+    GroupDetailsDialog,
+    JoinGroupDialog,
+  ],
   host: {
     '(window:click)': 'closeContextMenu()',
     '(window:keydown.escape)': 'closeContextMenu()',
@@ -39,35 +47,51 @@ import { GroupDetailsDialog } from './group-details-dialog';
         <div
           class="flex items-center justify-between gap-2 border-b border-outline-variant/50 px-4 py-3.5"
         >
-          <h1 class="text-xl font-bold tracking-tight">Chats</h1>
-          <div class="flex items-center gap-1.5">
-            <button
-              type="button"
-              class="m3-btn-tonal"
-              aria-label="Create new group"
-              (click)="createGroupDialog()?.open()"
-            >
-              <span class="material-symbols-rounded" aria-hidden="true">group_add</span>
-              New group
-            </button>
+          <h1 class="text-xl font-bold tracking-tight">
+            {{ mode() === 'group' ? 'Groups' : 'Chats' }}
+          </h1>
+          @if (mode() === 'group') {
+            <div class="flex items-center gap-1.5">
+              <button
+                type="button"
+                class="m3-btn-tonal"
+                aria-label="Join a group"
+                (click)="joinGroupDialog()?.open()"
+              >
+                <span class="material-symbols-rounded" aria-hidden="true">link</span>
+                Join
+              </button>
+              <button
+                type="button"
+                class="m3-btn-filled"
+                aria-label="Create new group"
+                (click)="createGroupDialog()?.open()"
+              >
+                <span class="material-symbols-rounded" aria-hidden="true">group_add</span>
+                New
+              </button>
+            </div>
+          } @else {
             <a
               routerLink="/friends"
-              class="m3-icon-btn no-underline"
+              class="m3-btn-tonal no-underline"
               aria-label="Start a chat from friends"
-              title="Friends"
             >
               <span class="material-symbols-rounded" aria-hidden="true">person_add</span>
+              Friends
             </a>
-          </div>
+          }
         </div>
 
         <div class="px-3 py-2.5">
-          <label for="chat-filter" class="sr-only">Filter conversations</label>
+          <label for="chat-filter" class="sr-only">
+            {{ mode() === 'group' ? 'Filter groups' : 'Filter conversations' }}
+          </label>
           <input
             id="chat-filter"
             type="search"
             class="m3-input bg-surface-container"
-            placeholder="Filter conversations…"
+            [placeholder]="mode() === 'group' ? 'Filter groups…' : 'Filter conversations…'"
             [value]="filter()"
             (input)="filter.set($any($event.target).value)"
           />
@@ -76,7 +100,7 @@ import { GroupDetailsDialog } from './group-details-dialog';
         <div class="flex-1 overflow-y-auto px-2 pb-4">
           @for (conv of filteredConversations(); track conv.id) {
             <a
-              [routerLink]="['/chats', conv.id]"
+              [routerLink]="[basePath(), conv.id]"
               (contextmenu)="onConversationContextMenu($event, conv)"
               [class]="
                 'mb-1 flex items-center gap-3 rounded-2xl px-3 py-2.5 no-underline transition ' +
@@ -128,9 +152,11 @@ import { GroupDetailsDialog } from './group-details-dialog';
           } @empty {
             <div class="px-4 py-10 text-center text-sm text-on-surface-variant">
               @if (chat.loadingConversations()) {
-                Loading conversations…
+                Loading…
+              } @else if (mode() === 'group') {
+                No groups yet. Create a group or join one with an invite link.
               } @else {
-                No conversations yet. Pick a friend or create a group to start messaging.
+                No conversations yet. Pick a friend to start messaging.
               }
             </div>
           }
@@ -154,9 +180,9 @@ import { GroupDetailsDialog } from './group-details-dialog';
           >
             <div class="flex min-w-0 items-center gap-3">
               <a
-                routerLink="/chats"
+                [routerLink]="basePath()"
                 class="m3-icon-btn no-underline md:hidden"
-                aria-label="Back to conversations"
+                aria-label="Back to list"
               >
                 <span class="material-symbols-rounded" aria-hidden="true">arrow_back</span>
               </a>
@@ -255,229 +281,278 @@ import { GroupDetailsDialog } from './group-details-dialog';
             </div>
           }
 
-          <div #scroller class="flex flex-1 flex-col gap-2 overflow-y-auto px-4 py-4">
-            @if (chat.activeHasMore()) {
-              <button
-                type="button"
-                class="m3-btn-text self-center"
-                [disabled]="chat.loadingMessages()"
-                (click)="chat.loadOlderMessages(conv.id)"
-              >
-                Load older messages
-              </button>
-            }
+          <div class="relative flex min-h-0 flex-1 flex-col">
+            <div
+              #scroller
+              class="flex flex-1 flex-col gap-2 overflow-y-auto px-4 py-4"
+              (scroll)="onScroll()"
+            >
+              @if (chat.activeHasMore()) {
+                <button
+                  type="button"
+                  class="m3-btn-text self-center"
+                  [disabled]="chat.loadingMessages()"
+                  (click)="chat.loadOlderMessages(conv.id)"
+                >
+                  Load older messages
+                </button>
+              }
 
-            @for (msg of chat.activeMessages(); track msg.clientMessageId) {
-              @let mine = isMine(msg);
-              @let deleted = !!msg.deletedAt;
-              <div [class]="'group flex flex-col ' + (mine ? 'items-end' : 'items-start')">
-                @if (conv.kind === 'group' && !mine) {
-                  <span class="mb-0.5 px-1 text-[11px] font-medium text-on-surface-variant">
-                    {{ msg.senderDisplayName || msg.senderUsername || 'Member' }}
-                  </span>
-                }
-
+              @let messages = chat.activeMessages();
+              @for (msg of messages; track msg.clientMessageId; let idx = $index) {
+                @let mine = isMine(msg);
+                @let deleted = !!msg.deletedAt;
+                @let grouped = isGroupedWithPrevious(messages, idx);
                 <div
                   [class]="
-                    'flex max-w-[min(34rem,85%)] items-end gap-1.5 ' +
-                    (mine ? 'flex-row-reverse' : 'flex-row')
+                    'group flex ' +
+                    (mine
+                      ? 'flex-col items-end'
+                      : conv.kind === 'group'
+                        ? 'items-end gap-2'
+                        : 'flex-col items-start')
                   "
                 >
-                  @if (editingMessageId() === msg.id) {
-                    <form
-                      class="flex min-w-60 flex-col gap-2 rounded-2xl border border-outline bg-surface-lowest p-3"
-                      (submit)="saveEdit($event, conv.id, msg.id)"
-                    >
-                      <label [for]="'edit-msg-' + msg.id" class="sr-only">Edit message</label>
-                      <textarea
-                        [id]="'edit-msg-' + msg.id"
-                        rows="2"
-                        maxlength="4000"
-                        class="m3-input resize-none"
-                        [value]="editDraft()"
-                        (input)="editDraft.set($any($event.target).value)"
-                        (keydown.escape)="cancelEdit()"
-                      ></textarea>
-                      <div class="flex justify-end gap-1.5">
-                        <button type="button" class="m3-btn-text" (click)="cancelEdit()">
-                          Cancel
-                        </button>
-                        <button
-                          type="submit"
-                          class="m3-btn-filled"
-                          [disabled]="busy() || !editDraft().trim()"
-                        >
-                          Save
-                        </button>
-                      </div>
-                    </form>
-                  } @else {
+                  @if (conv.kind === 'group' && !mine) {
+                    @if (!grouped) {
+                      <app-user-avatar
+                        [userId]="msg.senderId"
+                        [name]="msg.senderDisplayName || msg.senderUsername || 'Member'"
+                        [hasAvatar]="senderHasAvatar(msg.senderId)"
+                        size="sm"
+                      />
+                    } @else {
+                      <div class="w-9 shrink-0" aria-hidden="true"></div>
+                    }
+                  }
+
+                  <div
+                    [class]="'flex min-w-0 flex-1 flex-col ' + (mine ? 'items-end' : 'items-start')"
+                  >
+                    @if (conv.kind === 'group' && !mine && !grouped) {
+                      <span class="mb-0.5 px-1 text-[11px] font-medium text-on-surface-variant">
+                        {{ msg.senderDisplayName || msg.senderUsername || 'Member' }}
+                      </span>
+                    }
+
                     <div
                       [class]="
-                        'rounded-2xl px-4 py-2.5 text-sm break-words ' +
-                        (deleted
-                          ? 'border border-outline-variant/60 bg-surface-low italic text-on-surface-variant'
-                          : mine
-                            ? 'rounded-br-sm bg-primary text-on-primary'
-                            : 'rounded-bl-sm bg-surface-container text-on-surface')
+                        'flex max-w-[min(34rem,85%)] items-end gap-1.5 ' +
+                        (mine ? 'flex-row-reverse' : 'flex-row')
                       "
                     >
-                      @if (deleted) {
-                        <span>Message deleted</span>
+                      @if (editingMessageId() === msg.id) {
+                        <form
+                          class="flex min-w-60 flex-col gap-2 rounded-2xl border border-outline bg-surface-lowest p-3"
+                          (submit)="saveEdit($event, conv.id, msg.id)"
+                        >
+                          <label [for]="'edit-msg-' + msg.id" class="sr-only">Edit message</label>
+                          <textarea
+                            [id]="'edit-msg-' + msg.id"
+                            rows="2"
+                            maxlength="4000"
+                            class="m3-input resize-none"
+                            [value]="editDraft()"
+                            (input)="editDraft.set($any($event.target).value)"
+                            (keydown.escape)="cancelEdit()"
+                          ></textarea>
+                          <div class="flex justify-end gap-1.5">
+                            <button type="button" class="m3-btn-text" (click)="cancelEdit()">
+                              Cancel
+                            </button>
+                            <button
+                              type="submit"
+                              class="m3-btn-filled"
+                              [disabled]="busy() || !editDraft().trim()"
+                            >
+                              Save
+                            </button>
+                          </div>
+                        </form>
                       } @else {
-                        @if (msg.attachments && msg.attachments.length > 0) {
-                          <div class="mb-1.5 flex flex-col gap-2">
-                            @for (att of msg.attachments; track att.id) {
-                              @if (att.image) {
-                                @let imgSrc = attachmentCache.imageUrl(att.id)();
-                                @if (imgSrc) {
-                                  <button
-                                    type="button"
-                                    class="block cursor-pointer overflow-hidden rounded-xl border-0 bg-transparent p-0"
-                                    [attr.aria-label]="'Preview image ' + att.filename"
-                                    (click)="openLightbox(att, imgSrc, lightboxDialog)"
-                                  >
-                                    <img
-                                      [src]="imgSrc"
-                                      [alt]="att.filename"
-                                      class="max-h-64 max-w-full rounded-xl object-contain"
-                                    />
-                                  </button>
-                                } @else {
-                                  <div class="rounded-xl bg-on-surface/10 px-3 py-2 text-xs">
-                                    Loading {{ att.filename }}…
-                                  </div>
-                                }
-                              } @else {
-                                <div
-                                  [class]="
-                                    'flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-xs ' +
-                                    (mine
-                                      ? 'bg-on-primary/15 text-on-primary'
-                                      : 'bg-surface-lowest text-on-surface')
-                                  "
-                                >
-                                  <div class="flex min-w-0 items-center gap-2">
-                                    <span
-                                      class="material-symbols-rounded shrink-0"
-                                      aria-hidden="true"
+                        <div
+                          [class]="
+                            'rounded-2xl px-4 py-2.5 text-sm break-words ' +
+                            (deleted
+                              ? 'border border-outline-variant/60 bg-surface-low italic text-on-surface-variant'
+                              : mine
+                                ? 'rounded-br-sm bg-primary text-on-primary'
+                                : 'rounded-bl-sm bg-surface-container text-on-surface')
+                          "
+                        >
+                          @if (deleted) {
+                            <span>Message deleted</span>
+                          } @else {
+                            @if (msg.attachments && msg.attachments.length > 0) {
+                              <div class="mb-1.5 flex flex-col gap-2">
+                                @for (att of msg.attachments; track att.id) {
+                                  @if (att.image) {
+                                    @let imgSrc = attachmentCache.imageUrl(att.id)();
+                                    @if (imgSrc) {
+                                      <button
+                                        type="button"
+                                        class="block cursor-pointer overflow-hidden rounded-xl border-0 bg-transparent p-0"
+                                        [attr.aria-label]="'Preview image ' + att.filename"
+                                        (click)="openLightbox(att, imgSrc, lightboxDialog)"
+                                      >
+                                        <img
+                                          [src]="imgSrc"
+                                          [alt]="att.filename"
+                                          class="max-h-64 max-w-full rounded-xl object-contain"
+                                        />
+                                      </button>
+                                    } @else {
+                                      <div class="rounded-xl bg-on-surface/10 px-3 py-2 text-xs">
+                                        Loading {{ att.filename }}…
+                                      </div>
+                                    }
+                                  } @else {
+                                    <div
+                                      [class]="
+                                        'flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-xs ' +
+                                        (mine
+                                          ? 'bg-on-primary/15 text-on-primary'
+                                          : 'bg-surface-lowest text-on-surface')
+                                      "
                                     >
-                                      description
-                                    </span>
-                                    <div class="min-w-0">
-                                      <div class="truncate font-medium">{{ att.filename }}</div>
-                                      <div class="opacity-80">{{ formatSize(att.sizeBytes) }}</div>
+                                      <div class="flex min-w-0 items-center gap-2">
+                                        <span
+                                          class="material-symbols-rounded shrink-0"
+                                          aria-hidden="true"
+                                        >
+                                          description
+                                        </span>
+                                        <div class="min-w-0">
+                                          <div class="truncate font-medium">{{ att.filename }}</div>
+                                          <div class="opacity-80">
+                                            {{ formatSize(att.sizeBytes) }}
+                                          </div>
+                                        </div>
+                                      </div>
+                                      <button
+                                        type="button"
+                                        class="m3-icon-btn shrink-0"
+                                        [attr.aria-label]="'Download ' + att.filename"
+                                        (click)="downloadAttachment(att)"
+                                      >
+                                        <span class="material-symbols-rounded" aria-hidden="true"
+                                          >download</span
+                                        >
+                                      </button>
                                     </div>
-                                  </div>
-                                  <button
-                                    type="button"
-                                    class="m3-icon-btn shrink-0"
-                                    [attr.aria-label]="'Download ' + att.filename"
-                                    (click)="downloadAttachment(att)"
-                                  >
-                                    <span class="material-symbols-rounded" aria-hidden="true"
-                                      >download</span
-                                    >
-                                  </button>
-                                </div>
-                              }
+                                  }
+                                }
+                              </div>
+                            }
+                            @if (msg.body) {
+                              <div class="whitespace-pre-wrap">{{ msg.body }}</div>
+                            }
+                          }
+                        </div>
+
+                        @if (
+                          !deleted &&
+                          msg.status === 'sent' &&
+                          (canEditMessage(msg, conv) || canDeleteMessage(msg, conv))
+                        ) {
+                          <div
+                            class="flex items-center gap-0.5 opacity-0 transition group-focus-within:opacity-100 group-hover:opacity-100"
+                          >
+                            @if (canEditMessage(msg, conv)) {
+                              <button
+                                type="button"
+                                class="m3-icon-btn size-8"
+                                aria-label="Edit message"
+                                (click)="startEdit(msg)"
+                              >
+                                <span
+                                  class="material-symbols-rounded"
+                                  style="font-size: 18px"
+                                  aria-hidden="true"
+                                >
+                                  edit
+                                </span>
+                              </button>
+                            }
+                            @if (canDeleteMessage(msg, conv)) {
+                              <button
+                                type="button"
+                                class="m3-icon-btn size-8 text-error"
+                                aria-label="Delete message"
+                                (click)="askDeleteMessage(msg, deleteMsgDialog)"
+                              >
+                                <span
+                                  class="material-symbols-rounded"
+                                  style="font-size: 18px"
+                                  aria-hidden="true"
+                                >
+                                  delete
+                                </span>
+                              </button>
                             }
                           </div>
-                        }
-                        @if (msg.body) {
-                          <div class="whitespace-pre-wrap">{{ msg.body }}</div>
                         }
                       }
                     </div>
 
-                    @if (
-                      !deleted &&
-                      msg.status === 'sent' &&
-                      (canEditMessage(msg, conv) || canDeleteMessage(msg, conv))
-                    ) {
-                      <div
-                        class="flex items-center gap-0.5 opacity-0 transition group-focus-within:opacity-100 group-hover:opacity-100"
-                      >
-                        @if (canEditMessage(msg, conv)) {
-                          <button
-                            type="button"
-                            class="m3-icon-btn size-8"
-                            aria-label="Edit message"
-                            (click)="startEdit(msg)"
-                          >
-                            <span
-                              class="material-symbols-rounded"
-                              style="font-size: 18px"
-                              aria-hidden="true"
+                    <div
+                      class="mt-1 flex items-center gap-2 px-1 text-[11px] text-on-surface-variant"
+                    >
+                      <span>{{ msg.createdAt | date: 'shortTime' }}</span>
+                      @if (msg.editedAt && !deleted) {
+                        <span>(edited)</span>
+                      }
+                      @if (mine) {
+                        @switch (msg.status) {
+                          @case ('sending') {
+                            <span>Sending…</span>
+                          }
+                          @case ('failed') {
+                            <span class="text-error">Failed</span>
+                            <button
+                              type="button"
+                              class="cursor-pointer bg-transparent p-0 text-[11px] font-semibold text-primary underline"
+                              (click)="chat.retryMessage(conv.id, msg.clientMessageId)"
                             >
-                              edit
-                            </span>
-                          </button>
+                              Retry
+                            </button>
+                          }
+                          @default {
+                            @if (conv.kind === 'direct') {
+                              <span>{{
+                                receiptLabel(msg, conv.peerLastDeliveredSeq, conv.peerLastReadSeq)
+                              }}</span>
+                            } @else if (groupSeenLabel(msg); as seenText) {
+                              <span>{{ seenText }}</span>
+                            }
+                          }
                         }
-                        @if (canDeleteMessage(msg, conv)) {
-                          <button
-                            type="button"
-                            class="m3-icon-btn size-8 text-error"
-                            aria-label="Delete message"
-                            (click)="askDeleteMessage(msg, deleteMsgDialog)"
-                          >
-                            <span
-                              class="material-symbols-rounded"
-                              style="font-size: 18px"
-                              aria-hidden="true"
-                            >
-                              delete
-                            </span>
-                          </button>
-                        }
-                      </div>
-                    }
-                  }
+                      }
+                    </div>
+                  </div>
                 </div>
+              } @empty {
+                <p class="m-auto text-sm text-on-surface-variant">
+                  @if (chat.loadingMessages()) {
+                    Loading messages…
+                  } @else if (conv.kind === 'group') {
+                    Say hello to {{ conv.title || 'the group' }}.
+                  } @else {
+                    Say hello to {{ conv.peer?.displayName }}.
+                  }
+                </p>
+              }
+            </div>
 
-                <div class="mt-1 flex items-center gap-2 px-1 text-[11px] text-on-surface-variant">
-                  <span>{{ msg.createdAt | date: 'shortTime' }}</span>
-                  @if (msg.editedAt && !deleted) {
-                    <span>(edited)</span>
-                  }
-                  @if (mine) {
-                    @switch (msg.status) {
-                      @case ('sending') {
-                        <span>Sending…</span>
-                      }
-                      @case ('failed') {
-                        <span class="text-error">Failed</span>
-                        <button
-                          type="button"
-                          class="cursor-pointer bg-transparent p-0 text-[11px] font-semibold text-primary underline"
-                          (click)="chat.retryMessage(conv.id, msg.clientMessageId)"
-                        >
-                          Retry
-                        </button>
-                      }
-                      @default {
-                        @if (conv.kind === 'direct') {
-                          <span>{{
-                            receiptLabel(msg, conv.peerLastDeliveredSeq, conv.peerLastReadSeq)
-                          }}</span>
-                        } @else if (groupSeenLabel(msg); as seenText) {
-                          <span>{{ seenText }}</span>
-                        }
-                      }
-                    }
-                  }
-                </div>
-              </div>
-            } @empty {
-              <p class="m-auto text-sm text-on-surface-variant">
-                @if (chat.loadingMessages()) {
-                  Loading messages…
-                } @else if (conv.kind === 'group') {
-                  Say hello to {{ conv.title || 'the group' }}.
-                } @else {
-                  Say hello to {{ conv.peer?.displayName }}.
-                }
-              </p>
+            @if (unseenBelowCount() > 0) {
+              <button
+                type="button"
+                class="m3-btn-filled absolute bottom-4 left-1/2 z-10 -translate-x-1/2 shadow-lg"
+                (click)="jumpToBottom()"
+              >
+                <span class="material-symbols-rounded" aria-hidden="true">arrow_downward</span>
+                {{ unseenBelowCount() }} new {{ unseenBelowCount() === 1 ? 'message' : 'messages' }}
+              </button>
             }
           </div>
 
@@ -585,17 +660,26 @@ import { GroupDetailsDialog } from './group-details-dialog';
               aria-hidden="true"
               >forum</span
             >
-            <h2 class="text-lg font-semibold">Select a conversation</h2>
-            <p class="text-sm text-on-surface-variant">
-              Choose an existing thread on the left, create a group, or open Friends to start a
-              direct chat.
-            </p>
-            <div class="flex gap-2">
-              <button type="button" class="m3-btn-filled" (click)="createGroupDialog()?.open()">
-                New group
-              </button>
+            @if (mode() === 'group') {
+              <h2 class="text-lg font-semibold">Select a group</h2>
+              <p class="text-sm text-on-surface-variant">
+                Choose a group on the left, create a new one, or join using an invite link.
+              </p>
+              <div class="flex gap-2">
+                <button type="button" class="m3-btn-filled" (click)="createGroupDialog()?.open()">
+                  New group
+                </button>
+                <button type="button" class="m3-btn-tonal" (click)="joinGroupDialog()?.open()">
+                  Join group
+                </button>
+              </div>
+            } @else {
+              <h2 class="text-lg font-semibold">Select a conversation</h2>
+              <p class="text-sm text-on-surface-variant">
+                Choose an existing thread on the left or open Friends to start a new direct chat.
+              </p>
               <a routerLink="/friends" class="m3-btn-tonal no-underline">Go to Friends</a>
-            </div>
+            }
           </div>
         }
       </section>
@@ -735,6 +819,7 @@ import { GroupDetailsDialog } from './group-details-dialog';
       </dialog>
 
       <app-create-group-dialog #createGroupModal (created)="onGroupCreated($event)" />
+      <app-join-group-dialog #joinGroupModal (joined)="onGroupJoined($event)" />
       @if (activeConv(); as conv) {
         @if (conv.kind === 'group') {
           <app-group-details-dialog
@@ -758,8 +843,11 @@ export class ChatsPage {
 
   private readonly scroller = viewChild<ElementRef<HTMLDivElement>>('scroller');
   protected readonly createGroupDialog = viewChild(CreateGroupDialog);
+  protected readonly joinGroupDialog = viewChild(JoinGroupDialog);
   protected readonly groupDetailsDialog = viewChild(GroupDetailsDialog);
 
+  protected readonly mode = signal<'direct' | 'group'>('direct');
+  protected readonly basePath = computed(() => (this.mode() === 'group' ? '/groups' : '/chats'));
   protected readonly filter = signal('');
   protected readonly draft = signal('');
   protected readonly busy = signal(false);
@@ -773,6 +861,8 @@ export class ChatsPage {
   protected readonly lightboxImage = signal<{ attachment: AttachmentView; src: string } | null>(
     null,
   );
+  protected readonly isNearBottom = signal(true);
+  protected readonly unseenBelowCount = signal(0);
 
   protected readonly contextMenu = signal<{
     x: number;
@@ -787,10 +877,13 @@ export class ChatsPage {
     name: string;
   } | null>(null);
 
-  protected readonly activeConv = this.chat.activeConversation;
+  protected readonly activeConv = computed(() => {
+    const conv = this.chat.activeConversation();
+    return conv && conv.kind === this.mode() ? conv : null;
+  });
   protected readonly filteredConversations = computed(() => {
     const q = this.filter().trim().toLowerCase();
-    const list = this.chat.conversations();
+    const list = this.chat.conversations().filter((c) => c.kind === this.mode());
     if (!q) return list;
     return list.filter((c) => {
       if (c.kind === 'group') {
@@ -814,25 +907,60 @@ export class ChatsPage {
   });
 
   private lastRenderedCount = 0;
+  private lastTrackedConvId: string | null = null;
+  private lastMaxSeq = 0;
 
   constructor() {
+    const dataSub = this.route.data.subscribe((data) => {
+      this.mode.set(data['mode'] === 'group' ? 'group' : 'direct');
+    });
     const sub = this.route.paramMap.subscribe((params) => {
       const id = params.get('conversationId');
       this.stagedAttachments.set([]);
       this.editingMessageId.set(null);
+      this.isNearBottom.set(true);
+      this.unseenBelowCount.set(0);
+      this.lastRenderedCount = 0;
+      this.lastMaxSeq = 0;
+      this.lastTrackedConvId = id;
       void this.chat.selectConversation(id);
     });
     inject(DestroyRef).onDestroy(() => {
+      dataSub.unsubscribe();
       sub.unsubscribe();
       void this.chat.selectConversation(null);
     });
 
     effect(() => {
+      const convId = this.chat.activeConversationId();
       const messages = this.chat.activeMessages();
       const count = messages.length;
-      if (count !== this.lastRenderedCount) {
+      const maxSeq = messages.reduce((max, m) => Math.max(max, m.seq ?? 0), 0);
+
+      if (convId !== this.lastTrackedConvId) {
+        this.lastTrackedConvId = convId;
         this.lastRenderedCount = count;
-        queueMicrotask(() => this.scrollToBottom());
+        this.lastMaxSeq = maxSeq;
+        this.isNearBottom.set(true);
+        this.unseenBelowCount.set(0);
+        queueMicrotask(() => this.scrollToBottom(true));
+        return;
+      }
+
+      if (count !== this.lastRenderedCount) {
+        const addedFromOthers =
+          this.lastMaxSeq > 0
+            ? messages.filter((m) => m.seq !== null && m.seq > this.lastMaxSeq && !this.isMine(m))
+                .length
+            : 0;
+        const shouldShowPill = !this.isNearBottom() && addedFromOthers > 0;
+        this.lastRenderedCount = count;
+        this.lastMaxSeq = Math.max(this.lastMaxSeq, maxSeq);
+        if (shouldShowPill) {
+          this.unseenBelowCount.update((n) => n + addedFromOthers);
+        } else {
+          queueMicrotask(() => this.scrollToBottom());
+        }
       }
     });
   }
@@ -865,6 +993,30 @@ export class ChatsPage {
   protected isMine(msg: ChatMessageItem): boolean {
     const me = this.chat.myUserId();
     return msg.senderId === me || msg.senderId === 'me';
+  }
+
+  protected isGroupedWithPrevious(messages: ChatMessageItem[], index: number): boolean {
+    return index > 0 && messages[index - 1].senderId === messages[index].senderId;
+  }
+
+  protected senderHasAvatar(senderId: string): boolean {
+    return this.chat.activeGroupMembers().find((m) => m.userId === senderId)?.hasAvatar ?? false;
+  }
+
+  protected onScroll(): void {
+    const el = this.scroller()?.nativeElement;
+    if (!el) return;
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+    this.isNearBottom.set(nearBottom);
+    if (nearBottom && this.unseenBelowCount() > 0) {
+      this.unseenBelowCount.set(0);
+    }
+  }
+
+  protected jumpToBottom(): void {
+    this.unseenBelowCount.set(0);
+    this.isNearBottom.set(true);
+    this.scrollToBottom(true);
   }
 
   protected receiptLabel(msg: ChatMessageItem, deliveredSeq: number, readSeq: number): string {
@@ -1015,11 +1167,15 @@ export class ChatsPage {
   }
 
   protected onGroupCreated(conv: ConversationView): void {
-    void this.router.navigate(['/chats', conv.id]);
+    void this.router.navigate(['/groups', conv.id]);
+  }
+
+  protected onGroupJoined(conv: ConversationView): void {
+    void this.router.navigate(['/groups', conv.id]);
   }
 
   protected onGroupLeft(): void {
-    void this.router.navigate(['/chats']);
+    void this.router.navigate(['/groups']);
   }
 
   private async uploadFiles(files: File[], conversationId: string): Promise<void> {

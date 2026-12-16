@@ -267,6 +267,37 @@ describe('ChatStore', () => {
     expect(store.activeMessages()[0].deletedAt).toBe('2026-12-14T00:00:10Z');
     expect(store.activeMessages()[0].attachments).toEqual([]);
 
+    await store.selectConversation(null);
+    events$.next({
+      type: 'message.new',
+      payload: {
+        message: {
+          id: 'msg-toast',
+          conversationId: 'group-1',
+          seq: 2,
+          senderId: 'bob',
+          senderUsername: 'bob',
+          senderDisplayName: 'Bob',
+          clientMessageId: 'bob-toast-1',
+          body: 'New message while elsewhere',
+          createdAt: '2026-12-14T00:00:11Z',
+          editedAt: null,
+          deletedAt: null,
+          attachments: [],
+        },
+      },
+    });
+    expect(store.incomingToast()).toEqual({
+      id: 'msg-toast',
+      conversationId: 'group-1',
+      kind: 'group',
+      title: 'Study Group',
+      senderName: 'Bob',
+      preview: 'New message while elsewhere',
+    });
+    store.dismissToast();
+    expect(store.incomingToast()).toBeNull();
+
     events$.next({
       type: 'group.member.removed',
       payload: { conversationId: 'group-1', userId: 'alice', actorId: 'alice' },
