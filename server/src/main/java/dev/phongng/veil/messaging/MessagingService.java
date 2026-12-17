@@ -20,6 +20,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import dev.phongng.veil.api.ApiProblem;
 import dev.phongng.veil.attachments.AttachmentService;
+import dev.phongng.veil.calls.CallSummaryView;
 import dev.phongng.veil.realtime.PresenceService;
 import dev.phongng.veil.social.SocialService;
 import dev.phongng.veil.users.PrivacyService;
@@ -56,7 +57,7 @@ public class MessagingService {
 	public record MessageView(UUID id, UUID conversationId, long seq, UUID senderId,
 			String senderUsername, String senderDisplayName, UUID clientMessageId, String body,
 			OffsetDateTime createdAt, OffsetDateTime editedAt, OffsetDateTime deletedAt,
-			List<AttachmentService.AttachmentView> attachments) {}
+			List<AttachmentService.AttachmentView> attachments, String kind, CallSummaryView call) {}
 
 	public record ConversationView(UUID id, String kind, ConversationPeer peer, String title,
 			String myRole, int memberCount, boolean allowMemberInvite, boolean inviteLinksEnabled,
@@ -144,7 +145,8 @@ public class MessagingService {
 		if (afterSeq != null) {
 			rows = db.sql("""
 					SELECT m.id, m.conversation_id, m.seq, m.sender_id, u.username, u.display_name,
-						m.client_message_id, m.body, m.created_at, m.edited_at, m.deleted_at
+						m.client_message_id, m.body, m.created_at, m.edited_at, m.deleted_at,
+						m.kind, m.call_id
 					FROM messages m
 					JOIN users u ON u.id = m.sender_id
 					WHERE m.conversation_id = ? AND m.seq > ?
@@ -159,7 +161,8 @@ public class MessagingService {
 		if (beforeSeq != null) {
 			rows = db.sql("""
 					SELECT m.id, m.conversation_id, m.seq, m.sender_id, u.username, u.display_name,
-						m.client_message_id, m.body, m.created_at, m.edited_at, m.deleted_at
+						m.client_message_id, m.body, m.created_at, m.edited_at, m.deleted_at,
+						m.kind, m.call_id
 					FROM messages m
 					JOIN users u ON u.id = m.sender_id
 					WHERE m.conversation_id = ? AND m.seq < ?
@@ -171,7 +174,8 @@ public class MessagingService {
 		else {
 			rows = db.sql("""
 					SELECT m.id, m.conversation_id, m.seq, m.sender_id, u.username, u.display_name,
-						m.client_message_id, m.body, m.created_at, m.edited_at, m.deleted_at
+						m.client_message_id, m.body, m.created_at, m.edited_at, m.deleted_at,
+						m.kind, m.call_id
 					FROM messages m
 					JOIN users u ON u.id = m.sender_id
 					WHERE m.conversation_id = ?
@@ -244,7 +248,8 @@ public class MessagingService {
 
 			Optional<MessageRow> existing = db.sql("""
 					SELECT m.id, m.conversation_id, m.seq, m.sender_id, u.username, u.display_name,
-						m.client_message_id, m.body, m.created_at, m.edited_at, m.deleted_at
+						m.client_message_id, m.body, m.created_at, m.edited_at, m.deleted_at,
+						m.kind, m.call_id
 					FROM messages m
 					JOIN users u ON u.id = m.sender_id
 					WHERE m.conversation_id = ? AND m.sender_id = ? AND m.client_message_id = ?
@@ -276,7 +281,65 @@ public class MessagingService {
 
 			SocialService.UserSummary sender = social.findUserSummary(senderId).orElseThrow(ApiProblem::missing);
 			var view = new MessageView(messageId, conversationId, nextSeq, senderId,
-					sender.username(), sender.displayName(), clientMessageId, body, now, null, null, attached);
+					sender.username(), sender.displayName(), clientMessageId, body, now, null, null,
+					attached, "text", null);
+			return new SendResult(view, recipients, false);
+		});
+	}
+
+	public SendResult recordCallMessage(UUID conversationId, UUID callerId, CallSummaryView call) {
+		if (conversationId == null || callerId == null || call == null) {
+			throw ApiProblem.missing();
+		}
+		return transaction.execute(status -> {
+			record ConvLock(String kind, long lastSeq, UUID low, UUID high) {}
+			ConvLock conv = db.sql("""
+					SELECT kind, last_seq, direct_user_low, direct_user_high
+					FROM conversations WHERE id = ? FOR UPDATE
+					""").param(conversationId).query((rs, row) -> new ConvLock(
+					rs.getString(1),
+					rs.getLong(2),
+					rs.getObject(3, UUID.class),
+					rs.getObject(4, UUID.class)))
+					.optional().orElseThrow(ApiProblem::missing);
+
+			List<UUID> recipients = otherMemberIds(conversationId, callerId);
+
+			Optional<MessageRow> existing = db.sql("""
+					SELECT m.id, m.conversation_id, m.seq, m.sender_id, u.username, u.display_name,
+						m.client_message_id, m.body, m.created_at, m.edited_at, m.deleted_at,
+						m.kind, m.call_id
+					FROM messages m
+					JOIN users u ON u.id = m.sender_id
+					WHERE m.conversation_id = ? AND m.sender_id = ? AND m.client_message_id = ?
+					""").params(conversationId, callerId, call.id())
+					.query((rs, row) -> readMessageRow(rs)).optional();
+			if (existing.isPresent()) {
+				return new SendResult(hydrateMessages(List.of(existing.get())).getFirst(), recipients, true);
+			}
+
+			long nextSeq = conv.lastSeq() + 1;
+			var now = now();
+			UUID messageId = UUID.randomUUID();
+			db.sql("UPDATE conversations SET last_seq = ?, updated_at = ? WHERE id = ?")
+					.params(nextSeq, now, conversationId).update();
+			db.sql("""
+					INSERT INTO messages (
+						id, conversation_id, seq, sender_id, client_message_id, body, kind, call_id, created_at
+					) VALUES (?, ?, ?, ?, ?, '', 'call', ?, ?)
+					""").params(messageId, conversationId, nextSeq, callerId, call.id(), call.id(), now).update();
+
+			db.sql("""
+					UPDATE conversation_members
+					SET last_delivered_seq = GREATEST(last_delivered_seq, ?),
+						last_read_seq = GREATEST(last_read_seq, ?)
+					WHERE conversation_id = ? AND user_id = ?
+					""").params(nextSeq, nextSeq, conversationId, callerId).update();
+
+			SocialService.UserSummary sender = social.findUserSummary(callerId).orElseThrow(ApiProblem::missing);
+			var view = new MessageView(messageId, conversationId, nextSeq, callerId,
+					sender.username(), sender.displayName(), call.id(), "", now, null, null,
+					List.of(), "call", call);
 			return new SendResult(view, recipients, false);
 		});
 	}
@@ -298,6 +361,10 @@ public class MessagingService {
 						"You cannot edit messages in this conversation.");
 			}
 			MessageRow msg = findMessage(conversationId, messageId).orElseThrow(ApiProblem::missing);
+			if (!"text".equals(msg.kind())) {
+				throw new ApiProblem(HttpStatus.BAD_REQUEST, "call_message_immutable",
+						"Call history messages cannot be edited or deleted.");
+			}
 			if (!actorId.equals(msg.senderId())) {
 				throw new ApiProblem(HttpStatus.FORBIDDEN, "forbidden", "You can only edit your own messages.");
 			}
@@ -309,7 +376,7 @@ public class MessagingService {
 					.params(body, now, messageId).update();
 			MessageRow updated = new MessageRow(msg.id(), msg.conversationId(), msg.seq(), msg.senderId(),
 					msg.senderUsername(), msg.senderDisplayName(), msg.clientMessageId(), body,
-					msg.createdAt(), now, null);
+					msg.createdAt(), now, null, msg.kind(), msg.callId());
 			MessageView view = hydrateMessages(List.of(updated)).getFirst();
 			return new MessageUpdatedEvent(view, allMemberIds(conversationId));
 		});
@@ -329,6 +396,10 @@ public class MessagingService {
 		Outcome outcome = transaction.execute(status -> {
 			ConvAccess access = requireConversationAccess(actorId, conversationId);
 			MessageRow msg = findMessage(conversationId, messageId).orElseThrow(ApiProblem::missing);
+			if (!"text".equals(msg.kind())) {
+				throw new ApiProblem(HttpStatus.BAD_REQUEST, "call_message_immutable",
+						"Call history messages cannot be edited or deleted.");
+			}
 			boolean isAuthor = actorId.equals(msg.senderId());
 			if (!isAuthor) {
 				if (!"group".equals(access.kind())) {
@@ -470,7 +541,7 @@ public class MessagingService {
 				String myRole, long myLastReadSeq, int memberCount, UUID low, UUID high,
 				UUID msgId, Long msgSeq, UUID msgSenderId, String msgSenderUsername, String msgSenderDisplayName,
 				UUID msgClientId, String msgBody, OffsetDateTime msgCreatedAt,
-				OffsetDateTime msgEditedAt, OffsetDateTime msgDeletedAt) {}
+				OffsetDateTime msgEditedAt, OffsetDateTime msgDeletedAt, String msgKind, UUID msgCallId) {}
 
 		String filterClause = onlyConversationId != null ? " AND c.id = ? " : "";
 		List<Object> params = new ArrayList<>();
@@ -485,7 +556,7 @@ public class MessagingService {
 					(SELECT COUNT(*) FROM conversation_members cm WHERE cm.conversation_id = c.id)::int AS member_count,
 					c.direct_user_low, c.direct_user_high,
 					m.id, m.seq, m.sender_id, mu.username, mu.display_name, m.client_message_id,
-					m.body, m.created_at, m.edited_at, m.deleted_at
+					m.body, m.created_at, m.edited_at, m.deleted_at, m.kind, m.call_id
 				FROM conversation_members me
 				JOIN conversations c ON c.id = me.conversation_id
 				LEFT JOIN messages m ON m.conversation_id = c.id AND m.seq = c.last_seq
@@ -516,7 +587,9 @@ public class MessagingService {
 				rs.getString(20),
 				rs.getObject(21, OffsetDateTime.class),
 				rs.getObject(22, OffsetDateTime.class),
-				rs.getObject(23, OffsetDateTime.class))).list();
+				rs.getObject(23, OffsetDateTime.class),
+				rs.getString(24),
+				rs.getObject(25, UUID.class))).list();
 
 		if (rows.isEmpty()) {
 			return List.of();
@@ -524,12 +597,16 @@ public class MessagingService {
 
 		List<UUID> directConvIds = new ArrayList<>();
 		List<UUID> lastMsgIds = new ArrayList<>();
+		Set<UUID> lastCallIds = new LinkedHashSet<>();
 		for (BaseRow r : rows) {
 			if ("direct".equals(r.kind())) {
 				directConvIds.add(r.convId());
 			}
 			if (r.msgId() != null && r.msgDeletedAt() == null) {
 				lastMsgIds.add(r.msgId());
+				if (r.msgCallId() != null) {
+					lastCallIds.add(r.msgCallId());
+				}
 			}
 		}
 
@@ -580,11 +657,14 @@ public class MessagingService {
 		}
 		Map<UUID, String> statuses = friendPeerIds.isEmpty() ? Map.of() : presence.presenceStatuses(friendPeerIds);
 		Map<UUID, List<AttachmentService.AttachmentView>> lastAttachments = attachments.loadByMessageIds(lastMsgIds);
+		Map<UUID, CallSummaryView> lastCalls = loadCallSummaries(lastCallIds);
 
 		return rows.stream().map(r -> {
 			MessageView lastMsg = null;
 			if (r.msgId() != null) {
 				boolean deleted = r.msgDeletedAt() != null;
+				String kind = r.msgKind() != null ? r.msgKind() : "text";
+				CallSummaryView callSummary = !deleted && r.msgCallId() != null ? lastCalls.get(r.msgCallId()) : null;
 				lastMsg = new MessageView(
 						r.msgId(),
 						r.convId(),
@@ -597,7 +677,9 @@ public class MessagingService {
 						r.msgCreatedAt(),
 						r.msgEditedAt(),
 						r.msgDeletedAt(),
-						deleted ? List.of() : lastAttachments.getOrDefault(r.msgId(), List.of()));
+						deleted ? List.of() : lastAttachments.getOrDefault(r.msgId(), List.of()),
+						kind,
+						callSummary);
 			}
 			long unread = Math.max(0L, r.lastSeq() - r.myLastReadSeq());
 
@@ -666,7 +748,8 @@ public class MessagingService {
 
 	private record MessageRow(UUID id, UUID conversationId, long seq, UUID senderId,
 			String senderUsername, String senderDisplayName, UUID clientMessageId, String body,
-			OffsetDateTime createdAt, OffsetDateTime editedAt, OffsetDateTime deletedAt) {}
+			OffsetDateTime createdAt, OffsetDateTime editedAt, OffsetDateTime deletedAt,
+			String kind, UUID callId) {}
 
 	private static MessageRow readMessageRow(java.sql.ResultSet rs) throws java.sql.SQLException {
 		return new MessageRow(
@@ -680,7 +763,9 @@ public class MessagingService {
 				rs.getString(8),
 				rs.getObject(9, OffsetDateTime.class),
 				rs.getObject(10, OffsetDateTime.class),
-				rs.getObject(11, OffsetDateTime.class));
+				rs.getObject(11, OffsetDateTime.class),
+				rs.getString(12),
+				rs.getObject(13, UUID.class));
 	}
 
 	private List<MessageView> hydrateMessages(List<MessageRow> rows) {
@@ -691,9 +776,18 @@ public class MessagingService {
 				.filter(r -> r.deletedAt() == null)
 				.map(MessageRow::id)
 				.toList();
+		Set<UUID> callIds = new LinkedHashSet<>();
+		for (MessageRow r : rows) {
+			if (r.deletedAt() == null && r.callId() != null) {
+				callIds.add(r.callId());
+			}
+		}
 		Map<UUID, List<AttachmentService.AttachmentView>> attachmentMap = attachments.loadByMessageIds(activeIds);
+		Map<UUID, CallSummaryView> callMap = loadCallSummaries(callIds);
 		return rows.stream().map(r -> {
 			boolean deleted = r.deletedAt() != null;
+			String kind = r.kind() != null ? r.kind() : "text";
+			CallSummaryView callSummary = !deleted && r.callId() != null ? callMap.get(r.callId()) : null;
 			return new MessageView(
 					r.id(),
 					r.conversationId(),
@@ -706,14 +800,45 @@ public class MessagingService {
 					r.createdAt(),
 					r.editedAt(),
 					r.deletedAt(),
-					deleted ? List.of() : attachmentMap.getOrDefault(r.id(), List.of()));
+					deleted ? List.of() : attachmentMap.getOrDefault(r.id(), List.of()),
+					kind,
+					callSummary);
 		}).toList();
+	}
+
+	private Map<UUID, CallSummaryView> loadCallSummaries(Set<UUID> callIds) {
+		if (callIds == null || callIds.isEmpty()) {
+			return Map.of();
+		}
+		String placeholders = String.join(", ", Collections.nCopies(callIds.size(), "?"));
+		List<CallSummaryView> list = db.sql("""
+				SELECT id, media_type, status, end_reason, duration_seconds, caller_id, created_at, ended_at
+				FROM calls
+				WHERE id IN (%s)
+				""".formatted(placeholders))
+				.params(callIds.toArray())
+				.query((rs, row) -> new CallSummaryView(
+						rs.getObject(1, UUID.class),
+						rs.getString(2),
+						rs.getString(3),
+						rs.getString(4),
+						rs.getObject(5, Integer.class),
+						rs.getObject(6, UUID.class),
+						rs.getObject(7, OffsetDateTime.class),
+						rs.getObject(8, OffsetDateTime.class)))
+				.list();
+		Map<UUID, CallSummaryView> map = new HashMap<>(list.size());
+		for (CallSummaryView summary : list) {
+			map.put(summary.id(), summary);
+		}
+		return map;
 	}
 
 	private Optional<MessageRow> findMessage(UUID conversationId, UUID messageId) {
 		return db.sql("""
 				SELECT m.id, m.conversation_id, m.seq, m.sender_id, u.username, u.display_name,
-					m.client_message_id, m.body, m.created_at, m.edited_at, m.deleted_at
+					m.client_message_id, m.body, m.created_at, m.edited_at, m.deleted_at,
+					m.kind, m.call_id
 				FROM messages m
 				JOIN users u ON u.id = m.sender_id
 				WHERE m.conversation_id = ? AND m.id = ?

@@ -82,15 +82,16 @@ See [M4 group conversations and attachments](M4-GROUPS-ATTACHMENTS.md) for the v
 - [x] Attachment validation.
 
 ### M5 — Voice and Video Communication
+See [M5 voice and video communication](M5-VOICE-VIDEO.md) for the v0.6.0 contract.
 
-- [ ] WebRTC signaling.
-- [ ] Session negotiation.
-- [ ] ICE candidate exchange.
-- [ ] STUN and TURN integration.
-- [ ] One-to-one voice calls.
-- [ ] One-to-one video calls.
-- [ ] Screen sharing.
-- [ ] Connection failure handling.
+- [x] WebRTC signaling.
+- [x] Session negotiation.
+- [x] ICE candidate exchange.
+- [x] STUN and TURN integration.
+- [x] One-to-one voice calls.
+- [x] One-to-one video calls.
+- [x] Screen sharing.
+- [x] Connection failure handling.
 
 ### M6 — Cross-platform Experience
 

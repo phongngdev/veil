@@ -2,3 +2,7 @@ veil:
   auth:
     secure-cookies: false
     web-origin: http://localhost:4200
+  rtc:
+    stun-urls: stun:localhost:3478
+    turn-urls: turn:localhost:3478?transport=udp,turn:localhost:3478?transport=tcp
+    turn-shared-secret: veil_dev_turn_secret

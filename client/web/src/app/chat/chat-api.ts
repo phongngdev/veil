@@ -1,6 +1,7 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Service } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import { CallSummaryView } from '../call/call-api';
 import { PresenceStatus, UserSummary } from '../social/social-api';
 
 export interface ConversationPeer extends UserSummary {
@@ -33,6 +34,8 @@ export interface MessageView {
   editedAt?: string | null;
   deletedAt?: string | null;
   attachments?: AttachmentView[];
+  kind?: 'text' | 'call';
+  call?: CallSummaryView | null;
 }
 
 export interface ConversationView {

@@ -1,5 +1,6 @@
 import { computed, DestroyRef, effect, inject, Service, signal } from '@angular/core';
 import { Auth } from '../account/auth';
+import { CallSummaryView } from '../call/call-api';
 import { WsClient, WsEnvelope } from '../core/ws-client';
 import { PresenceStatus } from '../social/social-api';
 import {
@@ -32,6 +33,8 @@ export interface ChatMessageItem {
   editedAt?: string | null;
   deletedAt?: string | null;
   attachments?: AttachmentView[];
+  kind?: 'text' | 'call';
+  call?: CallSummaryView | null;
   status: 'sending' | 'sent' | 'failed';
 }
 
@@ -583,8 +586,12 @@ export class ChatStore {
       message.senderDisplayName ?? message.senderUsername ?? conv?.peer?.displayName ?? 'Someone';
     const title = kind === 'group' ? (conv?.title ?? 'Group chat') : senderName;
     const preview =
-      message.body.trim() ||
-      ((message.attachments?.length ?? 0) > 1 ? 'Sent attachments' : 'Sent an attachment');
+      message.kind === 'call'
+        ? message.call?.mediaType === 'video'
+          ? 'Video call'
+          : 'Voice call'
+        : message.body.trim() ||
+          ((message.attachments?.length ?? 0) > 1 ? 'Sent attachments' : 'Sent an attachment');
 
     if (this.toastTimer !== undefined) {
       clearTimeout(this.toastTimer);

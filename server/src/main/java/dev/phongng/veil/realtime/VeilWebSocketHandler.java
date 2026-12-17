@@ -17,6 +17,8 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
 
 import dev.phongng.veil.api.ApiProblem;
 import dev.phongng.veil.auth.Sessions;
+import dev.phongng.veil.calls.CallEvent;
+import dev.phongng.veil.calls.CallService;
 import dev.phongng.veil.messaging.GroupEvent;
 import dev.phongng.veil.messaging.MessagingService;
 import dev.phongng.veil.social.SocialEvent;
@@ -36,16 +38,18 @@ class VeilWebSocketHandler extends TextWebSocketHandler {
 	private final SocialService social;
 	private final MessagingService messaging;
 	private final PrivacyService privacy;
+	private final CallService calls;
 	private final ObjectMapper json;
 	private final Clock clock;
 
 	VeilWebSocketHandler(WsSessionRegistry registry, PresenceService presence, SocialService social,
-			MessagingService messaging, PrivacyService privacy, ObjectMapper json, Clock clock) {
+			MessagingService messaging, PrivacyService privacy, CallService calls, ObjectMapper json, Clock clock) {
 		this.registry = registry;
 		this.presence = presence;
 		this.social = social;
 		this.messaging = messaging;
 		this.privacy = privacy;
+		this.calls = calls;
 		this.json = json;
 		this.clock = clock;
 	}
@@ -66,6 +70,20 @@ class VeilWebSocketHandler extends TextWebSocketHandler {
 	record ReceiptUpdatePayload(UUID conversationId, UUID userId, long deliveredSeq, Long readSeq) {}
 	record PresenceStatusPayload(String status) {}
 	record PresenceUpdatePayload(UUID userId, boolean online, String status) {}
+	record CallInvitePayload(UUID conversationId, String mediaType) {}
+	record CallIdPayload(UUID callId) {}
+	record CallOfferPayload(UUID callId, String sdp, Boolean iceRestart) {}
+	record CallAnswerPayload(UUID callId, String sdp) {}
+	record CallIcePayload(UUID callId, String candidate, String sdpMid, Integer sdpMLineIndex) {}
+	record CallMediaStatePayload(UUID callId, boolean audioMuted, boolean videoEnabled, boolean screenSharing) {}
+	record CallRingingPayload(UUID callId, UUID conversationId, UUID calleeId, String mediaType) {}
+	record CallIncomingPayload(UUID callId, UUID conversationId, SocialService.UserSummary caller,
+			String mediaType, OffsetDateTime createdAt) {}
+	record CallOfferRelayPayload(UUID callId, String sdp, boolean iceRestart) {}
+	record CallAnswerRelayPayload(UUID callId, String sdp) {}
+	record CallIceRelayPayload(UUID callId, String candidate, String sdpMid, Integer sdpMLineIndex) {}
+	record CallMediaStateRelayPayload(UUID callId, boolean audioMuted, boolean videoEnabled, boolean screenSharing) {}
+	record CallEndedPayload(UUID callId, UUID conversationId, String reason, Integer durationSeconds) {}
 
 	@Override
 	public void afterConnectionEstablished(WebSocketSession session) {
@@ -82,6 +100,7 @@ class VeilWebSocketHandler extends TextWebSocketHandler {
 				broadcastPresence(principal.userId(), nextStatus);
 			}
 		});
+		calls.onConnectionEstablished(principal.userId(), connectionId);
 	}
 
 	@Override
@@ -118,6 +137,16 @@ class VeilWebSocketHandler extends TextWebSocketHandler {
 				case "receipt.delivered" -> handleReceipt(principal, frame, false);
 				case "receipt.read" -> handleReceipt(principal, frame, true);
 				case "presence.status" -> handlePresenceStatus(principal, connectionId, frame);
+				case "call.invite" -> handleCallInvite(principal, connectionId, frame);
+				case "call.accept" -> handleCallAccept(principal, connectionId, frame);
+				case "call.reject" -> handleCallReject(principal, frame);
+				case "call.cancel" -> handleCallCancel(principal, frame);
+				case "call.hangup" -> handleCallHangup(principal, frame);
+				case "call.offer" -> handleCallOffer(principal, connectionId, frame);
+				case "call.answer" -> handleCallAnswer(principal, connectionId, frame);
+				case "call.ice" -> handleCallIce(principal, connectionId, frame);
+				case "call.media_state" -> handleCallMediaState(principal, connectionId, frame);
+				case "call.resume" -> handleCallResume(principal, connectionId, frame);
 				default -> sendError(connectionId, frame.requestId(), "unsupported_type", "Unsupported message type.");
 			}
 		}
@@ -149,6 +178,7 @@ class VeilWebSocketHandler extends TextWebSocketHandler {
 				broadcastPresence(principal.userId(), nextStatus);
 			}
 		});
+		calls.onConnectionClosed(principal.userId(), connectionId);
 	}
 
 	@EventListener
@@ -233,6 +263,62 @@ class VeilWebSocketHandler extends TextWebSocketHandler {
 		}
 	}
 
+	@EventListener
+	void onCallEvent(CallEvent event) {
+		switch (event) {
+			case CallEvent.Ringing e ->
+				registry.sendToConnection(e.callerConnectionId(), envelope("call.ringing", null,
+						new CallRingingPayload(e.callId(), e.conversationId(), e.calleeId(), e.mediaType())));
+			case CallEvent.Incoming e -> {
+				WsEnvelope msg = envelope("call.incoming", null,
+						new CallIncomingPayload(e.callId(), e.conversationId(), e.caller(), e.mediaType(), e.createdAt()));
+				if (e.targetConnectionId() != null) {
+					registry.sendToConnection(e.targetConnectionId(), msg);
+				}
+				else {
+					registry.sendToUser(e.targetUserId(), msg);
+				}
+			}
+			case CallEvent.Accepted e ->
+				registry.sendToConnection(e.callerConnectionId(), envelope("call.accepted", null,
+						Map.of("callId", e.callId(), "conversationId", e.conversationId())));
+			case CallEvent.AnsweredElsewhere e ->
+				registry.sendToUserExcept(e.calleeId(), e.acceptedConnectionId(),
+						envelope("call.answered_elsewhere", null, Map.of("callId", e.callId())));
+			case CallEvent.Offer e ->
+				registry.sendToConnection(e.targetConnectionId(), envelope("call.offer", null,
+						new CallOfferRelayPayload(e.callId(), e.sdp(), e.iceRestart())));
+			case CallEvent.Answer e ->
+				registry.sendToConnection(e.targetConnectionId(), envelope("call.answer", null,
+						new CallAnswerRelayPayload(e.callId(), e.sdp())));
+			case CallEvent.IceCandidate e ->
+				registry.sendToConnection(e.targetConnectionId(), envelope("call.ice", null,
+						new CallIceRelayPayload(e.callId(), e.candidate(), e.sdpMid(), e.sdpMLineIndex())));
+			case CallEvent.MediaState e ->
+				registry.sendToConnection(e.targetConnectionId(), envelope("call.media_state", null,
+						new CallMediaStateRelayPayload(e.callId(), e.audioMuted(), e.videoEnabled(), e.screenSharing())));
+			case CallEvent.Ended e -> {
+				WsEnvelope msg = envelope("call.ended", null,
+						new CallEndedPayload(e.callId(), e.conversationId(), e.reason(), e.durationSeconds()));
+				if (e.callerConnectionId() != null) {
+					registry.sendToConnection(e.callerConnectionId(), msg);
+				}
+				else {
+					registry.sendToUser(e.callerId(), msg);
+				}
+				if (e.calleeConnectionId() != null) {
+					registry.sendToConnection(e.calleeConnectionId(), msg);
+				}
+				else {
+					registry.sendToUser(e.calleeId(), msg);
+				}
+			}
+			case CallEvent.CallMessageCreated e ->
+				registry.sendToUsers(e.recipientUserIds(), envelope("message.new", null,
+						new MessageNewPayload(e.message())));
+		}
+	}
+
 	private void handleSend(Sessions.Principal principal, UUID connectionId, InboundFrame frame)
 			throws JacksonException {
 		SendPayload payload = decodePayload(frame.payload(), SendPayload.class);
@@ -290,6 +376,66 @@ class VeilWebSocketHandler extends TextWebSocketHandler {
 				broadcastPresence(principal.userId(), nextStatus);
 			}
 		});
+	}
+
+	private void handleCallInvite(Sessions.Principal principal, UUID connectionId, InboundFrame frame)
+			throws JacksonException {
+		CallInvitePayload payload = decodePayload(frame.payload(), CallInvitePayload.class);
+		calls.invite(principal.userId(), connectionId, payload.conversationId(), payload.mediaType());
+	}
+
+	private void handleCallAccept(Sessions.Principal principal, UUID connectionId, InboundFrame frame)
+			throws JacksonException {
+		CallIdPayload payload = decodePayload(frame.payload(), CallIdPayload.class);
+		calls.accept(principal.userId(), connectionId, payload.callId());
+	}
+
+	private void handleCallReject(Sessions.Principal principal, InboundFrame frame) throws JacksonException {
+		CallIdPayload payload = decodePayload(frame.payload(), CallIdPayload.class);
+		calls.reject(principal.userId(), payload.callId());
+	}
+
+	private void handleCallCancel(Sessions.Principal principal, InboundFrame frame) throws JacksonException {
+		CallIdPayload payload = decodePayload(frame.payload(), CallIdPayload.class);
+		calls.cancel(principal.userId(), payload.callId());
+	}
+
+	private void handleCallHangup(Sessions.Principal principal, InboundFrame frame) throws JacksonException {
+		CallIdPayload payload = decodePayload(frame.payload(), CallIdPayload.class);
+		calls.hangup(principal.userId(), payload.callId());
+	}
+
+	private void handleCallOffer(Sessions.Principal principal, UUID connectionId, InboundFrame frame)
+			throws JacksonException {
+		CallOfferPayload payload = decodePayload(frame.payload(), CallOfferPayload.class);
+		calls.relayOffer(principal.userId(), connectionId, payload.callId(), payload.sdp(),
+				Boolean.TRUE.equals(payload.iceRestart()));
+	}
+
+	private void handleCallAnswer(Sessions.Principal principal, UUID connectionId, InboundFrame frame)
+			throws JacksonException {
+		CallAnswerPayload payload = decodePayload(frame.payload(), CallAnswerPayload.class);
+		calls.relayAnswer(principal.userId(), connectionId, payload.callId(), payload.sdp());
+	}
+
+	private void handleCallIce(Sessions.Principal principal, UUID connectionId, InboundFrame frame)
+			throws JacksonException {
+		CallIcePayload payload = decodePayload(frame.payload(), CallIcePayload.class);
+		calls.relayIce(principal.userId(), connectionId, payload.callId(), payload.candidate(),
+				payload.sdpMid(), payload.sdpMLineIndex());
+	}
+
+	private void handleCallMediaState(Sessions.Principal principal, UUID connectionId, InboundFrame frame)
+			throws JacksonException {
+		CallMediaStatePayload payload = decodePayload(frame.payload(), CallMediaStatePayload.class);
+		calls.relayMediaState(principal.userId(), connectionId, payload.callId(),
+				payload.audioMuted(), payload.videoEnabled(), payload.screenSharing());
+	}
+
+	private void handleCallResume(Sessions.Principal principal, UUID connectionId, InboundFrame frame)
+			throws JacksonException {
+		CallIdPayload payload = decodePayload(frame.payload(), CallIdPayload.class);
+		calls.resume(principal.userId(), connectionId, payload.callId());
 	}
 
 	private void broadcastPresence(UUID userId, String status) {

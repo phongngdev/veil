@@ -30,3 +30,10 @@ spring:
 veil:
   storage:
     attachments-dir: ${VEIL_ATTACHMENTS_DIR:./data/attachments}
+  rtc:
+    stun-urls: ${VEIL_RTC_STUN_URLS:stun:localhost:3478}
+    turn-urls: ${VEIL_RTC_TURN_URLS:}
+    turn-shared-secret: ${VEIL_RTC_TURN_SHARED_SECRET:}
+    turn-credential-ttl: ${VEIL_RTC_TURN_CREDENTIAL_TTL:PT1H}
+    ring-timeout: ${VEIL_RTC_RING_TIMEOUT:PT45S}
+    disconnect-grace: ${VEIL_RTC_DISCONNECT_GRACE:PT15S}

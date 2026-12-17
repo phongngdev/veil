@@ -27,6 +27,25 @@ services:
       timeout: 5s
       retries: 15
 
+  coturn:
+    image: coturn/coturn:4.6-alpine
+    command:
+      - "-n"
+      - "--log-file=stdout"
+      - "--use-auth-secret"
+      - "--static-auth-secret=veil_dev_turn_secret"
+      - "--realm=veil.local"
+      - "--listening-port=3478"
+      - "--min-port=49152"
+      - "--max-port=49200"
+      - "--no-cli"
+      - "--no-tls"
+      - "--no-dtls"
+    ports:
+      - "127.0.0.1:3478:3478/udp"
+      - "127.0.0.1:3478:3478/tcp"
+      - "127.0.0.1:49152-49200:49152-49200/udp"
+
 volumes:
   postgres_data:
   redis_data:
