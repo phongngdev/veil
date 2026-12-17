@@ -1,0 +1,515 @@
+import { Component, computed, effect, ElementRef, inject, signal, viewChild } from '@angular/core';
+import { UserAvatar } from '../core/user-avatar';
+import { CallStore } from './call-store';
+
+type SinkCapableElement = HTMLMediaElement & {
+  setSinkId?: (sinkId: string) => Promise<void>;
+};
+
+@Component({
+  selector: 'app-call-overlay',
+  imports: [UserAvatar],
+  template: `
+    @let phase = callStore.phase();
+    @let call = callStore.activeCall();
+
+    @if (phase === 'incoming' && call) {
+      <div
+        role="dialog"
+        aria-modal="false"
+        aria-labelledby="incoming-call-title"
+        aria-live="assertive"
+        class="fixed top-4 right-4 left-4 z-50 mx-auto max-w-sm rounded-3xl border border-outline-variant/60 bg-surface-high p-4 shadow-2xl md:left-auto"
+      >
+        <div class="flex items-center gap-3">
+          <app-user-avatar
+            [userId]="call.peer.id"
+            [name]="call.peer.displayName"
+            [hasAvatar]="call.peer.hasAvatar"
+            size="md"
+          />
+          <div class="min-w-0 flex-1">
+            <h2 id="incoming-call-title" class="truncate text-base font-semibold">
+              {{ call.peer.displayName }}
+            </h2>
+            <p class="text-xs text-on-surface-variant">
+              {{ call.mediaType === 'video' ? 'Incoming video call…' : 'Incoming voice call…' }}
+            </p>
+          </div>
+        </div>
+        <div class="mt-4 flex items-center justify-end gap-2">
+          <button
+            type="button"
+            class="m3-btn-danger"
+            aria-label="Decline call"
+            (click)="callStore.rejectCall()"
+          >
+            <span class="material-symbols-rounded" aria-hidden="true">call_end</span>
+            Decline
+          </button>
+          @if (call.mediaType === 'video') {
+            <button
+              type="button"
+              class="m3-btn-tonal"
+              aria-label="Accept with voice only"
+              (click)="callStore.acceptCall(false)"
+            >
+              <span class="material-symbols-rounded" aria-hidden="true">call</span>
+              Voice
+            </button>
+            <button
+              type="button"
+              class="m3-btn-filled"
+              aria-label="Accept video call"
+              (click)="callStore.acceptCall(true)"
+            >
+              <span class="material-symbols-rounded" aria-hidden="true">videocam</span>
+              Accept
+            </button>
+          } @else {
+            <button
+              type="button"
+              class="m3-btn-filled"
+              aria-label="Accept voice call"
+              (click)="callStore.acceptCall(false)"
+            >
+              <span class="material-symbols-rounded" aria-hidden="true">call</span>
+              Accept
+            </button>
+          }
+        </div>
+      </div>
+    } @else if (
+      call &&
+      (phase === 'outgoing' ||
+        phase === 'connecting' ||
+        phase === 'active' ||
+        phase === 'reconnecting')
+    ) {
+      @if (callStore.minimized()) {
+        <div
+          role="region"
+          aria-label="Active call bar"
+          class="fixed top-4 right-4 z-50 flex items-center gap-3 rounded-full border border-outline-variant/60 bg-surface-high py-2 pr-2 pl-3 shadow-xl"
+        >
+          <video
+            #remoteVideo
+            autoplay
+            playsinline
+            class="pointer-events-none absolute size-px opacity-0"
+          ></video>
+          <app-user-avatar
+            [userId]="call.peer.id"
+            [name]="call.peer.displayName"
+            [hasAvatar]="call.peer.hasAvatar"
+            size="sm"
+          />
+          <div class="min-w-0 pr-1">
+            <p class="max-w-36 truncate text-xs font-semibold">{{ call.peer.displayName }}</p>
+            <p class="text-[11px] text-on-surface-variant">{{ statusSubtitle() }}</p>
+          </div>
+          <button
+            type="button"
+            class="m3-icon-btn size-9"
+            [attr.aria-label]="callStore.audioMuted() ? 'Unmute microphone' : 'Mute microphone'"
+            [attr.aria-pressed]="callStore.audioMuted()"
+            (click)="callStore.toggleMute()"
+          >
+            <span class="material-symbols-rounded" aria-hidden="true">
+              {{ callStore.audioMuted() ? 'mic_off' : 'mic' }}
+            </span>
+          </button>
+          <button
+            type="button"
+            class="m3-icon-btn size-9"
+            aria-label="Expand call view"
+            (click)="callStore.setMinimized(false)"
+          >
+            <span class="material-symbols-rounded" aria-hidden="true">open_in_full</span>
+          </button>
+          <button
+            type="button"
+            class="inline-flex size-9 cursor-pointer items-center justify-center rounded-full bg-error text-on-error transition hover:opacity-90"
+            aria-label="Hang up"
+            (click)="callStore.hangup()"
+          >
+            <span class="material-symbols-rounded" aria-hidden="true">call_end</span>
+          </button>
+        </div>
+      } @else {
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="active-call-title"
+          class="fixed inset-0 z-50 flex flex-col bg-surface-dim/95 text-on-surface backdrop-blur-md"
+        >
+          <header
+            class="flex items-center justify-between gap-3 border-b border-outline-variant/40 bg-surface-lowest/80 px-5 py-3"
+          >
+            <div class="flex min-w-0 items-center gap-3">
+              <app-user-avatar
+                [userId]="call.peer.id"
+                [name]="call.peer.displayName"
+                [hasAvatar]="call.peer.hasAvatar"
+                size="sm"
+              />
+              <div class="min-w-0">
+                <h2 id="active-call-title" class="truncate text-base font-semibold">
+                  {{ call.peer.displayName }}
+                </h2>
+                <p class="text-xs text-on-surface-variant">{{ statusSubtitle() }}</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              @if (callStore.peerMediaState().audioMuted) {
+                <span
+                  class="inline-flex items-center gap-1 rounded-full bg-surface-container px-2.5 py-1 text-xs text-on-surface-variant"
+                >
+                  <span class="material-symbols-rounded" style="font-size: 16px" aria-hidden="true"
+                    >mic_off</span
+                  >
+                  Peer muted
+                </span>
+              }
+              <button
+                type="button"
+                class="m3-icon-btn"
+                aria-label="Minimize call"
+                (click)="callStore.setMinimized(true)"
+              >
+                <span class="material-symbols-rounded" aria-hidden="true"
+                  >picture_in_picture_alt</span
+                >
+              </button>
+            </div>
+          </header>
+
+          @if (callStore.error()) {
+            <p role="alert" class="m3-error-banner mx-auto mt-3 max-w-md">
+              {{ callStore.error() }}
+            </p>
+          }
+
+          <div class="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden p-4">
+            <video
+              #remoteVideo
+              autoplay
+              playsinline
+              [class]="
+                showRemoteVideo()
+                  ? 'max-h-full max-w-full rounded-3xl bg-black object-contain shadow-2xl'
+                  : 'pointer-events-none absolute size-px opacity-0'
+              "
+            ></video>
+
+            @if (!showRemoteVideo()) {
+              <div class="flex flex-col items-center gap-4 text-center">
+                <div
+                  [class]="
+                    'rounded-full p-2 ' +
+                    (phase === 'outgoing' || phase === 'connecting'
+                      ? 'animate-pulse ring-4 ring-primary/30'
+                      : 'ring-2 ring-outline-variant/60')
+                  "
+                >
+                  <app-user-avatar
+                    [userId]="call.peer.id"
+                    [name]="call.peer.displayName"
+                    [hasAvatar]="call.peer.hasAvatar"
+                    size="lg"
+                  />
+                </div>
+                <div>
+                  <p class="text-xl font-semibold">{{ call.peer.displayName }}</p>
+                  <p class="mt-1 text-sm text-on-surface-variant">{{ statusSubtitle() }}</p>
+                </div>
+              </div>
+            }
+
+            @if (showLocalVideo()) {
+              <div
+                class="absolute right-5 bottom-5 overflow-hidden rounded-2xl border border-outline-variant/70 bg-black shadow-xl"
+              >
+                <video
+                  #localVideo
+                  autoplay
+                  playsinline
+                  muted
+                  [class]="
+                    'h-32 w-44 object-cover sm:h-40 sm:w-56 ' +
+                    (callStore.screenSharing() ? '' : '-scale-x-100')
+                  "
+                ></video>
+                @if (callStore.screenSharing()) {
+                  <span
+                    class="absolute bottom-1.5 left-2 rounded-full bg-surface-high/90 px-2 py-0.5 text-[11px] font-medium text-on-surface"
+                  >
+                    Sharing screen
+                  </span>
+                }
+              </div>
+            }
+          </div>
+
+          <footer
+            class="relative border-t border-outline-variant/40 bg-surface-lowest/90 px-4 py-4"
+          >
+            @if (devicesOpen()) {
+              <div
+                role="region"
+                aria-label="Audio and video devices"
+                class="mx-auto mb-3 max-w-md rounded-2xl border border-outline-variant/60 bg-surface-high p-3.5 shadow-xl"
+              >
+                <div class="mb-2 flex items-center justify-between">
+                  <span
+                    class="text-xs font-semibold uppercase tracking-wide text-on-surface-variant"
+                  >
+                    Media devices
+                  </span>
+                  <button
+                    type="button"
+                    class="m3-btn-text py-0.5 text-xs"
+                    (click)="devicesOpen.set(false)"
+                  >
+                    Done
+                  </button>
+                </div>
+                <div class="space-y-2.5 text-xs">
+                  @if (callStore.audioInputs().length > 0) {
+                    <label class="block">
+                      <span class="mb-1 block text-on-surface-variant">Microphone</span>
+                      <select
+                        class="m3-input py-1.5 text-xs"
+                        [value]="callStore.selectedAudioInputId()"
+                        (change)="callStore.switchAudioInput($any($event.target).value)"
+                      >
+                        @for (dev of callStore.audioInputs(); track dev.deviceId) {
+                          <option [value]="dev.deviceId">
+                            {{ dev.label || 'Microphone ' + ($index + 1) }}
+                          </option>
+                        }
+                      </select>
+                    </label>
+                  }
+                  @if (callStore.videoInputs().length > 0) {
+                    <label class="block">
+                      <span class="mb-1 block text-on-surface-variant">Camera</span>
+                      <select
+                        class="m3-input py-1.5 text-xs"
+                        [value]="callStore.selectedVideoInputId()"
+                        (change)="callStore.switchVideoInput($any($event.target).value)"
+                      >
+                        @for (dev of callStore.videoInputs(); track dev.deviceId) {
+                          <option [value]="dev.deviceId">
+                            {{ dev.label || 'Camera ' + ($index + 1) }}
+                          </option>
+                        }
+                      </select>
+                    </label>
+                  }
+                  @if (supportsSinkId() && callStore.audioOutputs().length > 0) {
+                    <label class="block">
+                      <span class="mb-1 block text-on-surface-variant">Speaker</span>
+                      <select
+                        class="m3-input py-1.5 text-xs"
+                        [value]="callStore.selectedAudioOutputId()"
+                        (change)="callStore.switchAudioOutput($any($event.target).value)"
+                      >
+                        @for (dev of callStore.audioOutputs(); track dev.deviceId) {
+                          <option [value]="dev.deviceId">
+                            {{ dev.label || 'Speaker ' + ($index + 1) }}
+                          </option>
+                        }
+                      </select>
+                    </label>
+                  }
+                </div>
+              </div>
+            }
+
+            <div class="flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                [class]="
+                  callStore.audioMuted()
+                    ? 'm3-btn-filled bg-error-container text-on-error-container'
+                    : 'm3-btn-tonal'
+                "
+                [attr.aria-label]="callStore.audioMuted() ? 'Unmute microphone' : 'Mute microphone'"
+                [attr.aria-pressed]="callStore.audioMuted()"
+                (click)="callStore.toggleMute()"
+              >
+                <span class="material-symbols-rounded" aria-hidden="true">
+                  {{ callStore.audioMuted() ? 'mic_off' : 'mic' }}
+                </span>
+                <span class="hidden sm:inline">{{
+                  callStore.audioMuted() ? 'Muted' : 'Mute'
+                }}</span>
+              </button>
+
+              <button
+                type="button"
+                [class]="callStore.videoEnabled() ? 'm3-btn-filled' : 'm3-btn-tonal'"
+                [attr.aria-label]="callStore.videoEnabled() ? 'Turn camera off' : 'Turn camera on'"
+                [attr.aria-pressed]="callStore.videoEnabled()"
+                (click)="callStore.toggleVideo()"
+              >
+                <span class="material-symbols-rounded" aria-hidden="true">
+                  {{ callStore.videoEnabled() ? 'videocam' : 'videocam_off' }}
+                </span>
+                <span class="hidden sm:inline">Camera</span>
+              </button>
+
+              <button
+                type="button"
+                [class]="callStore.screenSharing() ? 'm3-btn-filled' : 'm3-btn-tonal'"
+                [disabled]="phase !== 'active' && phase !== 'reconnecting'"
+                [attr.aria-label]="
+                  callStore.screenSharing() ? 'Stop screen sharing' : 'Share screen'
+                "
+                [attr.aria-pressed]="callStore.screenSharing()"
+                (click)="callStore.toggleScreenShare()"
+              >
+                <span class="material-symbols-rounded" aria-hidden="true">
+                  {{ callStore.screenSharing() ? 'stop_screen_share' : 'present_to_all' }}
+                </span>
+                <span class="hidden sm:inline">Share</span>
+              </button>
+
+              <button
+                type="button"
+                class="m3-btn-tonal"
+                aria-label="Choose audio or video devices"
+                [attr.aria-expanded]="devicesOpen()"
+                (click)="toggleDevices()"
+              >
+                <span class="material-symbols-rounded" aria-hidden="true">tune</span>
+                <span class="hidden sm:inline">Devices</span>
+              </button>
+
+              <button
+                type="button"
+                class="m3-btn-danger"
+                aria-label="End call"
+                (click)="callStore.hangup()"
+              >
+                <span class="material-symbols-rounded" aria-hidden="true">call_end</span>
+                <span>End</span>
+              </button>
+            </div>
+          </footer>
+        </div>
+      }
+    } @else if (phase === 'ended' && (callStore.error() || call?.endReason)) {
+      <div
+        role="status"
+        class="fixed top-4 right-4 z-50 flex items-center gap-3 rounded-2xl border border-outline-variant/60 bg-surface-high px-4 py-3 text-sm shadow-xl"
+      >
+        <span class="material-symbols-rounded text-on-surface-variant" aria-hidden="true">
+          call_end
+        </span>
+        <span>{{ endedBannerText() }}</span>
+        <button
+          type="button"
+          class="m3-icon-btn size-7"
+          aria-label="Dismiss call status"
+          (click)="callStore.dismissEnded()"
+        >
+          <span class="material-symbols-rounded" style="font-size: 16px" aria-hidden="true"
+            >close</span
+          >
+        </button>
+      </div>
+    }
+  `,
+})
+export class CallOverlay {
+  protected readonly callStore = inject(CallStore);
+  protected readonly devicesOpen = signal(false);
+
+  private readonly remoteVideo = viewChild<ElementRef<HTMLVideoElement>>('remoteVideo');
+  private readonly localVideo = viewChild<ElementRef<HTMLVideoElement>>('localVideo');
+
+  protected readonly supportsSinkId = computed(
+    () => typeof HTMLMediaElement !== 'undefined' && 'setSinkId' in HTMLMediaElement.prototype,
+  );
+
+  protected readonly showRemoteVideo = computed(() => {
+    const peer = this.callStore.peerMediaState();
+    return Boolean(this.callStore.remoteStream()) && (peer.videoEnabled || peer.screenSharing);
+  });
+
+  protected readonly showLocalVideo = computed(
+    () =>
+      Boolean(this.callStore.localStream()) &&
+      (this.callStore.videoEnabled() || this.callStore.screenSharing()),
+  );
+
+  protected readonly statusSubtitle = computed(() => {
+    switch (this.callStore.phase()) {
+      case 'outgoing':
+        return 'Ringing…';
+      case 'connecting':
+        return 'Connecting…';
+      case 'reconnecting':
+        return 'Reconnecting…';
+      case 'active':
+        return this.formatDuration(this.callStore.elapsedSeconds());
+      default:
+        return '';
+    }
+  });
+
+  protected readonly endedBannerText = computed(() => {
+    if (this.callStore.error()) return this.callStore.error();
+    switch (this.callStore.activeCall()?.endReason) {
+      case 'rejected':
+        return 'Call declined';
+      case 'timeout':
+        return 'No answer';
+      case 'connection_lost':
+        return 'Call connection lost';
+      default:
+        return 'Call ended';
+    }
+  });
+
+  constructor() {
+    effect(() => {
+      const stream = this.callStore.remoteStream();
+      const el = this.remoteVideo()?.nativeElement as SinkCapableElement | undefined;
+      if (el && el.srcObject !== stream) {
+        el.srcObject = stream;
+      }
+      const sinkId = this.callStore.selectedAudioOutputId();
+      if (el && sinkId && typeof el.setSinkId === 'function') {
+        void el.setSinkId(sinkId).catch(() => {});
+      }
+    });
+
+    effect(() => {
+      const stream = this.callStore.localStream();
+      const el = this.localVideo()?.nativeElement;
+      if (el) {
+        el.muted = true;
+        if (el.srcObject !== stream) {
+          el.srcObject = stream;
+        }
+      }
+    });
+  }
+
+  protected toggleDevices(): void {
+    const next = !this.devicesOpen();
+    this.devicesOpen.set(next);
+    if (next) {
+      void this.callStore.refreshDevices();
+    }
+  }
+
+  private formatDuration(seconds: number): string {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+}

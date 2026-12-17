@@ -2,6 +2,7 @@ import { Component, computed, effect, ElementRef, inject, signal, viewChild } fr
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AccountApi } from './account/account-api';
 import { Auth } from './account/auth';
+import { CallOverlay } from './call/call-overlay';
 import { ChatStore, IncomingMessageToast } from './chat/chat-store';
 import { PresenceTracker } from './core/presence-tracker';
 import { ThemeService } from './core/theme';
@@ -9,7 +10,7 @@ import { UserAvatar } from './core/user-avatar';
 import { SocialStore } from './social/social-store';
 
 @Component({
-  imports: [RouterLink, RouterLinkActive, RouterOutlet, UserAvatar],
+  imports: [RouterLink, RouterLinkActive, RouterOutlet, UserAvatar, CallOverlay],
   selector: 'app-root',
   templateUrl: './app.html',
   host: {

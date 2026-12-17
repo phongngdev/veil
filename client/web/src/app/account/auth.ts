@@ -178,7 +178,7 @@ export const accountGuard: CanActivateFn = async (_route, state) => {
 
 export const authInterceptor: HttpInterceptorFn = (request, next) => {
   if (
-    !/^\/api\/v1\/(users|auth\/sessions|friends|blocks|conversations|attachments|invites|ws\/ticket)(\/|\?|$)/.test(
+    !/^\/api\/v1\/(users|auth\/sessions|friends|blocks|conversations|attachments|invites|ws\/ticket|rtc|calls)(\/|\?|$)/.test(
       request.url,
     )
   ) {

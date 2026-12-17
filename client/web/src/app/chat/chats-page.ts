@@ -11,6 +11,7 @@ import {
 } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { accountError } from '../account/account-api';
+import { CallStore } from '../call/call-store';
 import { AttachmentCache } from '../core/attachment-cache';
 import { UserAvatar } from '../core/user-avatar';
 import { WsClient } from '../core/ws-client';
@@ -240,6 +241,27 @@ import { JoinGroupDialog } from './join-group-dialog';
                 <span class="material-symbols-rounded" aria-hidden="true">info</span>
                 Group info
               </button>
+            } @else if (conv.kind === 'direct' && conv.canSend) {
+              <div class="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  class="m3-icon-btn"
+                  aria-label="Start voice call"
+                  [disabled]="callStore.inCall()"
+                  (click)="callStore.startCall(conv, 'audio')"
+                >
+                  <span class="material-symbols-rounded" aria-hidden="true">call</span>
+                </button>
+                <button
+                  type="button"
+                  class="m3-icon-btn"
+                  aria-label="Start video call"
+                  [disabled]="callStore.inCall()"
+                  (click)="callStore.startCall(conv, 'video')"
+                >
+                  <span class="material-symbols-rounded" aria-hidden="true">videocam</span>
+                </button>
+              </div>
             }
           </header>
 
@@ -300,237 +322,287 @@ import { JoinGroupDialog } from './join-group-dialog';
 
               @let messages = chat.activeMessages();
               @for (msg of messages; track msg.clientMessageId; let idx = $index) {
-                @let mine = isMine(msg);
-                @let deleted = !!msg.deletedAt;
-                @let grouped = isGroupedWithPrevious(messages, idx);
-                <div
-                  [class]="
-                    'group flex ' +
-                    (mine
-                      ? 'flex-col items-end'
-                      : conv.kind === 'group'
-                        ? 'items-end gap-2'
-                        : 'flex-col items-start')
-                  "
-                >
-                  @if (conv.kind === 'group' && !mine) {
-                    @if (!grouped) {
-                      <app-user-avatar
-                        [userId]="msg.senderId"
-                        [name]="msg.senderDisplayName || msg.senderUsername || 'Member'"
-                        [hasAvatar]="senderHasAvatar(msg.senderId)"
-                        size="sm"
-                      />
-                    } @else {
-                      <div class="w-9 shrink-0" aria-hidden="true"></div>
-                    }
-                  }
-
-                  <div
-                    [class]="'flex min-w-0 flex-1 flex-col ' + (mine ? 'items-end' : 'items-start')"
-                  >
-                    @if (conv.kind === 'group' && !mine && !grouped) {
-                      <span class="mb-0.5 px-1 text-[11px] font-medium text-on-surface-variant">
-                        {{ msg.senderDisplayName || msg.senderUsername || 'Member' }}
+                @if (msg.kind === 'call') {
+                  <div class="my-1 flex justify-center">
+                    <div
+                      class="inline-flex items-center gap-2.5 rounded-2xl border border-outline-variant/60 bg-surface-container px-3.5 py-2 text-xs text-on-surface"
+                    >
+                      <span
+                        [class]="
+                          'material-symbols-rounded ' +
+                          (msg.call?.status === 'missed' || msg.call?.status === 'failed'
+                            ? 'text-error'
+                            : 'text-primary')
+                        "
+                        style="font-size: 18px"
+                        aria-hidden="true"
+                      >
+                        {{ callEventIcon(msg) }}
                       </span>
+                      <div>
+                        <span class="font-medium">{{ callEventLabel(msg) }}</span>
+                        <span class="ml-2 text-on-surface-variant">
+                          {{ msg.createdAt | date: 'shortTime' }}
+                        </span>
+                      </div>
+                      @if (conv.canSend && conv.kind === 'direct') {
+                        <button
+                          type="button"
+                          class="m3-icon-btn size-7"
+                          [disabled]="callStore.inCall()"
+                          [attr.aria-label]="
+                            msg.call?.mediaType === 'video' ? 'Call back with video' : 'Call back'
+                          "
+                          (click)="callStore.startCall(conv, msg.call?.mediaType ?? 'audio')"
+                        >
+                          <span
+                            class="material-symbols-rounded"
+                            style="font-size: 16px"
+                            aria-hidden="true"
+                          >
+                            {{ msg.call?.mediaType === 'video' ? 'videocam' : 'call' }}
+                          </span>
+                        </button>
+                      }
+                    </div>
+                  </div>
+                } @else {
+                  @let mine = isMine(msg);
+                  @let deleted = !!msg.deletedAt;
+                  @let grouped = isGroupedWithPrevious(messages, idx);
+                  <div
+                    [class]="
+                      'group flex ' +
+                      (mine
+                        ? 'flex-col items-end'
+                        : conv.kind === 'group'
+                          ? 'items-end gap-2'
+                          : 'flex-col items-start')
+                    "
+                  >
+                    @if (conv.kind === 'group' && !mine) {
+                      @if (!grouped) {
+                        <app-user-avatar
+                          [userId]="msg.senderId"
+                          [name]="msg.senderDisplayName || msg.senderUsername || 'Member'"
+                          [hasAvatar]="senderHasAvatar(msg.senderId)"
+                          size="sm"
+                        />
+                      } @else {
+                        <div class="w-9 shrink-0" aria-hidden="true"></div>
+                      }
                     }
 
                     <div
                       [class]="
-                        'flex max-w-[min(34rem,85%)] items-end gap-1.5 ' +
-                        (mine ? 'flex-row-reverse' : 'flex-row')
+                        'flex min-w-0 flex-1 flex-col ' + (mine ? 'items-end' : 'items-start')
                       "
                     >
-                      @if (editingMessageId() === msg.id) {
-                        <form
-                          class="flex min-w-60 flex-col gap-2 rounded-2xl border border-outline bg-surface-lowest p-3"
-                          (submit)="saveEdit($event, conv.id, msg.id)"
-                        >
-                          <label [for]="'edit-msg-' + msg.id" class="sr-only">Edit message</label>
-                          <textarea
-                            [id]="'edit-msg-' + msg.id"
-                            rows="2"
-                            maxlength="4000"
-                            class="m3-input resize-none"
-                            [value]="editDraft()"
-                            (input)="editDraft.set($any($event.target).value)"
-                            (keydown.escape)="cancelEdit()"
-                          ></textarea>
-                          <div class="flex justify-end gap-1.5">
-                            <button type="button" class="m3-btn-text" (click)="cancelEdit()">
-                              Cancel
-                            </button>
-                            <button
-                              type="submit"
-                              class="m3-btn-filled"
-                              [disabled]="busy() || !editDraft().trim()"
-                            >
-                              Save
-                            </button>
-                          </div>
-                        </form>
-                      } @else {
-                        <div
-                          [class]="
-                            'rounded-2xl px-4 py-2.5 text-sm break-words ' +
-                            (deleted
-                              ? 'border border-outline-variant/60 bg-surface-low italic text-on-surface-variant'
-                              : mine
-                                ? 'rounded-br-sm bg-primary text-on-primary'
-                                : 'rounded-bl-sm bg-surface-container text-on-surface')
-                          "
-                        >
-                          @if (deleted) {
-                            <span>Message deleted</span>
-                          } @else {
-                            @if (msg.attachments && msg.attachments.length > 0) {
-                              <div class="mb-1.5 flex flex-col gap-2">
-                                @for (att of msg.attachments; track att.id) {
-                                  @if (att.image) {
-                                    @let imgSrc = attachmentCache.imageUrl(att.id)();
-                                    @if (imgSrc) {
-                                      <button
-                                        type="button"
-                                        class="block cursor-pointer overflow-hidden rounded-xl border-0 bg-transparent p-0"
-                                        [attr.aria-label]="'Preview image ' + att.filename"
-                                        (click)="openLightbox(att, imgSrc, lightboxDialog)"
-                                      >
-                                        <img
-                                          [src]="imgSrc"
-                                          [alt]="att.filename"
-                                          class="max-h-64 max-w-full rounded-xl object-contain"
-                                        />
-                                      </button>
-                                    } @else {
-                                      <div class="rounded-xl bg-on-surface/10 px-3 py-2 text-xs">
-                                        Loading {{ att.filename }}…
-                                      </div>
-                                    }
-                                  } @else {
-                                    <div
-                                      [class]="
-                                        'flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-xs ' +
-                                        (mine
-                                          ? 'bg-on-primary/15 text-on-primary'
-                                          : 'bg-surface-lowest text-on-surface')
-                                      "
-                                    >
-                                      <div class="flex min-w-0 items-center gap-2">
-                                        <span
-                                          class="material-symbols-rounded shrink-0"
-                                          aria-hidden="true"
+                      @if (conv.kind === 'group' && !mine && !grouped) {
+                        <span class="mb-0.5 px-1 text-[11px] font-medium text-on-surface-variant">
+                          {{ msg.senderDisplayName || msg.senderUsername || 'Member' }}
+                        </span>
+                      }
+
+                      <div
+                        [class]="
+                          'flex max-w-[min(34rem,85%)] items-end gap-1.5 ' +
+                          (mine ? 'flex-row-reverse' : 'flex-row')
+                        "
+                      >
+                        @if (editingMessageId() === msg.id) {
+                          <form
+                            class="flex min-w-60 flex-col gap-2 rounded-2xl border border-outline bg-surface-lowest p-3"
+                            (submit)="saveEdit($event, conv.id, msg.id)"
+                          >
+                            <label [for]="'edit-msg-' + msg.id" class="sr-only">Edit message</label>
+                            <textarea
+                              [id]="'edit-msg-' + msg.id"
+                              rows="2"
+                              maxlength="4000"
+                              class="m3-input resize-none"
+                              [value]="editDraft()"
+                              (input)="editDraft.set($any($event.target).value)"
+                              (keydown.escape)="cancelEdit()"
+                            ></textarea>
+                            <div class="flex justify-end gap-1.5">
+                              <button type="button" class="m3-btn-text" (click)="cancelEdit()">
+                                Cancel
+                              </button>
+                              <button
+                                type="submit"
+                                class="m3-btn-filled"
+                                [disabled]="busy() || !editDraft().trim()"
+                              >
+                                Save
+                              </button>
+                            </div>
+                          </form>
+                        } @else {
+                          <div
+                            [class]="
+                              'rounded-2xl px-4 py-2.5 text-sm break-words ' +
+                              (deleted
+                                ? 'border border-outline-variant/60 bg-surface-low italic text-on-surface-variant'
+                                : mine
+                                  ? 'rounded-br-sm bg-primary text-on-primary'
+                                  : 'rounded-bl-sm bg-surface-container text-on-surface')
+                            "
+                          >
+                            @if (deleted) {
+                              <span>Message deleted</span>
+                            } @else {
+                              @if (msg.attachments && msg.attachments.length > 0) {
+                                <div class="mb-1.5 flex flex-col gap-2">
+                                  @for (att of msg.attachments; track att.id) {
+                                    @if (att.image) {
+                                      @let imgSrc = attachmentCache.imageUrl(att.id)();
+                                      @if (imgSrc) {
+                                        <button
+                                          type="button"
+                                          class="block cursor-pointer overflow-hidden rounded-xl border-0 bg-transparent p-0"
+                                          [attr.aria-label]="'Preview image ' + att.filename"
+                                          (click)="openLightbox(att, imgSrc, lightboxDialog)"
                                         >
-                                          description
-                                        </span>
-                                        <div class="min-w-0">
-                                          <div class="truncate font-medium">{{ att.filename }}</div>
-                                          <div class="opacity-80">
-                                            {{ formatSize(att.sizeBytes) }}
+                                          <img
+                                            [src]="imgSrc"
+                                            [alt]="att.filename"
+                                            class="max-h-64 max-w-full rounded-xl object-contain"
+                                          />
+                                        </button>
+                                      } @else {
+                                        <div class="rounded-xl bg-on-surface/10 px-3 py-2 text-xs">
+                                          Loading {{ att.filename }}…
+                                        </div>
+                                      }
+                                    } @else {
+                                      <div
+                                        [class]="
+                                          'flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-xs ' +
+                                          (mine
+                                            ? 'bg-on-primary/15 text-on-primary'
+                                            : 'bg-surface-lowest text-on-surface')
+                                        "
+                                      >
+                                        <div class="flex min-w-0 items-center gap-2">
+                                          <span
+                                            class="material-symbols-rounded shrink-0"
+                                            aria-hidden="true"
+                                          >
+                                            description
+                                          </span>
+                                          <div class="min-w-0">
+                                            <div class="truncate font-medium">
+                                              {{ att.filename }}
+                                            </div>
+                                            <div class="opacity-80">
+                                              {{ formatSize(att.sizeBytes) }}
+                                            </div>
                                           </div>
                                         </div>
-                                      </div>
-                                      <button
-                                        type="button"
-                                        class="m3-icon-btn shrink-0"
-                                        [attr.aria-label]="'Download ' + att.filename"
-                                        (click)="downloadAttachment(att)"
-                                      >
-                                        <span class="material-symbols-rounded" aria-hidden="true"
-                                          >download</span
+                                        <button
+                                          type="button"
+                                          class="m3-icon-btn shrink-0"
+                                          [attr.aria-label]="'Download ' + att.filename"
+                                          (click)="downloadAttachment(att)"
                                         >
-                                      </button>
-                                    </div>
+                                          <span class="material-symbols-rounded" aria-hidden="true"
+                                            >download</span
+                                          >
+                                        </button>
+                                      </div>
+                                    }
                                   }
-                                }
-                              </div>
-                            }
-                            @if (msg.body) {
-                              <div class="whitespace-pre-wrap">{{ msg.body }}</div>
-                            }
-                          }
-                        </div>
-
-                        @if (
-                          !deleted &&
-                          msg.status === 'sent' &&
-                          (canEditMessage(msg, conv) || canDeleteMessage(msg, conv))
-                        ) {
-                          <div
-                            class="flex items-center gap-0.5 opacity-0 transition group-focus-within:opacity-100 group-hover:opacity-100"
-                          >
-                            @if (canEditMessage(msg, conv)) {
-                              <button
-                                type="button"
-                                class="m3-icon-btn size-8"
-                                aria-label="Edit message"
-                                (click)="startEdit(msg)"
-                              >
-                                <span
-                                  class="material-symbols-rounded"
-                                  style="font-size: 18px"
-                                  aria-hidden="true"
-                                >
-                                  edit
-                                </span>
-                              </button>
-                            }
-                            @if (canDeleteMessage(msg, conv)) {
-                              <button
-                                type="button"
-                                class="m3-icon-btn size-8 text-error"
-                                aria-label="Delete message"
-                                (click)="askDeleteMessage(msg, deleteMsgDialog)"
-                              >
-                                <span
-                                  class="material-symbols-rounded"
-                                  style="font-size: 18px"
-                                  aria-hidden="true"
-                                >
-                                  delete
-                                </span>
-                              </button>
+                                </div>
+                              }
+                              @if (msg.body) {
+                                <div class="whitespace-pre-wrap">{{ msg.body }}</div>
+                              }
                             }
                           </div>
-                        }
-                      }
-                    </div>
 
-                    <div
-                      class="mt-1 flex items-center gap-2 px-1 text-[11px] text-on-surface-variant"
-                    >
-                      <span>{{ msg.createdAt | date: 'shortTime' }}</span>
-                      @if (msg.editedAt && !deleted) {
-                        <span>(edited)</span>
-                      }
-                      @if (mine) {
-                        @switch (msg.status) {
-                          @case ('sending') {
-                            <span>Sending…</span>
-                          }
-                          @case ('failed') {
-                            <span class="text-error">Failed</span>
-                            <button
-                              type="button"
-                              class="cursor-pointer bg-transparent p-0 text-[11px] font-semibold text-primary underline"
-                              (click)="chat.retryMessage(conv.id, msg.clientMessageId)"
+                          @if (
+                            !deleted &&
+                            msg.status === 'sent' &&
+                            (canEditMessage(msg, conv) || canDeleteMessage(msg, conv))
+                          ) {
+                            <div
+                              class="flex items-center gap-0.5 opacity-0 transition group-focus-within:opacity-100 group-hover:opacity-100"
                             >
-                              Retry
-                            </button>
+                              @if (canEditMessage(msg, conv)) {
+                                <button
+                                  type="button"
+                                  class="m3-icon-btn size-8"
+                                  aria-label="Edit message"
+                                  (click)="startEdit(msg)"
+                                >
+                                  <span
+                                    class="material-symbols-rounded"
+                                    style="font-size: 18px"
+                                    aria-hidden="true"
+                                  >
+                                    edit
+                                  </span>
+                                </button>
+                              }
+                              @if (canDeleteMessage(msg, conv)) {
+                                <button
+                                  type="button"
+                                  class="m3-icon-btn size-8 text-error"
+                                  aria-label="Delete message"
+                                  (click)="askDeleteMessage(msg, deleteMsgDialog)"
+                                >
+                                  <span
+                                    class="material-symbols-rounded"
+                                    style="font-size: 18px"
+                                    aria-hidden="true"
+                                  >
+                                    delete
+                                  </span>
+                                </button>
+                              }
+                            </div>
                           }
-                          @default {
-                            @if (conv.kind === 'direct') {
-                              <span>{{
-                                receiptLabel(msg, conv.peerLastDeliveredSeq, conv.peerLastReadSeq)
-                              }}</span>
-                            } @else if (groupSeenLabel(msg); as seenText) {
-                              <span>{{ seenText }}</span>
+                        }
+                      </div>
+
+                      <div
+                        class="mt-1 flex items-center gap-2 px-1 text-[11px] text-on-surface-variant"
+                      >
+                        <span>{{ msg.createdAt | date: 'shortTime' }}</span>
+                        @if (msg.editedAt && !deleted) {
+                          <span>(edited)</span>
+                        }
+                        @if (mine) {
+                          @switch (msg.status) {
+                            @case ('sending') {
+                              <span>Sending…</span>
+                            }
+                            @case ('failed') {
+                              <span class="text-error">Failed</span>
+                              <button
+                                type="button"
+                                class="cursor-pointer bg-transparent p-0 text-[11px] font-semibold text-primary underline"
+                                (click)="chat.retryMessage(conv.id, msg.clientMessageId)"
+                              >
+                                Retry
+                              </button>
+                            }
+                            @default {
+                              @if (conv.kind === 'direct') {
+                                <span>{{
+                                  receiptLabel(msg, conv.peerLastDeliveredSeq, conv.peerLastReadSeq)
+                                }}</span>
+                              } @else if (groupSeenLabel(msg); as seenText) {
+                                <span>{{ seenText }}</span>
+                              }
                             }
                           }
                         }
-                      }
+                      </div>
                     </div>
                   </div>
-                </div>
+                }
               } @empty {
                 <p class="m-auto text-sm text-on-surface-variant">
                   @if (chat.loadingMessages()) {
@@ -834,6 +906,7 @@ import { JoinGroupDialog } from './join-group-dialog';
 })
 export class ChatsPage {
   protected readonly chat = inject(ChatStore);
+  protected readonly callStore = inject(CallStore);
   protected readonly ws = inject(WsClient);
   protected readonly attachmentCache = inject(AttachmentCache);
   private readonly api = inject(ChatApi);
@@ -973,6 +1046,9 @@ export class ChatsPage {
     const last = conv.lastMessage;
     if (!last) return 'No messages yet';
     if (last.deletedAt) return 'Message deleted';
+    if (last.kind === 'call') {
+      return this.callSummaryText(last.call ?? null, last.senderId === this.chat.myUserId());
+    }
     const prefix =
       last.senderId === this.chat.myUserId()
         ? 'You: '
@@ -982,6 +1058,47 @@ export class ChatsPage {
     if (last.body) return prefix + last.body;
     const count = last.attachments?.length ?? 0;
     return prefix + (count > 1 ? `${count} attachments` : 'Attachment');
+  }
+
+  protected callEventIcon(msg: ChatMessageItem): string {
+    const call = msg.call;
+    if (!call) return 'call';
+    if (call.status === 'missed') {
+      return call.callerId === this.chat.myUserId() ? 'call_made' : 'call_missed';
+    }
+    return call.mediaType === 'video' ? 'videocam' : 'call';
+  }
+
+  protected callEventLabel(msg: ChatMessageItem): string {
+    return this.callSummaryText(msg.call ?? null, msg.senderId === this.chat.myUserId());
+  }
+
+  private callSummaryText(call: ChatMessageItem['call'] | null, initiatedByMe: boolean): string {
+    if (!call) return 'Call';
+    const typeLabel = call.mediaType === 'video' ? 'video call' : 'voice call';
+    const capitalized = call.mediaType === 'video' ? 'Video call' : 'Voice call';
+    switch (call.status) {
+      case 'ended':
+        return `${capitalized} · ${this.formatCallDuration(call.durationSeconds ?? 0)}`;
+      case 'missed':
+        return initiatedByMe ? `Unanswered ${typeLabel}` : `Missed ${typeLabel}`;
+      case 'rejected':
+        return initiatedByMe ? `${capitalized} declined` : `Declined ${typeLabel}`;
+      case 'cancelled':
+        return `Cancelled ${typeLabel}`;
+      case 'failed':
+        return call.durationSeconds
+          ? `${capitalized} dropped · ${this.formatCallDuration(call.durationSeconds)}`
+          : `Failed ${typeLabel}`;
+      default:
+        return capitalized;
+    }
+  }
+
+  private formatCallDuration(seconds: number): string {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   }
 
   protected peerStatusLabel(status: string | undefined, online: boolean): string {
@@ -996,7 +1113,11 @@ export class ChatsPage {
   }
 
   protected isGroupedWithPrevious(messages: ChatMessageItem[], index: number): boolean {
-    return index > 0 && messages[index - 1].senderId === messages[index].senderId;
+    return (
+      index > 0 &&
+      messages[index - 1].kind !== 'call' &&
+      messages[index - 1].senderId === messages[index].senderId
+    );
   }
 
   protected senderHasAvatar(senderId: string): boolean {
@@ -1037,10 +1158,11 @@ export class ChatsPage {
   }
 
   protected canEditMessage(msg: ChatMessageItem, conv: ConversationView): boolean {
-    return conv.canSend && this.isMine(msg);
+    return msg.kind !== 'call' && conv.canSend && this.isMine(msg);
   }
 
   protected canDeleteMessage(msg: ChatMessageItem, conv: ConversationView): boolean {
+    if (msg.kind === 'call') return false;
     if (this.isMine(msg)) return true;
     if (conv.kind !== 'group') return false;
     if (conv.myRole === 'owner') return true;

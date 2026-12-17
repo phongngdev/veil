@@ -31,7 +31,7 @@ class WebSocketConfig implements WebSocketConfigurer {
 	ServletContextInitializer webSocketContainerInitializer() {
 		return servletContext -> {
 			if (servletContext.getAttribute(ServerContainer.class.getName()) instanceof ServerContainer container) {
-				container.setDefaultMaxTextMessageBufferSize(65_536);
+				container.setDefaultMaxTextMessageBufferSize(131_072);
 				container.setDefaultMaxSessionIdleTimeout(90_000L);
 			}
 		};
