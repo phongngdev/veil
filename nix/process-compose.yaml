@@ -1,8 +1,10 @@
 processes:
   web:
-    command: vweb
+    command: pnpm start
+    working_dir: client/web
   server:
-    command: vserver
+    command: SPRING_PROFILES_ACTIVE="${SPRING_PROFILES_ACTIVE:-dev}" ./mvnw spring-boot:run
+    working_dir: server
     shutdown:
       signal: 2
       timeout_seconds: 15
