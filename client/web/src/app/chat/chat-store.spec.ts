@@ -4,14 +4,36 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Subject } from 'rxjs';
 import { Auth } from '../account/auth';
+import { NotificationApi } from '../core/notification-api';
+import { NotificationService } from '../core/notification-service';
 import { WsClient, WsEnvelope } from '../core/ws-client';
 import { ChatStore } from './chat-store';
+
+function createNotificationServiceStub() {
+  return {
+    preferences: signal({
+      messagesEnabled: true,
+      friendRequestsEnabled: true,
+      callsEnabled: true,
+      soundEnabled: false,
+      showPreview: true,
+    }).asReadonly(),
+    notifyMessage: vi.fn(),
+    notifyFriendRequest: vi.fn(),
+    notifyIncomingCall: vi.fn(),
+    notifyMissedCall: vi.fn(),
+    dismissConversation: vi.fn(),
+    dismissCall: vi.fn(),
+    shouldShowInAppToast: vi.fn((conv?: { muted?: boolean }) => !conv?.muted),
+  };
+}
 
 describe('ChatStore', () => {
   it('reconciles optimistic messages on ack without duplicates and syncs missed messages after reconnect', async () => {
     const authState = signal<'restoring' | 'signedIn' | 'signedOut' | 'unavailable'>('signedIn');
     const events$ = new Subject<WsEnvelope>();
     const send = vi.fn().mockReturnValue(true);
+    const notifStub = createNotificationServiceStub();
 
     TestBed.configureTestingModule({
       providers: [
@@ -19,6 +41,16 @@ describe('ChatStore', () => {
         provideHttpClientTesting(),
         { provide: Auth, useValue: { state: authState.asReadonly() } },
         { provide: WsClient, useValue: { events$: events$.asObservable(), send } },
+        { provide: NotificationService, useValue: notifStub },
+        {
+          provide: NotificationApi,
+          useValue: {
+            updateConversationNotifications: vi.fn(async (id: string, muted: boolean) => ({
+              conversationId: id,
+              muted,
+            })),
+          },
+        },
       ],
     });
 
@@ -43,13 +75,18 @@ describe('ChatStore', () => {
       myLastReadSeq: 0,
       peerLastDeliveredSeq: 0,
       peerLastReadSeq: 0,
+      muted: false,
       updatedAt: '2026-12-14T00:00:00Z',
     };
 
     http.expectOne('/api/v1/conversations').flush([conv]);
     await Promise.resolve();
 
-    events$.next({ type: 'hello', payload: { userId: 'alice', connectionId: 'c1' } });
+    events$.next({
+      type: 'hello',
+      ts: '2026-12-14T00:00:01Z',
+      payload: { userId: 'alice', connectionId: 'c1' },
+    });
     const selectPromise = store.selectConversation('conv-1');
     http.expectOne('/api/v1/conversations/conv-1/messages?limit=50').flush({
       messages: [],
@@ -91,8 +128,12 @@ describe('ChatStore', () => {
     expect(store.activeMessages()[0].status).toBe('sent');
     expect(store.activeMessages()[0].seq).toBe(1);
 
-    // Reconnect hello triggers offline sync via afterSeq=1
-    events$.next({ type: 'hello', payload: { userId: 'alice', connectionId: 'c2' } });
+    // Reconnect hello triggers delta offline sync via updatedSince (with 1s overlap)
+    events$.next({
+      type: 'hello',
+      ts: '2026-12-14T00:00:05Z',
+      payload: { userId: 'alice', connectionId: 'c2' },
+    });
     await Promise.resolve();
     http.expectOne('/api/v1/conversations').flush([
       {
@@ -103,9 +144,24 @@ describe('ChatStore', () => {
     await Promise.resolve();
     await Promise.resolve();
 
-    const syncReq = http.expectOne('/api/v1/conversations/conv-1/messages?afterSeq=1&limit=100');
+    const syncReq = http.expectOne(
+      (req) =>
+        req.url === '/api/v1/conversations/conv-1/messages' &&
+        req.params.get('updatedSince') === '2026-12-14T00:00:00.000Z' &&
+        req.params.get('limit') === '100',
+    );
     syncReq.flush({
       messages: [
+        {
+          id: 'msg-1',
+          conversationId: 'conv-1',
+          seq: 1,
+          senderId: 'alice',
+          clientMessageId: sentPayload.clientMessageId,
+          body: 'Hello Bob (edited offline)',
+          createdAt: '2026-12-14T00:00:01Z',
+          editedAt: '2026-12-14T00:00:03Z',
+        },
         {
           id: 'msg-2',
           conversationId: 'conv-1',
@@ -122,7 +178,16 @@ describe('ChatStore', () => {
     await Promise.resolve();
 
     expect(store.activeMessages().map((m) => m.seq)).toEqual([1, 2]);
+    expect(store.activeMessages()[0].body).toBe('Hello Bob (edited offline)');
     expect(store.activeMessages()[1].body).toBe('Missed while offline');
+
+    // Cross-device mute event updates conversation and dismisses notification
+    events$.next({
+      type: 'conversation.notification.updated',
+      payload: { conversationId: 'conv-1', muted: true },
+    });
+    expect(store.conversations()[0].muted).toBe(true);
+    expect(notifStub.dismissConversation).toHaveBeenCalledWith('conv-1');
     http.verify();
   });
 
@@ -130,6 +195,7 @@ describe('ChatStore', () => {
     const authState = signal<'restoring' | 'signedIn' | 'signedOut' | 'unavailable'>('signedIn');
     const events$ = new Subject<WsEnvelope>();
     const send = vi.fn().mockReturnValue(true);
+    const notifStub = createNotificationServiceStub();
 
     TestBed.configureTestingModule({
       providers: [
@@ -137,6 +203,7 @@ describe('ChatStore', () => {
         provideHttpClientTesting(),
         { provide: Auth, useValue: { state: authState.asReadonly() } },
         { provide: WsClient, useValue: { events$: events$.asObservable(), send } },
+        { provide: NotificationService, useValue: notifStub },
       ],
     });
 
@@ -161,6 +228,7 @@ describe('ChatStore', () => {
       myLastReadSeq: 0,
       peerLastDeliveredSeq: 0,
       peerLastReadSeq: 0,
+      muted: false,
       updatedAt: '2026-12-14T00:00:00Z',
     };
 

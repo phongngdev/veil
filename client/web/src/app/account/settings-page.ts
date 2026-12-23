@@ -1,13 +1,15 @@
 import { Component, inject, signal } from '@angular/core';
 import { TranslationKey } from '../core/i18n/en';
 import { I18nService, Locale } from '../core/i18n/i18n';
+import { NotificationPreferences } from '../core/notification-api';
+import { NotificationService } from '../core/notification-service';
 import { THEME_PALETTES, ThemeMode, ThemePalette, ThemeService } from '../core/theme';
 import { SocialStore } from '../social/social-store';
 import { accountError } from './account-api';
 import { ProfilePage } from './profile-page';
 import { SessionsPage } from './sessions-page';
 
-type SettingsTab = 'profile' | 'privacy' | 'appearance' | 'sessions';
+type SettingsTab = 'profile' | 'privacy' | 'notifications' | 'appearance' | 'sessions';
 
 @Component({
   imports: [ProfilePage, SessionsPage],
@@ -40,6 +42,15 @@ type SettingsTab = 'profile' | 'privacy' | 'appearance' | 'sessions';
           (click)="tab.set('privacy')"
         >
           {{ i18n.t('settings.tabPrivacy') }}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          [attr.aria-selected]="tab() === 'notifications'"
+          [class]="tabClass('notifications')"
+          (click)="tab.set('notifications')"
+        >
+          {{ i18n.t('settings.tabNotifications') }}
         </button>
         <button
           type="button"
@@ -95,7 +106,6 @@ type SettingsTab = 'profile' | 'privacy' | 'appearance' | 'sessions';
                     type="checkbox"
                     class="size-5 accent-primary"
                     [checked]="prefs.discoverable"
-                    [disabled]="busy()"
                     (change)="togglePref('discoverable', $any($event.target).checked)"
                   />
                 </label>
@@ -115,7 +125,6 @@ type SettingsTab = 'profile' | 'privacy' | 'appearance' | 'sessions';
                     type="checkbox"
                     class="size-5 accent-primary"
                     [checked]="prefs.allowFriendRequests"
-                    [disabled]="busy()"
                     (change)="togglePref('allowFriendRequests', $any($event.target).checked)"
                   />
                 </label>
@@ -133,7 +142,6 @@ type SettingsTab = 'profile' | 'privacy' | 'appearance' | 'sessions';
                     type="checkbox"
                     class="size-5 accent-primary"
                     [checked]="prefs.showOnlineStatus"
-                    [disabled]="busy()"
                     (change)="togglePref('showOnlineStatus', $any($event.target).checked)"
                   />
                 </label>
@@ -151,13 +159,145 @@ type SettingsTab = 'profile' | 'privacy' | 'appearance' | 'sessions';
                     type="checkbox"
                     class="size-5 accent-primary"
                     [checked]="prefs.showReadReceipts"
-                    [disabled]="busy()"
                     (change)="togglePref('showReadReceipts', $any($event.target).checked)"
                   />
                 </label>
               </div>
             } @else {
               <p class="text-sm text-on-surface-variant">{{ i18n.t('settings.loadingPrivacy') }}</p>
+            }
+          </section>
+        }
+        @case ('notifications') {
+          <section class="m3-card veil-enter flex flex-col gap-6">
+            <div>
+              <h2 class="text-lg font-semibold">{{ i18n.t('settings.notificationsTitle') }}</h2>
+              <p class="mt-1 text-sm text-on-surface-variant">
+                {{ i18n.t('settings.notificationsSubtitle') }}
+              </p>
+            </div>
+
+            <div class="m3-surface-card flex flex-wrap items-center justify-between gap-4">
+              <span>
+                <span class="block font-medium">{{
+                  i18n.t('settings.browserNotificationsTitle')
+                }}</span>
+                <span class="block text-xs text-on-surface-variant">
+                  {{ browserPermissionHint() }}
+                </span>
+              </span>
+              @if (notifications.permission() === 'default') {
+                <button
+                  type="button"
+                  class="m3-btn-tonal"
+                  (click)="enableBrowserNotifications()"
+                >
+                  {{ i18n.t('settings.enableBrowserNotifications') }}
+                </button>
+              }
+            </div>
+
+            @if (notifError()) {
+              <p role="alert" class="m3-error-banner">{{ notifError() }}</p>
+            }
+
+            @if (notifications.preferences(); as prefs) {
+              <div class="flex flex-col gap-3">
+                <label
+                  class="m3-surface-card flex cursor-pointer items-center justify-between gap-4"
+                >
+                  <span>
+                    <span class="block font-medium">{{ i18n.t('settings.notifMessages') }}</span>
+                    <span class="block text-xs text-on-surface-variant">
+                      {{ i18n.t('settings.notifMessagesHint') }}
+                    </span>
+                  </span>
+                  <input
+                    type="checkbox"
+                    class="size-5 accent-primary"
+                    [checked]="prefs.messagesEnabled"
+                    (change)="toggleNotifPref('messagesEnabled', $any($event.target).checked)"
+                  />
+                </label>
+
+                <label
+                  class="m3-surface-card flex cursor-pointer items-center justify-between gap-4"
+                >
+                  <span>
+                    <span class="block font-medium">{{
+                      i18n.t('settings.notifFriendRequests')
+                    }}</span>
+                    <span class="block text-xs text-on-surface-variant">
+                      {{ i18n.t('settings.notifFriendRequestsHint') }}
+                    </span>
+                  </span>
+                  <input
+                    type="checkbox"
+                    class="size-5 accent-primary"
+                    [checked]="prefs.friendRequestsEnabled"
+                    (change)="
+                      toggleNotifPref('friendRequestsEnabled', $any($event.target).checked)
+                    "
+                  />
+                </label>
+
+                <label
+                  class="m3-surface-card flex cursor-pointer items-center justify-between gap-4"
+                >
+                  <span>
+                    <span class="block font-medium">{{ i18n.t('settings.notifCalls') }}</span>
+                    <span class="block text-xs text-on-surface-variant">
+                      {{ i18n.t('settings.notifCallsHint') }}
+                    </span>
+                  </span>
+                  <input
+                    type="checkbox"
+                    class="size-5 accent-primary"
+                    [checked]="prefs.callsEnabled"
+                    (change)="toggleNotifPref('callsEnabled', $any($event.target).checked)"
+                  />
+                </label>
+
+                <label
+                  class="m3-surface-card flex cursor-pointer items-center justify-between gap-4"
+                >
+                  <span>
+                    <span class="block font-medium">{{ i18n.t('settings.notifSound') }}</span>
+                    <span class="block text-xs text-on-surface-variant">
+                      {{ i18n.t('settings.notifSoundHint') }}
+                    </span>
+                  </span>
+                  <input
+                    type="checkbox"
+                    class="size-5 accent-primary"
+                    [checked]="prefs.soundEnabled"
+                    (change)="toggleNotifPref('soundEnabled', $any($event.target).checked)"
+                  />
+                </label>
+
+                <label
+                  class="m3-surface-card flex cursor-pointer items-center justify-between gap-4"
+                >
+                  <span>
+                    <span class="block font-medium">{{
+                      i18n.t('settings.notifShowPreview')
+                    }}</span>
+                    <span class="block text-xs text-on-surface-variant">
+                      {{ i18n.t('settings.notifShowPreviewHint') }}
+                    </span>
+                  </span>
+                  <input
+                    type="checkbox"
+                    class="size-5 accent-primary"
+                    [checked]="prefs.showPreview"
+                    (change)="toggleNotifPref('showPreview', $any($event.target).checked)"
+                  />
+                </label>
+              </div>
+            } @else {
+              <p class="text-sm text-on-surface-variant">
+                {{ i18n.t('settings.loadingNotifications') }}
+              </p>
             }
           </section>
         }
@@ -251,12 +391,13 @@ type SettingsTab = 'profile' | 'privacy' | 'appearance' | 'sessions';
 })
 export class SettingsPage {
   protected readonly social = inject(SocialStore);
+  protected readonly notifications = inject(NotificationService);
   protected readonly theme = inject(ThemeService);
   protected readonly i18n = inject(I18nService);
 
   protected readonly tab = signal<SettingsTab>('profile');
-  protected readonly busy = signal(false);
   protected readonly error = signal('');
+  protected readonly notifError = signal('');
 
   protected readonly palettes = THEME_PALETTES;
 
@@ -296,15 +437,40 @@ export class SettingsPage {
     key: 'discoverable' | 'allowFriendRequests' | 'showOnlineStatus' | 'showReadReceipts',
     value: boolean,
   ): Promise<void> {
-    if (this.busy()) return;
-    this.busy.set(true);
     this.error.set('');
     try {
       await this.social.updatePrivacy({ [key]: value });
     } catch (err: unknown) {
       this.error.set(accountError(err, 'Could not update privacy preference.'));
-    } finally {
-      this.busy.set(false);
+    }
+  }
+
+  protected browserPermissionHint(): string {
+    switch (this.notifications.permission()) {
+      case 'granted':
+        return this.i18n.t('settings.browserPermissionGranted');
+      case 'denied':
+        return this.i18n.t('settings.browserPermissionDenied');
+      case 'unsupported':
+        return this.i18n.t('settings.browserPermissionUnsupported');
+      default:
+        return this.i18n.t('settings.browserPermissionDefault');
+    }
+  }
+
+  protected async enableBrowserNotifications(): Promise<void> {
+    await this.notifications.requestPermission();
+  }
+
+  protected async toggleNotifPref(
+    key: keyof NotificationPreferences,
+    value: boolean,
+  ): Promise<void> {
+    this.notifError.set('');
+    try {
+      await this.notifications.updatePreferences({ [key]: value });
+    } catch (err: unknown) {
+      this.notifError.set(accountError(err, 'Could not update notification preference.'));
     }
   }
 }

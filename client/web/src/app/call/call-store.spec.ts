@@ -5,6 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import { Subject } from 'rxjs';
 import { Auth } from '../account/auth';
 import { ConversationView } from '../chat/chat-api';
+import { NotificationService } from '../core/notification-service';
 import { WsClient, WsEnvelope } from '../core/ws-client';
 import { CallStore, MEDIA_DEVICES_PROVIDER, RTC_PEER_CONNECTION_FACTORY } from './call-store';
 
@@ -133,6 +134,7 @@ const directConv: ConversationView = {
   myLastReadSeq: 0,
   peerLastDeliveredSeq: 0,
   peerLastReadSeq: 0,
+  muted: false,
   updatedAt: '2026-12-17T00:00:00Z',
 };
 
@@ -178,6 +180,14 @@ describe('CallStore', () => {
         provideHttpClientTesting(),
         { provide: Auth, useValue: { state: authState.asReadonly() } },
         { provide: WsClient, useValue: { events$: events$.asObservable(), send } },
+        {
+          provide: NotificationService,
+          useValue: {
+            notifyIncomingCall: vi.fn(),
+            notifyMissedCall: vi.fn(),
+            dismissCall: vi.fn(),
+          },
+        },
         {
           provide: RTC_PEER_CONNECTION_FACTORY,
           useValue: () => {

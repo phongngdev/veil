@@ -94,6 +94,7 @@ See [M5 voice and video communication](M5-VOICE-VIDEO.md) for the v0.6.0 contrac
 - [x] Connection failure handling.
 
 ### M6 — Cross-platform Experience
+See [M6 cross-platform experience](M6-CROSS-PLATFORM.md) for the v0.7.0 contract.
 
 - [ ] Complete Flutter mobile client.
 - [ ] Integrate Angular client with Electron.

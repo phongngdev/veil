@@ -55,6 +55,7 @@ export interface ConversationView {
   myLastReadSeq: number;
   peerLastDeliveredSeq: number;
   peerLastReadSeq: number;
+  muted: boolean;
   updatedAt: string;
 }
 
@@ -221,11 +222,12 @@ export class ChatApi {
 
   messages(
     conversationId: string,
-    options?: { beforeSeq?: number; afterSeq?: number; limit?: number },
+    options?: { beforeSeq?: number; afterSeq?: number; updatedSince?: string; limit?: number },
   ) {
     let params = new HttpParams();
     if (options?.beforeSeq !== undefined) params = params.set('beforeSeq', options.beforeSeq);
     if (options?.afterSeq !== undefined) params = params.set('afterSeq', options.afterSeq);
+    if (options?.updatedSince !== undefined) params = params.set('updatedSince', options.updatedSince);
     if (options?.limit !== undefined) params = params.set('limit', options.limit);
     return firstValueFrom(
       this.http.get<MessagePage>(

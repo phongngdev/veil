@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -89,6 +90,14 @@ class CallSignalingTests {
 		var req = social.sendRequest(aliceId, bobId);
 		social.acceptRequest(bobId, req.request().id());
 		directConvId = messaging.openDirectConversation(aliceId, bobId).id();
+	}
+
+	@AfterEach
+	void cleanUp() {
+		db.sql("DELETE FROM conversations WHERE created_by = ?").param(aliceId).update();
+		for (UUID userId : List.of(aliceId, bobId, carolId)) {
+			db.sql("DELETE FROM users WHERE id = ?").param(userId).update();
+		}
 	}
 
 	@Test

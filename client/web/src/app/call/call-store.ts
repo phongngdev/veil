@@ -9,6 +9,7 @@ import {
 } from '@angular/core';
 import { Auth } from '../account/auth';
 import { ConversationView } from '../chat/chat-api';
+import { NotificationService } from '../core/notification-service';
 import { WsClient, WsEnvelope } from '../core/ws-client';
 import { UserSummary } from '../social/social-api';
 import { CallApi, CallMediaType, IceServerEntry } from './call-api';
@@ -51,6 +52,7 @@ export const MEDIA_DEVICES_PROVIDER = new InjectionToken<() => MediaDevices | nu
 @Service()
 export class CallStore {
   private readonly api = inject(CallApi);
+  private readonly notifications = inject(NotificationService);
   private readonly auth = inject(Auth);
   private readonly ws = inject(WsClient);
   private readonly createPeerConnection = inject(RTC_PEER_CONNECTION_FACTORY);
@@ -209,6 +211,7 @@ export class CallStore {
     }
 
     this.stopRingtone();
+    this.notifications.dismissCall(call.callId);
     this.error.set('');
     this.iceRestartAttempted = false;
     const wantVideo = withVideo ?? call.mediaType === 'video';
@@ -257,6 +260,7 @@ export class CallStore {
       return;
     }
     this.ws.send('call.reject', { callId: call.callId });
+    this.notifications.dismissCall(call.callId);
     this.teardownCall(false);
   }
 
@@ -601,6 +605,14 @@ export class CallStore {
         });
         this.phase.set('incoming');
         this.startRingtone('incoming');
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+          this.notifications.notifyIncomingCall({
+            callId: payload.callId,
+            conversationId: payload.conversationId,
+            caller: payload.caller,
+            mediaType,
+          });
+        }
         break;
       }
       case 'call.accepted': {
@@ -613,6 +625,9 @@ export class CallStore {
       }
       case 'call.answered_elsewhere': {
         const payload = event.payload as { callId?: string };
+        if (payload?.callId) {
+          this.notifications.dismissCall(payload.callId);
+        }
         if (this.activeCall()?.callId === payload?.callId) {
           this.teardownCall(false);
         }
@@ -675,6 +690,17 @@ export class CallStore {
           return;
         }
         const reason = payload?.reason ?? 'hangup';
+        if (current.callId) {
+          this.notifications.dismissCall(current.callId);
+        }
+        if (reason === 'timeout' && current.direction === 'incoming') {
+          this.notifications.notifyMissedCall({
+            callId: current.callId,
+            conversationId: current.conversationId,
+            peer: current.peer,
+            mediaType: current.mediaType,
+          });
+        }
         const showBanner =
           reason === 'rejected' || reason === 'timeout' || reason === 'connection_lost';
         if (showBanner) {

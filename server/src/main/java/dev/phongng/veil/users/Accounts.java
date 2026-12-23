@@ -3,6 +3,7 @@ package dev.phongng.veil.users;
 import java.util.Locale;
 import java.util.UUID;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -16,16 +17,20 @@ public class Accounts {
 	private final JdbcClient db;
 	private final TransactionTemplate transaction;
 	private final PasswordEncoder passwords;
+	private final ApplicationEventPublisher events;
 	private final String dummyHash;
 
-	public Accounts(JdbcClient db, TransactionTemplate transaction, PasswordEncoder passwords) {
+	public Accounts(JdbcClient db, TransactionTemplate transaction, PasswordEncoder passwords,
+			ApplicationEventPublisher events) {
 		this.db = db;
 		this.transaction = transaction;
 		this.passwords = passwords;
+		this.events = events;
 		this.dummyHash = passwords.encode(UUID.randomUUID().toString());
 	}
 
 	public record Profile(UUID id, String username, String displayName, boolean hasAvatar) {}
+	public record ProfileUpdated(UUID userId) {}
 	private record Credentials(UUID id, String hash) {}
 
 	public static String normalize(String username) {
@@ -89,6 +94,7 @@ public class Accounts {
 		catch (DuplicateKeyException ex) {
 			throw ApiProblem.usernameTaken();
 		}
+		events.publishEvent(new ProfileUpdated(id));
 		return profile(id);
 	}
 

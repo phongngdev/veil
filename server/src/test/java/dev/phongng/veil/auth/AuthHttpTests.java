@@ -22,7 +22,10 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@WebMvcTest(controllers = AuthController.class, properties = "spring.mvc.problemdetails.enabled=true")
+@WebMvcTest(controllers = AuthController.class, properties = {
+		"spring.mvc.problemdetails.enabled=true",
+		"veil.auth.secure-cookies=true"
+})
 @Import(SecurityConfiguration.class)
 class AuthHttpTests {
 	private static final String WEB = "/api/v1/auth/web";

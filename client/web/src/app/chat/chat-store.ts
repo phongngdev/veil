@@ -1,6 +1,8 @@
 import { computed, DestroyRef, effect, inject, Service, signal } from '@angular/core';
 import { Auth } from '../account/auth';
 import { CallSummaryView } from '../call/call-api';
+import { NotificationApi } from '../core/notification-api';
+import { NotificationService } from '../core/notification-service';
 import { WsClient, WsEnvelope } from '../core/ws-client';
 import { PresenceStatus } from '../social/social-api';
 import {
@@ -41,6 +43,8 @@ export interface ChatMessageItem {
 @Service()
 export class ChatStore {
   private readonly api = inject(ChatApi);
+  private readonly notificationApi = inject(NotificationApi);
+  private readonly notifications = inject(NotificationService);
   private readonly auth = inject(Auth);
   private readonly ws = inject(WsClient);
 
@@ -91,6 +95,7 @@ export class ChatStore {
   });
 
   private initialHelloSeen = false;
+  private lastSyncedAt: string | null = null;
   private readonly pendingByRequest = new Map<
     string,
     { conversationId: string; clientMessageId: string }
@@ -154,6 +159,7 @@ export class ChatStore {
     this.activeConversationId.set(conversationId);
     if (!conversationId) return;
 
+    this.notifications.dismissConversation(conversationId);
     const conv = this.conversations().find((c) => c.id === conversationId);
     if (conv?.kind === 'group') {
       void this.loadGroupMembers(conversationId);
@@ -313,9 +319,20 @@ export class ChatStore {
     }, 3000);
   }
 
+  async toggleConversationMute(conversationId: string): Promise<boolean> {
+    const current = this.conversations().find((c) => c.id === conversationId)?.muted ?? false;
+    const result = await this.notificationApi.updateConversationNotifications(
+      conversationId,
+      !current,
+    );
+    this.applyConversationMuted(result.conversationId, result.muted);
+    return result.muted;
+  }
+
   markConversationRead(conversationId: string, seq: number): void {
     if (seq <= 0) return;
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    this.notifications.dismissConversation(conversationId);
     this.conversations.update((list) =>
       list.map((conv) => {
         if (conv.id !== conversationId) return conv;
@@ -337,10 +354,23 @@ export class ChatStore {
       case 'hello': {
         const payload = event.payload as { userId?: string };
         if (payload?.userId) this.myUserId.set(payload.userId);
+        const helloTs = event.ts ?? new Date().toISOString();
         if (this.initialHelloSeen) {
-          void this.syncAfterReconnect();
+          void this.syncAfterReconnect(helloTs);
+        } else {
+          this.lastSyncedAt = helloTs;
         }
         this.initialHelloSeen = true;
+        break;
+      }
+      case 'conversation.created':
+        void this.loadConversations();
+        break;
+      case 'conversation.notification.updated': {
+        const payload = event.payload as { conversationId?: string; muted?: boolean };
+        if (payload?.conversationId && typeof payload.muted === 'boolean') {
+          this.applyConversationMuted(payload.conversationId, payload.muted);
+        }
         break;
       }
       case 'message.ack': {
@@ -479,29 +509,51 @@ export class ChatStore {
     }
   }
 
-  async syncAfterReconnect(): Promise<void> {
+  async syncAfterReconnect(syncMark?: string): Promise<void> {
     if (this.auth.state() !== 'signedIn') return;
+    const nextSyncAt = syncMark ?? new Date().toISOString();
+    const prevSyncAt = this.lastSyncedAt;
     await this.loadConversations();
 
     const loadedIds = Object.keys(this.messagesByConversation());
     for (const convId of loadedIds) {
       const current = this.messagesByConversation()[convId] ?? [];
-      const maxSeq = current.reduce((max, item) => Math.max(max, item.seq ?? 0), 0);
       try {
-        let afterSeq = maxSeq;
-        let more = true;
-        while (more) {
-          const page = await this.api.messages(convId, { afterSeq, limit: 100 });
-          if (page.messages.length > 0) {
-            this.mergeMessages(convId, page.messages);
-            afterSeq = page.messages[page.messages.length - 1].seq;
+        if (prevSyncAt) {
+          const parsed = Date.parse(prevSyncAt);
+          let cursor = Number.isNaN(parsed)
+            ? prevSyncAt
+            : new Date(Math.max(0, parsed - 1000)).toISOString();
+          let more = true;
+          while (more) {
+            const page = await this.api.messages(convId, { updatedSince: cursor, limit: 100 });
+            if (page.messages.length > 0) {
+              this.mergeMessages(convId, page.messages);
+              const last = page.messages[page.messages.length - 1];
+              const nextCursor = last.deletedAt ?? last.editedAt ?? last.createdAt;
+              if (nextCursor === cursor) break;
+              cursor = nextCursor;
+            }
+            more = page.hasMore && page.messages.length > 0;
           }
-          more = page.hasMore && page.messages.length > 0;
+        } else {
+          const maxSeq = current.reduce((max, item) => Math.max(max, item.seq ?? 0), 0);
+          let afterSeq = maxSeq;
+          let more = true;
+          while (more) {
+            const page = await this.api.messages(convId, { afterSeq, limit: 100 });
+            if (page.messages.length > 0) {
+              this.mergeMessages(convId, page.messages);
+              afterSeq = page.messages[page.messages.length - 1].seq;
+            }
+            more = page.hasMore && page.messages.length > 0;
+          }
         }
       } catch {
         // Ignore per-conversation sync error; user can refresh.
       }
     }
+    this.lastSyncedAt = nextSyncAt;
 
     const active = this.activeConversation();
     if (active) {
@@ -556,10 +608,16 @@ export class ChatStore {
     if (!isMine) {
       this.ws.send('receipt.delivered', { conversationId: convId, seq: message.seq });
       const visible = typeof document === 'undefined' || document.visibilityState === 'visible';
+      const conv = this.conversations().find((c) => c.id === convId);
       if (this.activeConversationId() === convId && visible) {
         this.markConversationRead(convId, message.seq);
       } else {
-        this.showIncomingToast(message);
+        if (this.notifications.shouldShowInAppToast(conv)) {
+          this.showIncomingToast(message);
+        }
+        if (!visible || this.activeConversationId() !== convId) {
+          this.notifications.notifyMessage(conv, message);
+        }
         this.conversations.update((list) =>
           list.map((conv) =>
             conv.id === convId
@@ -700,6 +758,15 @@ export class ChatStore {
     });
   }
 
+  private applyConversationMuted(conversationId: string, muted: boolean): void {
+    this.conversations.update((list) =>
+      list.map((conv) => (conv.id === conversationId ? { ...conv, muted } : conv)),
+    );
+    if (muted) {
+      this.notifications.dismissConversation(conversationId);
+    }
+  }
+
   private applyReceiptUpdate(
     conversationId: string,
     userId: string,
@@ -707,6 +774,9 @@ export class ChatStore {
     readSeq: number | null,
   ): void {
     const isMe = userId === this.myUserId();
+    if (isMe && readSeq !== null) {
+      this.notifications.dismissConversation(conversationId);
+    }
     this.conversations.update((list) =>
       list.map((conv) => {
         if (conv.id !== conversationId) return conv;
@@ -816,6 +886,7 @@ export class ChatStore {
     this.error.set('');
     this.dismissToast();
     this.initialHelloSeen = false;
+    this.lastSyncedAt = null;
     this.pendingByRequest.clear();
   }
 }

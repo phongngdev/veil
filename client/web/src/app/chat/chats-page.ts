@@ -134,7 +134,18 @@ import { JoinGroupDialog } from './join-group-dialog';
               }
               <div class="min-w-0 flex-1">
                 <div class="flex items-baseline justify-between gap-2">
-                  <span class="truncate text-sm font-semibold">{{ conversationTitle(conv) }}</span>
+                  <span class="flex min-w-0 items-center gap-1">
+                    <span class="truncate text-sm font-semibold">{{ conversationTitle(conv) }}</span>
+                    @if (conv.muted) {
+                      <span
+                        class="material-symbols-rounded shrink-0 text-on-surface-variant"
+                        style="font-size: 14px"
+                        [attr.aria-label]="i18n.t('chat.mutedBadge')"
+                      >
+                        notifications_off
+                      </span>
+                    }
+                  </span>
                   @if (conv.lastMessage; as last) {
                     <span class="shrink-0 text-[11px] text-on-surface-variant">
                       {{ last.createdAt | date: 'shortTime' }}
@@ -249,17 +260,30 @@ import { JoinGroupDialog } from './join-group-dialog';
               }
             </div>
 
-            @if (conv.kind === 'group') {
+            <div class="flex shrink-0 items-center gap-1">
               <button
                 type="button"
-                class="m3-btn-tonal shrink-0"
-                (click)="groupDetailsDialog()?.open()"
+                class="m3-icon-btn"
+                [attr.aria-label]="
+                  conv.muted ? i18n.t('chat.unmuteConversation') : i18n.t('chat.muteConversation')
+                "
+                [attr.aria-pressed]="conv.muted"
+                (click)="chat.toggleConversationMute(conv.id)"
               >
-                <span class="material-symbols-rounded" aria-hidden="true">info</span>
-                {{ i18n.t('chat.groupInfo') }}
+                <span class="material-symbols-rounded" aria-hidden="true">
+                  {{ conv.muted ? 'notifications_off' : 'notifications' }}
+                </span>
               </button>
-            } @else if (conv.kind === 'direct' && conv.canSend) {
-              <div class="flex shrink-0 items-center gap-1">
+              @if (conv.kind === 'group') {
+                <button
+                  type="button"
+                  class="m3-btn-tonal shrink-0"
+                  (click)="groupDetailsDialog()?.open()"
+                >
+                  <span class="material-symbols-rounded" aria-hidden="true">info</span>
+                  {{ i18n.t('chat.groupInfo') }}
+                </button>
+              } @else if (conv.kind === 'direct' && conv.canSend) {
                 <button
                   type="button"
                   class="m3-icon-btn"
@@ -278,8 +302,8 @@ import { JoinGroupDialog } from './join-group-dialog';
                 >
                   <span class="material-symbols-rounded" aria-hidden="true">videocam</span>
                 </button>
-              </div>
-            }
+              }
+            </div>
           </header>
 
           @if (ws.state() === 'reconnecting' || ws.state() === 'connecting') {

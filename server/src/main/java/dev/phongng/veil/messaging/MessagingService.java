@@ -63,7 +63,7 @@ public class MessagingService {
 			String myRole, int memberCount, boolean allowMemberInvite, boolean inviteLinksEnabled,
 			OffsetDateTime dissolvedAt, boolean canSend, MessageView lastMessage, long unreadCount,
 			long lastSeq, long myLastReadSeq, long peerLastDeliveredSeq, long peerLastReadSeq,
-			OffsetDateTime updatedAt) {}
+			boolean muted, OffsetDateTime updatedAt) {}
 
 	public record MessagePage(List<MessageView> messages, boolean hasMore) {}
 
@@ -78,6 +78,12 @@ public class MessagingService {
 
 	public record MessageDeletedEvent(UUID conversationId, UUID messageId, OffsetDateTime deletedAt,
 			UUID deletedBy, List<UUID> recipientUserIds) {}
+
+	public record ConversationCreatedEvent(UUID conversationId, List<UUID> recipientUserIds) {}
+
+	public record ConversationNotificationUpdatedEvent(UUID userId, UUID conversationId, boolean muted) {}
+
+	public record NotificationState(UUID conversationId, boolean muted) {}
 
 	public record DeleteResult(UUID conversationId, UUID messageId, OffsetDateTime deletedAt, UUID deletedBy) {}
 
@@ -103,13 +109,14 @@ public class MessagingService {
 		UUID low = SocialService.low(userId, peerUserId);
 		UUID high = SocialService.high(userId, peerUserId);
 
-		UUID conversationId = transaction.execute(status -> {
+		record OpenOutcome(UUID id, boolean created) {}
+		OpenOutcome outcome = transaction.execute(status -> {
 			Optional<UUID> existing = db.sql("""
 					SELECT id FROM conversations
 					WHERE kind = 'direct' AND direct_user_low = ? AND direct_user_high = ?
 					""").params(low, high).query(UUID.class).optional();
 			if (existing.isPresent()) {
-				return existing.get();
+				return new OpenOutcome(existing.get(), false);
 			}
 			if (!social.canSendDirectMessage(userId, peerUserId)) {
 				throw new ApiProblem(HttpStatus.FORBIDDEN, "not_friends",
@@ -123,25 +130,54 @@ public class MessagingService {
 					ON CONFLICT (direct_user_low, direct_user_high) WHERE kind = 'direct' DO NOTHING
 					""").params(newId, low, high, now, now).update();
 			if (inserted == 0) {
-				return db.sql("""
+				UUID existingId = db.sql("""
 						SELECT id FROM conversations
 						WHERE kind = 'direct' AND direct_user_low = ? AND direct_user_high = ?
 						""").params(low, high).query(UUID.class).single();
+				return new OpenOutcome(existingId, false);
 			}
 			db.sql("INSERT INTO conversation_members (conversation_id, user_id, joined_at) VALUES (?, ?, ?)")
 					.params(newId, userId, now).update();
 			db.sql("INSERT INTO conversation_members (conversation_id, user_id, joined_at) VALUES (?, ?, ?)")
 					.params(newId, peerUserId, now).update();
-			return newId;
+			return new OpenOutcome(newId, true);
 		});
 
-		return getConversationForUser(userId, conversationId);
+		if (outcome.created()) {
+			events.publishEvent(new ConversationCreatedEvent(outcome.id(), List.of(userId, peerUserId)));
+		}
+		return getConversationForUser(userId, outcome.id());
 	}
 
-	public MessagePage getMessages(UUID userId, UUID conversationId, Long beforeSeq, Long afterSeq, int requestedLimit) {
+	public MessagePage getMessages(UUID userId, UUID conversationId, Long beforeSeq, Long afterSeq,
+			int requestedLimit) {
+		return getMessages(userId, conversationId, beforeSeq, afterSeq, null, requestedLimit);
+	}
+
+	public MessagePage getMessages(UUID userId, UUID conversationId, Long beforeSeq, Long afterSeq,
+			OffsetDateTime updatedSince, int requestedLimit) {
+		if (updatedSince != null && (beforeSeq != null || afterSeq != null)) {
+			throw ApiProblem.field("updatedSince", "Cannot combine updatedSince with beforeSeq or afterSeq.");
+		}
 		requireMembership(userId, conversationId);
 		int limit = Math.clamp(requestedLimit, 1, 100);
 		List<MessageRow> rows;
+		if (updatedSince != null) {
+			rows = db.sql("""
+					SELECT m.id, m.conversation_id, m.seq, m.sender_id, u.username, u.display_name,
+						m.client_message_id, m.body, m.created_at, m.edited_at, m.deleted_at,
+						m.kind, m.call_id
+					FROM messages m
+					JOIN users u ON u.id = m.sender_id
+					WHERE m.conversation_id = ? AND m.updated_at > ?
+					ORDER BY m.updated_at ASC, m.seq ASC
+					LIMIT ?
+					""").params(conversationId, updatedSince, limit + 1)
+					.query((rs, row) -> readMessageRow(rs)).list();
+			boolean hasMore = rows.size() > limit;
+			List<MessageRow> trimmed = hasMore ? rows.subList(0, limit) : rows;
+			return new MessagePage(hydrateMessages(trimmed), hasMore);
+		}
 		if (afterSeq != null) {
 			rows = db.sql("""
 					SELECT m.id, m.conversation_id, m.seq, m.sender_id, u.username, u.display_name,
@@ -265,9 +301,9 @@ public class MessagingService {
 			db.sql("UPDATE conversations SET last_seq = ?, updated_at = ? WHERE id = ?")
 					.params(nextSeq, now, conversationId).update();
 			db.sql("""
-					INSERT INTO messages (id, conversation_id, seq, sender_id, client_message_id, body, created_at)
-					VALUES (?, ?, ?, ?, ?, ?, ?)
-					""").params(messageId, conversationId, nextSeq, senderId, clientMessageId, body, now).update();
+					INSERT INTO messages (id, conversation_id, seq, sender_id, client_message_id, body, created_at, updated_at)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+					""").params(messageId, conversationId, nextSeq, senderId, clientMessageId, body, now, now).update();
 
 			List<AttachmentService.AttachmentView> attached = attachments.attachToMessage(
 					senderId, conversationId, messageId, attachmentIds);
@@ -325,9 +361,9 @@ public class MessagingService {
 					.params(nextSeq, now, conversationId).update();
 			db.sql("""
 					INSERT INTO messages (
-						id, conversation_id, seq, sender_id, client_message_id, body, kind, call_id, created_at
-					) VALUES (?, ?, ?, ?, ?, '', 'call', ?, ?)
-					""").params(messageId, conversationId, nextSeq, callerId, call.id(), call.id(), now).update();
+						id, conversation_id, seq, sender_id, client_message_id, body, kind, call_id, created_at, updated_at
+					) VALUES (?, ?, ?, ?, ?, '', 'call', ?, ?, ?)
+					""").params(messageId, conversationId, nextSeq, callerId, call.id(), call.id(), now, now).update();
 
 			db.sql("""
 					UPDATE conversation_members
@@ -372,8 +408,8 @@ public class MessagingService {
 				throw new ApiProblem(HttpStatus.CONFLICT, "message_deleted", "Deleted messages cannot be edited.");
 			}
 			var now = now();
-			db.sql("UPDATE messages SET body = ?, edited_at = ? WHERE id = ?")
-					.params(body, now, messageId).update();
+			db.sql("UPDATE messages SET body = ?, edited_at = ?, updated_at = ? WHERE id = ?")
+					.params(body, now, now, messageId).update();
 			MessageRow updated = new MessageRow(msg.id(), msg.conversationId(), msg.seq(), msg.senderId(),
 					msg.senderUsername(), msg.senderDisplayName(), msg.clientMessageId(), body,
 					msg.createdAt(), now, null, msg.kind(), msg.callId());
@@ -424,8 +460,8 @@ public class MessagingService {
 			}
 
 			var now = now();
-			db.sql("UPDATE messages SET body = '', deleted_at = ?, deleted_by = ? WHERE id = ?")
-					.params(now, actorId, messageId).update();
+			db.sql("UPDATE messages SET body = '', deleted_at = ?, deleted_by = ?, updated_at = ? WHERE id = ?")
+					.params(now, actorId, now, messageId).update();
 			attachments.markDeletedForMessage(messageId);
 			var result = new DeleteResult(conversationId, messageId, now, actorId);
 			var event = new MessageDeletedEvent(conversationId, messageId, now, actorId,
@@ -445,6 +481,17 @@ public class MessagingService {
 
 	public ReceiptEvent markRead(UUID userId, UUID conversationId, long seq) {
 		return updateReceipt(userId, conversationId, seq, true);
+	}
+
+	public NotificationState updateConversationNotifications(UUID userId, UUID conversationId, Boolean muted) {
+		if (muted == null) {
+			throw ApiProblem.field("muted", "Provide a muted value.");
+		}
+		requireMembership(userId, conversationId);
+		db.sql("UPDATE conversation_members SET muted = ? WHERE conversation_id = ? AND user_id = ?")
+				.params(muted, conversationId, userId).update();
+		events.publishEvent(new ConversationNotificationUpdatedEvent(userId, conversationId, muted));
+		return new NotificationState(conversationId, muted);
 	}
 
 	public List<UUID> recipientsForTyping(UUID userId, UUID conversationId) {
@@ -538,7 +585,7 @@ public class MessagingService {
 	private List<ConversationView> loadConversations(UUID userId, UUID onlyConversationId) {
 		record BaseRow(UUID convId, String kind, String title, boolean allowMemberInvite,
 				boolean inviteLinksEnabled, OffsetDateTime dissolvedAt, long lastSeq, OffsetDateTime updatedAt,
-				String myRole, long myLastReadSeq, int memberCount, UUID low, UUID high,
+				String myRole, long myLastReadSeq, boolean muted, int memberCount, UUID low, UUID high,
 				UUID msgId, Long msgSeq, UUID msgSenderId, String msgSenderUsername, String msgSenderDisplayName,
 				UUID msgClientId, String msgBody, OffsetDateTime msgCreatedAt,
 				OffsetDateTime msgEditedAt, OffsetDateTime msgDeletedAt, String msgKind, UUID msgCallId) {}
@@ -552,7 +599,7 @@ public class MessagingService {
 
 		List<BaseRow> rows = db.sql("""
 				SELECT c.id, c.kind, c.title, c.allow_member_invite, c.invite_links_enabled, c.dissolved_at,
-					c.last_seq, c.updated_at, me.role, me.last_read_seq,
+					c.last_seq, c.updated_at, me.role, me.last_read_seq, me.muted,
 					(SELECT COUNT(*) FROM conversation_members cm WHERE cm.conversation_id = c.id)::int AS member_count,
 					c.direct_user_low, c.direct_user_high,
 					m.id, m.seq, m.sender_id, mu.username, mu.display_name, m.client_message_id,
@@ -575,21 +622,22 @@ public class MessagingService {
 				rs.getObject(8, OffsetDateTime.class),
 				rs.getString(9),
 				rs.getLong(10),
-				rs.getInt(11),
-				rs.getObject(12, UUID.class),
+				rs.getBoolean(11),
+				rs.getInt(12),
 				rs.getObject(13, UUID.class),
 				rs.getObject(14, UUID.class),
-				rs.getObject(15, Long.class),
-				rs.getObject(16, UUID.class),
-				rs.getString(17),
+				rs.getObject(15, UUID.class),
+				rs.getObject(16, Long.class),
+				rs.getObject(17, UUID.class),
 				rs.getString(18),
-				rs.getObject(19, UUID.class),
-				rs.getString(20),
-				rs.getObject(21, OffsetDateTime.class),
+				rs.getString(19),
+				rs.getObject(20, UUID.class),
+				rs.getString(21),
 				rs.getObject(22, OffsetDateTime.class),
 				rs.getObject(23, OffsetDateTime.class),
-				rs.getString(24),
-				rs.getObject(25, UUID.class))).list();
+				rs.getObject(24, OffsetDateTime.class),
+				rs.getString(25),
+				rs.getObject(26, UUID.class))).list();
 
 		if (rows.isEmpty()) {
 			return List.of();
@@ -714,6 +762,7 @@ public class MessagingService {
 						r.myLastReadSeq(),
 						peerDelivered,
 						visibleRead,
+						r.muted(),
 						r.updatedAt());
 			}
 
@@ -735,6 +784,7 @@ public class MessagingService {
 					r.myLastReadSeq(),
 					0L,
 					0L,
+					r.muted(),
 					r.updatedAt());
 		}).toList();
 	}

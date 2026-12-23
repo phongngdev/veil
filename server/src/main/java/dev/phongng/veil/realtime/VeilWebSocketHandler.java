@@ -23,6 +23,8 @@ import dev.phongng.veil.messaging.GroupEvent;
 import dev.phongng.veil.messaging.MessagingService;
 import dev.phongng.veil.social.SocialEvent;
 import dev.phongng.veil.social.SocialService;
+import dev.phongng.veil.users.Accounts;
+import dev.phongng.veil.users.NotificationPreferencesService;
 import dev.phongng.veil.users.PrivacyService;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -238,10 +240,39 @@ class VeilWebSocketHandler extends TextWebSocketHandler {
 	}
 
 	@EventListener
+	void onConversationCreated(MessagingService.ConversationCreatedEvent event) {
+		registry.sendToUsers(event.recipientUserIds(),
+				envelope("conversation.created", null, Map.of("conversationId", event.conversationId())));
+	}
+
+	@EventListener
+	void onConversationNotificationUpdated(MessagingService.ConversationNotificationUpdatedEvent event) {
+		registry.sendToUser(event.userId(),
+				envelope("conversation.notification.updated", null,
+						Map.of("conversationId", event.conversationId(), "muted", event.muted())));
+	}
+
+	@EventListener
+	void onPreferencesUpdated(NotificationPreferencesService.PreferencesUpdated event) {
+		registry.sendToUser(event.userId(),
+				envelope("preferences.updated", null, Map.of("scope", event.scope())));
+	}
+
+	@EventListener
+	void onProfileUpdated(Accounts.ProfileUpdated event) {
+		registry.sendToUser(event.userId(),
+				envelope("profile.updated", null, Map.of("userId", event.userId())));
+	}
+
+	@EventListener
 	void onSocialEvent(SocialEvent event) {
 		switch (event) {
-			case SocialEvent.FriendRequestReceived e ->
-				registry.sendToUser(e.recipientId(), envelope("social.friend_request.received", null, e.request()));
+			case SocialEvent.FriendRequestReceived e -> {
+				registry.sendToUser(e.recipientId(),
+						envelope("social.friend_request.received", null, e.incomingRequest()));
+				registry.sendToUser(e.senderId(),
+						envelope("social.friend_request.sent", null, e.outgoingRequest()));
+			}
 			case SocialEvent.FriendRequestAccepted e -> {
 				var payload = Map.of("requestId", e.requestId(), "accepterId", e.accepterId(),
 						"requesterId", e.requesterId());
@@ -249,17 +280,22 @@ class VeilWebSocketHandler extends TextWebSocketHandler {
 						envelope("social.friend_request.accepted", null, payload));
 			}
 			case SocialEvent.FriendRequestRejected e ->
-				registry.sendToUser(e.senderId(), envelope("social.friend_request.rejected", null,
-						Map.of("requestId", e.requestId())));
+				registry.sendToUsers(List.of(e.senderId(), e.rejecterId()),
+						envelope("social.friend_request.rejected", null, Map.of("requestId", e.requestId())));
 			case SocialEvent.FriendRequestCancelled e ->
-				registry.sendToUser(e.recipientId(), envelope("social.friend_request.cancelled", null,
-						Map.of("requestId", e.requestId())));
+				registry.sendToUsers(List.of(e.recipientId(), e.cancellerId()),
+						envelope("social.friend_request.cancelled", null, Map.of("requestId", e.requestId())));
 			case SocialEvent.FriendRemoved e ->
 				registry.sendToUsers(List.of(e.actorId(), e.peerId()), envelope("social.friend.removed", null,
 						Map.of("actorId", e.actorId(), "peerId", e.peerId())));
-			case SocialEvent.RelationshipUpdated e ->
-				registry.sendToUser(e.affectedUserId(), envelope("social.relationship.updated", null,
+			case SocialEvent.RelationshipUpdated e -> {
+				registry.sendToUser(e.actorId(), envelope("social.relationship.updated", null,
 						Map.of("peerUserId", e.peerUserId())));
+				if (e.notifyPeer()) {
+					registry.sendToUser(e.peerUserId(), envelope("social.relationship.updated", null,
+							Map.of("peerUserId", e.actorId())));
+				}
+			}
 		}
 	}
 

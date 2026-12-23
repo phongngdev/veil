@@ -1,5 +1,6 @@
 package dev.phongng.veil.messaging;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -29,6 +30,7 @@ class ConversationsController {
 	record MarkRead(long lastReadSeq) {}
 	record ReadState(UUID conversationId, long lastReadSeq, long deliveredSeq) {}
 	record EditMessage(String body) {}
+	record UpdateNotifications(Boolean muted) {}
 
 	@GetMapping
 	List<MessagingService.ConversationView> list(@AuthenticationPrincipal Sessions.Principal principal) {
@@ -46,8 +48,16 @@ class ConversationsController {
 			@PathVariable UUID conversationId,
 			@RequestParam(required = false) Long beforeSeq,
 			@RequestParam(required = false) Long afterSeq,
+			@RequestParam(required = false) OffsetDateTime updatedSince,
 			@RequestParam(defaultValue = "50") int limit) {
-		return messaging.getMessages(principal.userId(), conversationId, beforeSeq, afterSeq, limit);
+		return messaging.getMessages(principal.userId(), conversationId, beforeSeq, afterSeq, updatedSince, limit);
+	}
+
+	@PatchMapping(path = "/{conversationId}/notifications", consumes = "application/json")
+	MessagingService.NotificationState updateNotifications(@AuthenticationPrincipal Sessions.Principal principal,
+			@PathVariable UUID conversationId,
+			@RequestBody UpdateNotifications body) {
+		return messaging.updateConversationNotifications(principal.userId(), conversationId, body.muted());
 	}
 
 	@PostMapping(path = "/{conversationId}/read", consumes = "application/json")
