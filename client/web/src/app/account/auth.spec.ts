@@ -1,8 +1,9 @@
 import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { ActivatedRouteSnapshot, Router, RouterStateSnapshot, UrlTree } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { accountDestination, Auth, authInterceptor } from './auth';
+import { accountDestination, Auth, authInterceptor, guestGuard } from './auth';
 
 describe('account authentication', () => {
   it('only accepts known account destinations after login', () => {
@@ -60,5 +61,27 @@ describe('account authentication', () => {
     // The profile request is resolved by the same shared refresh result.
     http.verify();
     await expect(profile).resolves.toEqual({ username: 'alice' });
+  });
+
+  it('allows guests on the landing page and redirects signed-in users to chats', async () => {
+    let status: 'signedOut' | 'signedIn' = 'signedOut';
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: Auth,
+          useValue: { ready: Promise.resolve(), state: () => status },
+        },
+      ],
+    });
+    const route = {} as ActivatedRouteSnapshot;
+    const state = { url: '/' } as RouterStateSnapshot;
+
+    const guestResult = await TestBed.runInInjectionContext(() => guestGuard(route, state));
+    expect(guestResult).toBe(true);
+
+    status = 'signedIn';
+    const signedInResult = await TestBed.runInInjectionContext(() => guestGuard(route, state));
+    expect(signedInResult).toBeInstanceOf(UrlTree);
+    expect(TestBed.inject(Router).serializeUrl(signedInResult as UrlTree)).toBe('/chats');
   });
 });

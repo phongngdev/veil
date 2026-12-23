@@ -1,25 +1,33 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { form, FormField, required, validate } from '@angular/forms/signals';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { VeilLogo } from '../core/veil-logo';
 import { AccountApi, accountError } from './account-api';
 import { accountDestination, Auth } from './auth';
 
 @Component({
-  imports: [FormField, RouterLink],
+  imports: [FormField, RouterLink, VeilLogo],
   template: `
-    <div class="mx-auto flex min-h-full max-w-md flex-col justify-center px-4 py-10">
-      <section class="m3-card flex flex-col gap-5">
-        <div class="flex flex-col gap-1">
-          <h1 class="text-2xl font-bold tracking-tight">
-            {{ registration ? 'Create your account' : 'Sign in to Veil' }}
-          </h1>
-          <p class="text-sm text-on-surface-variant">
-            {{
-              registration
-                ? 'Private real-time messaging across your devices.'
-                : 'Enter your credentials to continue.'
-            }}
-          </p>
+    <div class="mx-auto flex min-h-full max-w-md flex-col justify-center px-4 py-12">
+      <section class="m3-card veil-enter flex flex-col gap-5">
+        <div class="flex flex-col items-start gap-3">
+          <div
+            class="flex size-11 items-center justify-center rounded-2xl bg-primary-container text-on-primary-container"
+          >
+            <app-veil-logo size="md" />
+          </div>
+          <div class="flex flex-col gap-1">
+            <h1 class="text-2xl font-bold tracking-tight">
+              {{ registration ? 'Create your account' : 'Sign in to Veil' }}
+            </h1>
+            <p class="text-sm text-on-surface-variant">
+              {{
+                registration
+                  ? 'Private real-time messaging across your devices.'
+                  : 'Enter your credentials to continue.'
+              }}
+            </p>
+          </div>
         </div>
         @if (!registration && auth.state() === 'unavailable') {
           <div class="m3-surface-card space-y-2">
@@ -98,6 +106,8 @@ import { accountDestination, Auth } from './auth';
           </a>
           @if (!registration && signedIn()) {
             <a routerLink="/chats">Continue to chats</a>
+          } @else {
+            <a routerLink="/" class="text-on-surface-variant">Back to home</a>
           }
         </div>
       </section>

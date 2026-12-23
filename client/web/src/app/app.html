@@ -6,11 +6,11 @@
     >
       <div class="flex w-full items-center justify-around gap-1 md:flex-col md:gap-3">
         <a
-          routerLink="/"
-          class="hidden size-11 items-center justify-center rounded-2xl bg-primary-container text-lg font-bold text-on-primary-container no-underline md:inline-flex"
+          routerLink="/chats"
+          class="hidden size-11 items-center justify-center rounded-2xl bg-primary-container text-on-primary-container no-underline transition hover:opacity-90 md:inline-flex"
           aria-label="Veil home"
         >
-          V
+          <app-veil-logo size="sm" />
         </a>
 
         <a
@@ -123,7 +123,7 @@
         <div
           role="menu"
           aria-label="Account menu"
-          class="fixed right-3 bottom-16 z-50 flex w-64 flex-col gap-1 rounded-3xl border border-outline-variant/60 bg-surface-high p-2 shadow-xl md:right-auto md:bottom-4 md:left-22"
+          class="veil-pop fixed right-3 bottom-16 z-50 flex w-64 flex-col gap-1 rounded-3xl border border-outline-variant/60 bg-surface-high p-2 shadow-xl md:right-auto md:bottom-4 md:left-22"
           (click)="$event.stopPropagation()"
         >
           @if (account.currentProfile(); as profile) {
@@ -220,7 +220,7 @@
     <div
       role="status"
       aria-live="polite"
-      class="fixed right-4 bottom-20 z-50 flex w-[min(22rem,calc(100%-2rem))] items-center gap-3 rounded-2xl bg-primary p-3 text-on-primary shadow-xl md:bottom-5"
+      class="veil-pop fixed right-4 bottom-20 z-50 flex w-[min(22rem,calc(100%-2rem))] items-center gap-3 rounded-2xl bg-primary p-3 text-on-primary shadow-xl md:bottom-5"
     >
       <button
         type="button"
@@ -292,23 +292,39 @@
   </dialog>
 } @else {
   <div class="flex min-h-dvh flex-col bg-surface text-on-surface">
-    <header class="border-b border-outline-variant/60 bg-surface-lowest">
-      <div class="mx-auto flex max-w-4xl items-center justify-between gap-4 px-5 py-3.5">
-        <a routerLink="/" class="text-xl font-bold tracking-tight text-on-surface no-underline">
-          Veil
-        </a>
-        <button
-          type="button"
-          class="m3-icon-btn"
-          [attr.aria-label]="
-            theme.resolved() === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'
-          "
-          (click)="theme.toggle()"
+    <header
+      class="sticky top-0 z-30 border-b border-outline-variant/50 bg-surface/95 backdrop-blur-sm"
+    >
+      <div class="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-3">
+        <a
+          routerLink="/"
+          class="inline-flex items-center gap-2.5 text-lg font-bold tracking-tight text-on-surface no-underline"
         >
-          <span class="material-symbols-rounded" aria-hidden="true">
-            {{ theme.resolved() === 'dark' ? 'light_mode' : 'dark_mode' }}
+          <span
+            class="inline-flex size-8 items-center justify-center rounded-xl bg-primary-container text-on-primary-container"
+          >
+            <app-veil-logo size="sm" />
           </span>
-        </button>
+          <span>Veil</span>
+        </a>
+        <div class="flex items-center gap-2">
+          <a routerLink="/login" class="m3-btn-text no-underline">Sign in</a>
+          <a routerLink="/register" class="m3-btn-filled hidden no-underline sm:inline-flex">
+            Get started
+          </a>
+          <button
+            type="button"
+            class="m3-icon-btn"
+            [attr.aria-label]="
+              theme.resolved() === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'
+            "
+            (click)="theme.toggle()"
+          >
+            <span class="material-symbols-rounded" aria-hidden="true">
+              {{ theme.resolved() === 'dark' ? 'light_mode' : 'dark_mode' }}
+            </span>
+          </button>
+        </div>
       </div>
     </header>
     <main class="flex-1">

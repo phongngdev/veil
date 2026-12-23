@@ -85,7 +85,7 @@ type FriendsTab = 'friends' | 'requests' | 'search' | 'blocked';
 
       @switch (tab()) {
         @case ('friends') {
-          <section aria-label="Friends list" class="flex flex-col gap-3">
+          <section aria-label="Friends list" class="veil-enter flex flex-col gap-3">
             @for (friend of sortedFriends(); track friend.id) {
               <article class="m3-surface-card flex flex-wrap items-center justify-between gap-3">
                 <div class="flex min-w-0 items-center gap-3">
@@ -145,7 +145,7 @@ type FriendsTab = 'friends' | 'requests' | 'search' | 'blocked';
         }
 
         @case ('requests') {
-          <div class="grid gap-6 md:grid-cols-2">
+          <div class="veil-enter grid gap-6 md:grid-cols-2">
             <section aria-label="Incoming friend requests" class="flex flex-col gap-3">
               <h2 class="text-base font-semibold">
                 Incoming ({{ store.incomingRequests().length }})
@@ -225,7 +225,7 @@ type FriendsTab = 'friends' | 'requests' | 'search' | 'blocked';
         }
 
         @case ('search') {
-          <section aria-label="Find users" class="flex flex-col gap-4">
+          <section aria-label="Find users" class="veil-enter flex flex-col gap-4">
             <form class="flex flex-wrap gap-2" (submit)="runSearch($event)">
               <label for="user-search" class="sr-only">Search by username or display name</label>
               <input
@@ -320,7 +320,7 @@ type FriendsTab = 'friends' | 'requests' | 'search' | 'blocked';
         }
 
         @case ('blocked') {
-          <section aria-label="Blocked users" class="flex flex-col gap-3">
+          <section aria-label="Blocked users" class="veil-enter flex flex-col gap-3">
             @for (entry of store.blockedUsers(); track entry.id) {
               <article class="m3-surface-card flex flex-wrap items-center justify-between gap-3">
                 <div class="flex min-w-0 items-center gap-3">

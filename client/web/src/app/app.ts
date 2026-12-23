@@ -7,10 +7,11 @@ import { ChatStore, IncomingMessageToast } from './chat/chat-store';
 import { PresenceTracker } from './core/presence-tracker';
 import { ThemeService } from './core/theme';
 import { UserAvatar } from './core/user-avatar';
+import { VeilLogo } from './core/veil-logo';
 import { SocialStore } from './social/social-store';
 
 @Component({
-  imports: [RouterLink, RouterLinkActive, RouterOutlet, UserAvatar, CallOverlay],
+  imports: [RouterLink, RouterLinkActive, RouterOutlet, UserAvatar, VeilLogo, CallOverlay],
   selector: 'app-root',
   templateUrl: './app.html',
   host: {

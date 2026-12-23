@@ -19,7 +19,7 @@ type SinkCapableElement = HTMLMediaElement & {
         aria-modal="false"
         aria-labelledby="incoming-call-title"
         aria-live="assertive"
-        class="fixed top-4 right-4 left-4 z-50 mx-auto max-w-sm rounded-3xl border border-outline-variant/60 bg-surface-high p-4 shadow-2xl md:left-auto"
+        class="veil-pop fixed top-4 right-4 left-4 z-50 mx-auto max-w-sm rounded-3xl border border-outline-variant/60 bg-surface-high p-4 shadow-2xl md:left-auto"
       >
         <div class="flex items-center gap-3">
           <app-user-avatar
@@ -90,7 +90,7 @@ type SinkCapableElement = HTMLMediaElement & {
         <div
           role="region"
           aria-label="Active call bar"
-          class="fixed top-4 right-4 z-50 flex items-center gap-3 rounded-full border border-outline-variant/60 bg-surface-high py-2 pr-2 pl-3 shadow-xl"
+          class="veil-pop fixed top-4 right-4 z-50 flex items-center gap-3 rounded-full border border-outline-variant/60 bg-surface-high py-2 pr-2 pl-3 shadow-xl"
         >
           <video
             #remoteVideo

@@ -54,10 +54,12 @@ type SettingsTab = 'profile' | 'privacy' | 'sessions';
 
       @switch (tab()) {
         @case ('profile') {
-          <app-profile-panel />
+          <div class="veil-enter">
+            <app-profile-panel />
+          </div>
         }
         @case ('privacy') {
-          <section class="m3-card flex flex-col gap-6">
+          <section class="m3-card veil-enter flex flex-col gap-6">
             <div>
               <h2 class="text-lg font-semibold">Privacy preferences</h2>
               <p class="mt-1 text-sm text-on-surface-variant">
@@ -167,7 +169,9 @@ type SettingsTab = 'profile' | 'privacy' | 'sessions';
           </section>
         }
         @case ('sessions') {
-          <app-sessions-panel />
+          <div class="veil-enter">
+            <app-sessions-panel />
+          </div>
         }
       }
     </div>

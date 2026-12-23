@@ -203,7 +203,14 @@ import { JoinGroupDialog } from './join-group-dialog';
                     @if (!conv.canSend) {
                       Read-only
                     } @else if (chat.activePeerTyping()) {
-                      Typing…
+                      <span class="inline-flex items-center gap-1.5 text-primary">
+                        <span>Typing</span>
+                        <span class="veil-typing-dots" aria-hidden="true">
+                          <span></span>
+                          <span></span>
+                          <span></span>
+                        </span>
+                      </span>
                     } @else {
                       {{ peerStatusLabel(conv.peer.presenceStatus, conv.peer.online) }}
                     }
@@ -372,7 +379,7 @@ import { JoinGroupDialog } from './join-group-dialog';
                   @let grouped = isGroupedWithPrevious(messages, idx);
                   <div
                     [class]="
-                      'group flex ' +
+                      'veil-msg-in group flex ' +
                       (mine
                         ? 'flex-col items-end'
                         : conv.kind === 'group'
@@ -619,7 +626,7 @@ import { JoinGroupDialog } from './join-group-dialog';
             @if (unseenBelowCount() > 0) {
               <button
                 type="button"
-                class="m3-btn-filled absolute bottom-4 left-1/2 z-10 -translate-x-1/2 shadow-lg"
+                class="m3-btn-filled veil-pop absolute bottom-4 left-1/2 z-10 -translate-x-1/2 shadow-lg"
                 (click)="jumpToBottom()"
               >
                 <span class="material-symbols-rounded" aria-hidden="true">arrow_downward</span>
@@ -725,13 +732,13 @@ import { JoinGroupDialog } from './join-group-dialog';
             }
           </footer>
         } @else {
-          <div class="m-auto flex max-w-sm flex-col items-center gap-3 px-6 text-center">
-            <span
-              class="material-symbols-rounded text-4xl text-primary"
-              style="font-size: 48px"
+          <div class="veil-enter m-auto flex max-w-sm flex-col items-center gap-3 px-6 text-center">
+            <div
+              class="flex size-14 items-center justify-center rounded-2xl bg-primary-container text-on-primary-container"
               aria-hidden="true"
-              >forum</span
             >
+              <span class="material-symbols-rounded" style="font-size: 28px">forum</span>
+            </div>
             @if (mode() === 'group') {
               <h2 class="text-lg font-semibold">Select a group</h2>
               <p class="text-sm text-on-surface-variant">
@@ -760,7 +767,7 @@ import { JoinGroupDialog } from './join-group-dialog';
         <div
           role="menu"
           [attr.aria-label]="'Actions for ' + menu.name"
-          class="fixed z-50 flex min-w-44 flex-col gap-0.5 rounded-2xl border border-outline-variant/60 bg-surface-high p-1.5 shadow-lg"
+          class="veil-pop fixed z-50 flex min-w-44 flex-col gap-0.5 rounded-2xl border border-outline-variant/60 bg-surface-high p-1.5 shadow-lg"
           [style.left.px]="menu.x"
           [style.top.px]="menu.y"
           (click)="$event.stopPropagation()"
