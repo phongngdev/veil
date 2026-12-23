@@ -19,6 +19,7 @@ import { SocialStore } from '../social/social-store';
 import { AttachmentView, ChatApi, ConversationView } from './chat-api';
 import { ChatMessageItem, ChatStore } from './chat-store';
 import { CreateGroupDialog } from './create-group-dialog';
+import { EmojiPicker } from './emoji-picker';
 import { GroupDetailsDialog } from './group-details-dialog';
 import { JoinGroupDialog } from './join-group-dialog';
 
@@ -28,6 +29,7 @@ import { JoinGroupDialog } from './join-group-dialog';
     RouterLink,
     UserAvatar,
     CreateGroupDialog,
+    EmojiPicker,
     GroupDetailsDialog,
     JoinGroupDialog,
   ],
@@ -694,8 +696,29 @@ import { JoinGroupDialog } from './join-group-dialog';
                 >
                   <span class="material-symbols-rounded" aria-hidden="true">attach_file</span>
                 </button>
+                <div class="relative shrink-0">
+                  @if (emojiPickerOpen()) {
+                    <div class="absolute bottom-12 left-0 z-40">
+                      <app-emoji-picker
+                        (emojiSelect)="insertEmoji($event, conv.id)"
+                        (closed)="emojiPickerOpen.set(false)"
+                      />
+                    </div>
+                  }
+                  <button
+                    type="button"
+                    class="m3-icon-btn"
+                    aria-label="Insert emoji"
+                    aria-haspopup="dialog"
+                    [attr.aria-expanded]="emojiPickerOpen()"
+                    (click)="toggleEmojiPicker($event)"
+                  >
+                    <span class="material-symbols-rounded" aria-hidden="true">mood</span>
+                  </button>
+                </div>
                 <label for="message-composer" class="sr-only">Message</label>
                 <textarea
+                  #composer
                   id="message-composer"
                   rows="1"
                   maxlength="4000"
@@ -922,6 +945,7 @@ export class ChatsPage {
   private readonly router = inject(Router);
 
   private readonly scroller = viewChild<ElementRef<HTMLDivElement>>('scroller');
+  private readonly composerEl = viewChild<ElementRef<HTMLTextAreaElement>>('composer');
   protected readonly createGroupDialog = viewChild(CreateGroupDialog);
   protected readonly joinGroupDialog = viewChild(JoinGroupDialog);
   protected readonly groupDetailsDialog = viewChild(GroupDetailsDialog);
@@ -943,6 +967,7 @@ export class ChatsPage {
   );
   protected readonly isNearBottom = signal(true);
   protected readonly unseenBelowCount = signal(0);
+  protected readonly emojiPickerOpen = signal(false);
 
   protected readonly contextMenu = signal<{
     x: number;
@@ -998,6 +1023,7 @@ export class ChatsPage {
       const id = params.get('conversationId');
       this.stagedAttachments.set([]);
       this.editingMessageId.set(null);
+      this.emojiPickerOpen.set(false);
       this.isNearBottom.set(true);
       this.unseenBelowCount.set(0);
       this.lastRenderedCount = 0;
@@ -1352,6 +1378,32 @@ export class ChatsPage {
     this.submitDraft(conversationId);
   }
 
+  protected toggleEmojiPicker(event: MouseEvent): void {
+    event.stopPropagation();
+    this.contextMenu.set(null);
+    this.emojiPickerOpen.update((open) => !open);
+  }
+
+  protected insertEmoji(emoji: string, conversationId: string): void {
+    const textarea = this.composerEl()?.nativeElement;
+    const current = this.draft();
+    const start = textarea?.selectionStart ?? current.length;
+    const end = textarea?.selectionEnd ?? current.length;
+    const next = current.slice(0, start) + emoji + current.slice(end);
+    if (next.length > 4000) return;
+    this.draft.set(next);
+    if (next.trim()) {
+      this.chat.notifyTyping(conversationId);
+    }
+    const cursor = start + emoji.length;
+    queueMicrotask(() => {
+      const el = this.composerEl()?.nativeElement;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(cursor, cursor);
+    });
+  }
+
   private submitDraft(conversationId: string): void {
     if (this.uploadingCount() > 0) return;
     const text = this.draft();
@@ -1359,6 +1411,7 @@ export class ChatsPage {
     if (!text.trim() && attachments.length === 0) return;
     this.draft.set('');
     this.stagedAttachments.set([]);
+    this.emojiPickerOpen.set(false);
     this.chat.sendMessage(conversationId, text, attachments);
     queueMicrotask(() => this.scrollToBottom(true));
   }
@@ -1398,6 +1451,9 @@ export class ChatsPage {
   protected closeContextMenu(): void {
     if (this.contextMenu() !== null) {
       this.contextMenu.set(null);
+    }
+    if (this.emojiPickerOpen()) {
+      this.emojiPickerOpen.set(false);
     }
   }
 
