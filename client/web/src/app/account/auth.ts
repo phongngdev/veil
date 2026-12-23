@@ -176,6 +176,13 @@ export const accountGuard: CanActivateFn = async (_route, state) => {
   );
 };
 
+export const guestGuard: CanActivateFn = async () => {
+  const auth = inject(Auth);
+  const router = inject(Router);
+  await auth.ready;
+  return auth.state() === 'signedIn' ? router.createUrlTree(['/chats']) : true;
+};
+
 export const authInterceptor: HttpInterceptorFn = (request, next) => {
   if (
     !/^\/api\/v1\/(users|auth\/sessions|friends|blocks|conversations|attachments|invites|ws\/ticket|rtc|calls)(\/|\?|$)/.test(

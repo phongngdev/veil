@@ -1,21 +1,21 @@
 import { Component, inject, signal } from '@angular/core';
-import { ThemeMode, ThemeService } from '../core/theme';
+import { TranslationKey } from '../core/i18n/en';
+import { I18nService, Locale } from '../core/i18n/i18n';
+import { THEME_PALETTES, ThemeMode, ThemePalette, ThemeService } from '../core/theme';
 import { SocialStore } from '../social/social-store';
 import { accountError } from './account-api';
 import { ProfilePage } from './profile-page';
 import { SessionsPage } from './sessions-page';
 
-type SettingsTab = 'profile' | 'privacy' | 'sessions';
+type SettingsTab = 'profile' | 'privacy' | 'appearance' | 'sessions';
 
 @Component({
   imports: [ProfilePage, SessionsPage],
   template: `
     <div class="mx-auto flex h-full w-full max-w-3xl flex-col gap-5 px-4 py-6 sm:px-6">
       <header>
-        <h1 class="text-2xl font-bold tracking-tight">Settings</h1>
-        <p class="text-sm text-on-surface-variant">
-          Profile details, privacy preferences, appearance, and active sessions.
-        </p>
+        <h1 class="text-2xl font-bold tracking-tight">{{ i18n.t('settings.title') }}</h1>
+        <p class="text-sm text-on-surface-variant">{{ i18n.t('settings.subtitle') }}</p>
       </header>
 
       <div
@@ -30,7 +30,7 @@ type SettingsTab = 'profile' | 'privacy' | 'sessions';
           [class]="tabClass('profile')"
           (click)="tab.set('profile')"
         >
-          Profile
+          {{ i18n.t('settings.tabProfile') }}
         </button>
         <button
           type="button"
@@ -39,7 +39,16 @@ type SettingsTab = 'profile' | 'privacy' | 'sessions';
           [class]="tabClass('privacy')"
           (click)="tab.set('privacy')"
         >
-          Privacy &amp; Theme
+          {{ i18n.t('settings.tabPrivacy') }}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          [attr.aria-selected]="tab() === 'appearance'"
+          [class]="tabClass('appearance')"
+          (click)="tab.set('appearance')"
+        >
+          {{ i18n.t('settings.tabAppearance') }}
         </button>
         <button
           type="button"
@@ -48,20 +57,22 @@ type SettingsTab = 'profile' | 'privacy' | 'sessions';
           [class]="tabClass('sessions')"
           (click)="tab.set('sessions')"
         >
-          Sessions
+          {{ i18n.t('settings.tabSessions') }}
         </button>
       </div>
 
       @switch (tab()) {
         @case ('profile') {
-          <app-profile-panel />
+          <div class="veil-enter">
+            <app-profile-panel />
+          </div>
         }
         @case ('privacy') {
-          <section class="m3-card flex flex-col gap-6">
+          <section class="m3-card veil-enter flex flex-col gap-6">
             <div>
-              <h2 class="text-lg font-semibold">Privacy preferences</h2>
+              <h2 class="text-lg font-semibold">{{ i18n.t('settings.privacyTitle') }}</h2>
               <p class="mt-1 text-sm text-on-surface-variant">
-                Control how others find you and what activity signals are shared.
+                {{ i18n.t('settings.privacySubtitle') }}
               </p>
             </div>
 
@@ -75,9 +86,9 @@ type SettingsTab = 'profile' | 'privacy' | 'sessions';
                   class="m3-surface-card flex cursor-pointer items-center justify-between gap-4"
                 >
                   <span>
-                    <span class="block font-medium">Discoverable in user search</span>
+                    <span class="block font-medium">{{ i18n.t('settings.discoverable') }}</span>
                     <span class="block text-xs text-on-surface-variant">
-                      Allow others to find you by username or display name.
+                      {{ i18n.t('settings.discoverableHint') }}
                     </span>
                   </span>
                   <input
@@ -93,9 +104,11 @@ type SettingsTab = 'profile' | 'privacy' | 'sessions';
                   class="m3-surface-card flex cursor-pointer items-center justify-between gap-4"
                 >
                   <span>
-                    <span class="block font-medium">Allow friend requests</span>
+                    <span class="block font-medium">{{
+                      i18n.t('settings.allowFriendRequests')
+                    }}</span>
                     <span class="block text-xs text-on-surface-variant">
-                      Let other users send you new friend requests.
+                      {{ i18n.t('settings.allowFriendRequestsHint') }}
                     </span>
                   </span>
                   <input
@@ -111,9 +124,9 @@ type SettingsTab = 'profile' | 'privacy' | 'sessions';
                   class="m3-surface-card flex cursor-pointer items-center justify-between gap-4"
                 >
                   <span>
-                    <span class="block font-medium">Show online status</span>
+                    <span class="block font-medium">{{ i18n.t('settings.showOnlineStatus') }}</span>
                     <span class="block text-xs text-on-surface-variant">
-                      Display when you are online to friends.
+                      {{ i18n.t('settings.showOnlineStatusHint') }}
                     </span>
                   </span>
                   <input
@@ -129,9 +142,9 @@ type SettingsTab = 'profile' | 'privacy' | 'sessions';
                   class="m3-surface-card flex cursor-pointer items-center justify-between gap-4"
                 >
                   <span>
-                    <span class="block font-medium">Read receipts</span>
+                    <span class="block font-medium">{{ i18n.t('settings.readReceipts') }}</span>
                     <span class="block text-xs text-on-surface-variant">
-                      Symmetric: when off, you neither send nor see read receipts.
+                      {{ i18n.t('settings.readReceiptsHint') }}
                     </span>
                   </span>
                   <input
@@ -144,13 +157,52 @@ type SettingsTab = 'profile' | 'privacy' | 'sessions';
                 </label>
               </div>
             } @else {
-              <p class="text-sm text-on-surface-variant">Loading privacy preferences…</p>
+              <p class="text-sm text-on-surface-variant">{{ i18n.t('settings.loadingPrivacy') }}</p>
             }
+          </section>
+        }
+        @case ('appearance') {
+          <section class="m3-card veil-enter flex flex-col gap-6">
+            <div>
+              <h2 class="text-lg font-semibold">{{ i18n.t('settings.paletteTitle') }}</h2>
+              <p class="mt-1 text-sm text-on-surface-variant">
+                {{ i18n.t('settings.paletteSubtitle') }}
+              </p>
+              <div
+                class="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3"
+                role="radiogroup"
+                [attr.aria-label]="i18n.t('settings.paletteTitle')"
+              >
+                @for (option of palettes; track option.id) {
+                  <button
+                    type="button"
+                    role="radio"
+                    [attr.aria-checked]="theme.palette() === option.id"
+                    [class]="
+                      'flex cursor-pointer items-center gap-3 rounded-2xl border p-3 text-left text-sm font-medium transition duration-150 motion-safe:active:scale-[0.98] ' +
+                      (theme.palette() === option.id
+                        ? 'border-primary bg-secondary-container text-on-secondary-container'
+                        : 'border-outline-variant/60 bg-surface-low text-on-surface hover:border-outline')
+                    "
+                    (click)="theme.setPalette(option.id)"
+                  >
+                    <span
+                      class="size-6 shrink-0 rounded-full border border-outline-variant/60"
+                      [style.background-color]="
+                        theme.resolved() === 'dark' ? option.swatchDark : option.swatchLight
+                      "
+                      aria-hidden="true"
+                    ></span>
+                    <span class="truncate">{{ paletteLabel(option.id) }}</span>
+                  </button>
+                }
+              </div>
+            </div>
 
             <div class="border-t border-outline-variant/60 pt-5">
-              <h2 class="text-lg font-semibold">Appearance</h2>
+              <h2 class="text-lg font-semibold">{{ i18n.t('settings.appearanceTitle') }}</h2>
               <p class="mt-1 text-sm text-on-surface-variant">
-                Choose Light, Dark, or follow your system theme.
+                {{ i18n.t('settings.appearanceSubtitle') }}
               </p>
               <div class="mt-3 inline-flex flex-wrap gap-2" role="group" aria-label="Color theme">
                 @for (option of themeOptions; track option.value) {
@@ -158,6 +210,28 @@ type SettingsTab = 'profile' | 'privacy' | 'sessions';
                     type="button"
                     [class]="theme.mode() === option.value ? 'm3-btn-filled' : 'm3-btn-outlined'"
                     (click)="theme.setMode(option.value)"
+                  >
+                    {{ themeLabel(option.value) }}
+                  </button>
+                }
+              </div>
+            </div>
+
+            <div class="border-t border-outline-variant/60 pt-5">
+              <h2 class="text-lg font-semibold">{{ i18n.t('settings.languageTitle') }}</h2>
+              <p class="mt-1 text-sm text-on-surface-variant">
+                {{ i18n.t('settings.languageSubtitle') }}
+              </p>
+              <div
+                class="mt-3 inline-flex flex-wrap gap-2"
+                role="group"
+                [attr.aria-label]="i18n.t('nav.language')"
+              >
+                @for (option of languageOptions; track option.value) {
+                  <button
+                    type="button"
+                    [class]="i18n.locale() === option.value ? 'm3-btn-filled' : 'm3-btn-outlined'"
+                    (click)="i18n.setLocale(option.value)"
                   >
                     {{ option.label }}
                   </button>
@@ -167,7 +241,9 @@ type SettingsTab = 'profile' | 'privacy' | 'sessions';
           </section>
         }
         @case ('sessions') {
-          <app-sessions-panel />
+          <div class="veil-enter">
+            <app-sessions-panel />
+          </div>
         }
       }
     </div>
@@ -176,16 +252,36 @@ type SettingsTab = 'profile' | 'privacy' | 'sessions';
 export class SettingsPage {
   protected readonly social = inject(SocialStore);
   protected readonly theme = inject(ThemeService);
+  protected readonly i18n = inject(I18nService);
 
   protected readonly tab = signal<SettingsTab>('profile');
   protected readonly busy = signal(false);
   protected readonly error = signal('');
 
-  protected readonly themeOptions: { value: ThemeMode; label: string }[] = [
-    { value: 'system', label: 'System' },
-    { value: 'light', label: 'Light' },
-    { value: 'dark', label: 'Dark' },
+  protected readonly palettes = THEME_PALETTES;
+
+  protected readonly themeOptions: { value: ThemeMode }[] = [
+    { value: 'system' },
+    { value: 'schedule' },
+    { value: 'light' },
+    { value: 'dark' },
   ];
+
+  protected readonly languageOptions: { value: Locale; label: string }[] = [
+    { value: 'en', label: 'English' },
+    { value: 'vi', label: 'Tiếng Việt' },
+  ];
+
+  protected themeLabel(mode: ThemeMode): string {
+    if (mode === 'light') return this.i18n.t('settings.themeLight');
+    if (mode === 'dark') return this.i18n.t('settings.themeDark');
+    if (mode === 'schedule') return this.i18n.t('settings.themeSchedule');
+    return this.i18n.t('settings.themeSystem');
+  }
+
+  protected paletteLabel(id: ThemePalette): string {
+    return this.i18n.t(`settings.palette.${id}` as TranslationKey);
+  }
 
   protected tabClass(target: SettingsTab): string {
     return (

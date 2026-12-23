@@ -3,6 +3,7 @@ import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { accountError } from '../account/account-api';
 import { ChatStore } from '../chat/chat-store';
+import { I18nService } from '../core/i18n/i18n';
 import { UserAvatar } from '../core/user-avatar';
 import { SocialApi, UserSearchResult } from './social-api';
 import { SocialStore } from './social-store';
@@ -15,14 +16,14 @@ type FriendsTab = 'friends' | 'requests' | 'search' | 'blocked';
     <div class="mx-auto flex h-full w-full max-w-4xl flex-col gap-5 px-4 py-6 sm:px-6">
       <header class="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 class="text-2xl font-bold tracking-tight">Friends</h1>
+          <h1 class="text-2xl font-bold tracking-tight">{{ i18n.t('friends.title') }}</h1>
           <p class="text-sm text-on-surface-variant">
-            Manage friends, incoming requests, discovery, and blocked accounts.
+            {{ i18n.t('friends.subtitle') }}
           </p>
         </div>
         <button type="button" class="m3-btn-tonal" [disabled]="busy()" (click)="refresh()">
           <span class="material-symbols-rounded" aria-hidden="true">refresh</span>
-          Refresh
+          {{ i18n.t('common.refresh') }}
         </button>
       </header>
 
@@ -38,7 +39,7 @@ type FriendsTab = 'friends' | 'requests' | 'search' | 'blocked';
           [class]="tabClass('friends')"
           (click)="tab.set('friends')"
         >
-          Friends ({{ store.friends().length }})
+          {{ i18n.t('friends.tabFriends', { count: store.friends().length }) }}
         </button>
         <button
           type="button"
@@ -47,7 +48,7 @@ type FriendsTab = 'friends' | 'requests' | 'search' | 'blocked';
           [class]="tabClass('requests')"
           (click)="tab.set('requests')"
         >
-          Requests
+          {{ i18n.t('friends.tabRequests') }}
           @if (store.pendingRequestCount() > 0) {
             <span
               class="ml-1 rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-on-primary"
@@ -63,7 +64,7 @@ type FriendsTab = 'friends' | 'requests' | 'search' | 'blocked';
           [class]="tabClass('search')"
           (click)="tab.set('search')"
         >
-          Find people
+          {{ i18n.t('friends.tabFind') }}
         </button>
         <button
           type="button"
@@ -72,7 +73,7 @@ type FriendsTab = 'friends' | 'requests' | 'search' | 'blocked';
           [class]="tabClass('blocked')"
           (click)="tab.set('blocked')"
         >
-          Blocked ({{ store.blockedUsers().length }})
+          {{ i18n.t('friends.tabBlocked', { count: store.blockedUsers().length }) }}
         </button>
       </div>
 
@@ -85,7 +86,7 @@ type FriendsTab = 'friends' | 'requests' | 'search' | 'blocked';
 
       @switch (tab()) {
         @case ('friends') {
-          <section aria-label="Friends list" class="flex flex-col gap-3">
+          <section aria-label="Friends list" class="veil-enter flex flex-col gap-3">
             @for (friend of sortedFriends(); track friend.id) {
               <article class="m3-surface-card flex flex-wrap items-center justify-between gap-3">
                 <div class="flex min-w-0 items-center gap-3">
@@ -113,7 +114,7 @@ type FriendsTab = 'friends' | 'requests' | 'search' | 'blocked';
                     (click)="openChat(friend.id)"
                   >
                     <span class="material-symbols-rounded" aria-hidden="true">chat</span>
-                    Message
+                    {{ i18n.t('friends.message') }}
                   </button>
                   <button
                     type="button"
@@ -121,7 +122,7 @@ type FriendsTab = 'friends' | 'requests' | 'search' | 'blocked';
                     [disabled]="busy()"
                     (click)="askAction('remove', friend.id, friend.displayName, confirmDialog)"
                   >
-                    Remove
+                    {{ i18n.t('common.remove') }}
                   </button>
                   <button
                     type="button"
@@ -129,26 +130,24 @@ type FriendsTab = 'friends' | 'requests' | 'search' | 'blocked';
                     [disabled]="busy()"
                     (click)="askAction('block', friend.id, friend.displayName, confirmDialog)"
                   >
-                    Block
+                    {{ i18n.t('common.block') }}
                   </button>
                 </div>
               </article>
             } @empty {
               <div class="m3-surface-card py-10 text-center text-on-surface-variant">
-                <p class="font-medium">No friends yet.</p>
-                <p class="mt-1 text-sm">
-                  Switch to Find people to search by username or display name.
-                </p>
+                <p class="font-medium">{{ i18n.t('friends.noFriends') }}</p>
+                <p class="mt-1 text-sm">{{ i18n.t('friends.noFriendsHint') }}</p>
               </div>
             }
           </section>
         }
 
         @case ('requests') {
-          <div class="grid gap-6 md:grid-cols-2">
+          <div class="veil-enter grid gap-6 md:grid-cols-2">
             <section aria-label="Incoming friend requests" class="flex flex-col gap-3">
               <h2 class="text-base font-semibold">
-                Incoming ({{ store.incomingRequests().length }})
+                {{ i18n.t('friends.incoming', { count: store.incomingRequests().length }) }}
               </h2>
               @for (req of store.incomingRequests(); track req.id) {
                 <article class="m3-surface-card flex flex-col gap-3">
@@ -172,7 +171,7 @@ type FriendsTab = 'friends' | 'requests' | 'search' | 'blocked';
                       [disabled]="busy()"
                       (click)="accept(req.id)"
                     >
-                      Accept
+                      {{ i18n.t('friends.accept') }}
                     </button>
                     <button
                       type="button"
@@ -180,17 +179,21 @@ type FriendsTab = 'friends' | 'requests' | 'search' | 'blocked';
                       [disabled]="busy()"
                       (click)="reject(req.id)"
                     >
-                      Decline
+                      {{ i18n.t('friends.decline') }}
                     </button>
                   </div>
                 </article>
               } @empty {
-                <p class="m3-surface-card text-sm text-on-surface-variant">No incoming requests.</p>
+                <p class="m3-surface-card text-sm text-on-surface-variant">
+                  {{ i18n.t('friends.noIncoming') }}
+                </p>
               }
             </section>
 
             <section aria-label="Outgoing friend requests" class="flex flex-col gap-3">
-              <h2 class="text-base font-semibold">Sent ({{ store.outgoingRequests().length }})</h2>
+              <h2 class="text-base font-semibold">
+                {{ i18n.t('friends.sent', { count: store.outgoingRequests().length }) }}
+              </h2>
               @for (req of store.outgoingRequests(); track req.id) {
                 <article class="m3-surface-card flex items-center justify-between gap-3">
                   <div class="flex min-w-0 items-center gap-3">
@@ -212,12 +215,12 @@ type FriendsTab = 'friends' | 'requests' | 'search' | 'blocked';
                     [disabled]="busy()"
                     (click)="cancel(req.id)"
                   >
-                    Cancel
+                    {{ i18n.t('common.cancel') }}
                   </button>
                 </article>
               } @empty {
                 <p class="m3-surface-card text-sm text-on-surface-variant">
-                  No pending sent requests.
+                  {{ i18n.t('friends.noSent') }}
                 </p>
               }
             </section>
@@ -225,20 +228,20 @@ type FriendsTab = 'friends' | 'requests' | 'search' | 'blocked';
         }
 
         @case ('search') {
-          <section aria-label="Find users" class="flex flex-col gap-4">
+          <section aria-label="Find users" class="veil-enter flex flex-col gap-4">
             <form class="flex flex-wrap gap-2" (submit)="runSearch($event)">
               <label for="user-search" class="sr-only">Search by username or display name</label>
               <input
                 id="user-search"
                 type="search"
                 class="m3-input flex-1 min-w-52"
-                placeholder="Search by username or display name (min 2 characters)…"
+                [placeholder]="i18n.t('friends.searchPlaceholder')"
                 [value]="searchQuery()"
                 (input)="onSearchInput($event)"
               />
               <button type="submit" class="m3-btn-filled" [disabled]="searching()">
                 <span class="material-symbols-rounded" aria-hidden="true">search</span>
-                Search
+                {{ i18n.t('friends.searchButton') }}
               </button>
             </form>
 
@@ -312,7 +315,7 @@ type FriendsTab = 'friends' | 'requests' | 'search' | 'blocked';
             } @empty {
               @if (hasSearched()) {
                 <p class="m3-surface-card text-sm text-on-surface-variant">
-                  No matching discoverable users found.
+                  {{ i18n.t('friends.noSearchResults') }}
                 </p>
               }
             }
@@ -320,7 +323,7 @@ type FriendsTab = 'friends' | 'requests' | 'search' | 'blocked';
         }
 
         @case ('blocked') {
-          <section aria-label="Blocked users" class="flex flex-col gap-3">
+          <section aria-label="Blocked users" class="veil-enter flex flex-col gap-3">
             @for (entry of store.blockedUsers(); track entry.id) {
               <article class="m3-surface-card flex flex-wrap items-center justify-between gap-3">
                 <div class="flex min-w-0 items-center gap-3">
@@ -332,7 +335,12 @@ type FriendsTab = 'friends' | 'requests' | 'search' | 'blocked';
                   <div class="min-w-0">
                     <p class="truncate font-semibold">{{ entry.displayName }}</p>
                     <p class="truncate text-sm text-on-surface-variant">
-                      &#64;{{ entry.username }} · Blocked {{ entry.blockedAt | date: 'mediumDate' }}
+                      &#64;{{ entry.username }} ·
+                      {{
+                        i18n.t('friends.blockedOn', {
+                          date: (entry.blockedAt | date: 'mediumDate') ?? '',
+                        })
+                      }}
                     </p>
                   </div>
                 </div>
@@ -342,11 +350,13 @@ type FriendsTab = 'friends' | 'requests' | 'search' | 'blocked';
                   [disabled]="busy()"
                   (click)="unblock(entry.id)"
                 >
-                  Unblock
+                  {{ i18n.t('common.unblock') }}
                 </button>
               </article>
             } @empty {
-              <p class="m3-surface-card text-sm text-on-surface-variant">No blocked users.</p>
+              <p class="m3-surface-card text-sm text-on-surface-variant">
+                {{ i18n.t('friends.noBlocked') }}
+              </p>
             }
           </section>
         }
@@ -389,6 +399,7 @@ type FriendsTab = 'friends' | 'requests' | 'search' | 'blocked';
 })
 export class FriendsPage {
   protected readonly store = inject(SocialStore);
+  protected readonly i18n = inject(I18nService);
   private readonly api = inject(SocialApi);
   private readonly chat = inject(ChatStore);
   private readonly router = inject(Router);

@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { accountGuard } from './account/auth';
+import { accountGuard, guestGuard } from './account/auth';
 
 export const routes: Routes = [
   {
@@ -71,6 +71,12 @@ export const routes: Routes = [
     canActivate: [accountGuard],
     loadComponent: () => import('./account/sessions-page').then((m) => m.SessionsPage),
   },
-  { path: '', pathMatch: 'full', redirectTo: 'chats' },
-  { path: '**', redirectTo: 'chats' },
+  {
+    path: '',
+    pathMatch: 'full',
+    title: 'Veil — Private, real-time communication',
+    canActivate: [guestGuard],
+    loadComponent: () => import('./landing/landing-page').then((m) => m.LandingPage),
+  },
+  { path: '**', redirectTo: '' },
 ];

@@ -1,0 +1,31 @@
+import { Component, computed, input } from '@angular/core';
+
+@Component({
+  selector: 'app-veil-logo',
+  template: `
+    <svg
+      [class]="sizeClass()"
+      viewBox="0 0 32 32"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+    >
+      <path d="M5 7L16 26L21.5 16.5L13.5 7H5Z" fill="currentColor" fill-opacity="0.45" />
+      <path d="M27 7L16 26L10.5 16.5L18.5 7H27Z" fill="currentColor" />
+    </svg>
+  `,
+})
+export class VeilLogo {
+  readonly size = input<'sm' | 'md' | 'lg'>('md');
+
+  protected readonly sizeClass = computed(() => {
+    switch (this.size()) {
+      case 'sm':
+        return 'size-5 shrink-0';
+      case 'lg':
+        return 'size-8 shrink-0';
+      default:
+        return 'size-6 shrink-0';
+    }
+  });
+}
