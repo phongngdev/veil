@@ -1,0 +1,620 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+
+import '../models/veil_models.dart';
+
+class ApiException implements Exception {
+  const ApiException({
+    required this.statusCode,
+    required this.code,
+    required this.detail,
+  });
+
+  final int statusCode;
+  final String code;
+  final String detail;
+
+  @override
+  String toString() => detail;
+}
+
+class NativeAuthTokens {
+  const NativeAuthTokens({
+    required this.accessToken,
+    required this.refreshToken,
+    required this.expiresIn,
+    required this.sessionId,
+  });
+
+  final String accessToken;
+  final String refreshToken;
+  final int expiresIn;
+  final String sessionId;
+
+  factory NativeAuthTokens.fromJson(Map<String, dynamic> json) =>
+      NativeAuthTokens(
+        accessToken: json['accessToken'] as String,
+        refreshToken: json['refreshToken'] as String,
+        expiresIn: (json['expiresIn'] as num?)?.toInt() ?? 600,
+        sessionId: json['sessionId'] as String,
+      );
+}
+
+class VeilApiClient {
+  VeilApiClient({
+    required String serverUrl,
+    required this.onRefresh,
+    http.Client? httpClient,
+  }) : _serverUrl = normalizeServerUrl(serverUrl),
+       _http = httpClient ?? http.Client();
+
+  String _serverUrl;
+  String? accessToken;
+  final Future<String?> Function() onRefresh;
+  final http.Client _http;
+
+  String get serverUrl => _serverUrl;
+
+  set serverUrl(String value) {
+    _serverUrl = normalizeServerUrl(value);
+  }
+
+  static String defaultServerUrl() {
+    const defined = String.fromEnvironment('VEIL_SERVER_URL');
+    if (defined.isNotEmpty) {
+      return normalizeServerUrl(defined);
+    }
+    if (!kIsWeb && Platform.isAndroid) {
+      return 'http://10.0.2.2:8080';
+    }
+    return 'http://localhost:8080';
+  }
+
+  static String normalizeServerUrl(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return 'http://localhost:8080';
+    return trimmed.replaceAll(RegExp(r'/+$'), '');
+  }
+
+  Uri _uri(String path, [Map<String, String>? query]) {
+    final base = Uri.parse('$_serverUrl$path');
+    if (query == null || query.isEmpty) return base;
+    return base.replace(queryParameters: query);
+  }
+
+  String buildWsUrl(String ticket) {
+    final base = Uri.parse(_serverUrl);
+    final scheme = base.scheme == 'https' ? 'wss' : 'ws';
+    return base
+        .replace(
+          scheme: scheme,
+          path: '/api/v1/ws',
+          queryParameters: {'ticket': ticket},
+        )
+        .toString();
+  }
+
+  Map<String, String> _headers({bool jsonBody = false, String? bearer}) {
+    return {
+      if (jsonBody) 'Content-Type': 'application/json',
+      if (bearer != null) 'Authorization': 'Bearer $bearer',
+    };
+  }
+
+  ApiException _parseError(http.Response response) {
+    try {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) {
+        final code = decoded['code'] as String? ?? 'request_failed';
+        final detail =
+            decoded['detail'] as String? ?? 'Request failed (${response.statusCode}).';
+        return ApiException(
+          statusCode: response.statusCode,
+          code: code,
+          detail: detail,
+        );
+      }
+    } catch (_) {
+      // Fallback below.
+    }
+    return ApiException(
+      statusCode: response.statusCode,
+      code: 'http_${response.statusCode}',
+      detail: 'Request failed (${response.statusCode}).',
+    );
+  }
+
+  Future<http.Response> _sendAuthorized(
+    Future<http.Response> Function(String? token) call,
+  ) async {
+    final response = await call(accessToken);
+    if (response.statusCode != 401) {
+      return response;
+    }
+    final refreshed = await onRefresh();
+    if (refreshed == null) {
+      return response;
+    }
+    return call(refreshed);
+  }
+
+  Future<dynamic> _decodeJsonOrThrow(http.Response response) async {
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw _parseError(response);
+    }
+    if (response.body.isEmpty) return null;
+    return jsonDecode(utf8.decode(response.bodyBytes));
+  }
+
+  // Auth (native)
+  Future<UserProfile> register(
+    String username,
+    String password,
+    String displayName,
+  ) async {
+    final res = await _http.post(
+      _uri('/api/v1/auth/register'),
+      headers: _headers(jsonBody: true),
+      body: jsonEncode({
+        'username': username,
+        'password': password,
+        'displayName': displayName,
+      }),
+    );
+    final data = await _decodeJsonOrThrow(res) as Map<String, dynamic>;
+    return UserProfile.fromJson(data);
+  }
+
+  Future<NativeAuthTokens> loginNative(String username, String password) async {
+    final res = await _http.post(
+      _uri('/api/v1/auth/native/login'),
+      headers: _headers(jsonBody: true),
+      body: jsonEncode({'username': username, 'password': password}),
+    );
+    final data = await _decodeJsonOrThrow(res) as Map<String, dynamic>;
+    return NativeAuthTokens.fromJson(data);
+  }
+
+  Future<NativeAuthTokens> refreshNative(String refreshToken) async {
+    final res = await _http.post(
+      _uri('/api/v1/auth/native/refresh'),
+      headers: _headers(jsonBody: true),
+      body: jsonEncode({'refreshToken': refreshToken}),
+    );
+    final data = await _decodeJsonOrThrow(res) as Map<String, dynamic>;
+    return NativeAuthTokens.fromJson(data);
+  }
+
+  Future<void> logoutNative(String refreshToken) async {
+    await _http.post(
+      _uri('/api/v1/auth/native/logout'),
+      headers: _headers(jsonBody: true),
+      body: jsonEncode({'refreshToken': refreshToken}),
+    );
+  }
+
+  Future<List<SessionInfo>> sessions() async {
+    final res = await _sendAuthorized(
+      (token) => _http.get(_uri('/api/v1/auth/sessions'), headers: _headers(bearer: token)),
+    );
+    final data = await _decodeJsonOrThrow(res) as List<dynamic>;
+    return data
+        .map((e) => SessionInfo.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<void> revokeSession(String sessionId) async {
+    final res = await _sendAuthorized(
+      (token) => _http.delete(
+        _uri('/api/v1/auth/sessions/$sessionId'),
+        headers: _headers(bearer: token),
+      ),
+    );
+    await _decodeJsonOrThrow(res);
+  }
+
+  // Profile, Privacy & Notifications
+  Future<UserProfile> profile() async {
+    final res = await _sendAuthorized(
+      (token) => _http.get(_uri('/api/v1/users/me'), headers: _headers(bearer: token)),
+    );
+    return UserProfile.fromJson(
+      await _decodeJsonOrThrow(res) as Map<String, dynamic>,
+    );
+  }
+
+  Future<UserProfile> updateProfile({
+    String? username,
+    String? displayName,
+  }) async {
+    final body = <String, dynamic>{
+      'username': ?username,
+      'displayName': ?displayName,
+    };
+    final res = await _sendAuthorized(
+      (token) => _http.patch(
+        _uri('/api/v1/users/me'),
+        headers: _headers(jsonBody: true, bearer: token),
+        body: jsonEncode(body),
+      ),
+    );
+    return UserProfile.fromJson(
+      await _decodeJsonOrThrow(res) as Map<String, dynamic>,
+    );
+  }
+
+  Future<PrivacyPreferences> privacy() async {
+    final res = await _sendAuthorized(
+      (token) => _http.get(
+        _uri('/api/v1/users/me/privacy'),
+        headers: _headers(bearer: token),
+      ),
+    );
+    return PrivacyPreferences.fromJson(
+      await _decodeJsonOrThrow(res) as Map<String, dynamic>,
+    );
+  }
+
+  Future<PrivacyPreferences> updatePrivacy(Map<String, dynamic> patch) async {
+    final res = await _sendAuthorized(
+      (token) => _http.patch(
+        _uri('/api/v1/users/me/privacy'),
+        headers: _headers(jsonBody: true, bearer: token),
+        body: jsonEncode(patch),
+      ),
+    );
+    return PrivacyPreferences.fromJson(
+      await _decodeJsonOrThrow(res) as Map<String, dynamic>,
+    );
+  }
+
+  Future<NotificationPreferences> notificationPreferences() async {
+    final res = await _sendAuthorized(
+      (token) => _http.get(
+        _uri('/api/v1/users/me/notifications'),
+        headers: _headers(bearer: token),
+      ),
+    );
+    return NotificationPreferences.fromJson(
+      await _decodeJsonOrThrow(res) as Map<String, dynamic>,
+    );
+  }
+
+  Future<NotificationPreferences> updateNotificationPreferences(
+    Map<String, dynamic> patch,
+  ) async {
+    final res = await _sendAuthorized(
+      (token) => _http.patch(
+        _uri('/api/v1/users/me/notifications'),
+        headers: _headers(jsonBody: true, bearer: token),
+        body: jsonEncode(patch),
+      ),
+    );
+    return NotificationPreferences.fromJson(
+      await _decodeJsonOrThrow(res) as Map<String, dynamic>,
+    );
+  }
+
+  // Social
+  Future<List<FriendView>> friends() async {
+    final res = await _sendAuthorized(
+      (token) =>
+          _http.get(_uri('/api/v1/friends'), headers: _headers(bearer: token)),
+    );
+    final data = await _decodeJsonOrThrow(res) as List<dynamic>;
+    return data
+        .map((e) => FriendView.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<({List<FriendRequestView> incoming, List<FriendRequestView> outgoing})>
+  friendRequests() async {
+    final res = await _sendAuthorized(
+      (token) => _http.get(
+        _uri('/api/v1/friends/requests'),
+        headers: _headers(bearer: token),
+      ),
+    );
+    final data = await _decodeJsonOrThrow(res) as Map<String, dynamic>;
+    final incoming = (data['incoming'] as List<dynamic>? ?? [])
+        .map((e) => FriendRequestView.fromJson(e as Map<String, dynamic>))
+        .toList();
+    final outgoing = (data['outgoing'] as List<dynamic>? ?? [])
+        .map((e) => FriendRequestView.fromJson(e as Map<String, dynamic>))
+        .toList();
+    return (incoming: incoming, outgoing: outgoing);
+  }
+
+  Future<List<UserSearchResult>> searchUsers(String query) async {
+    final res = await _sendAuthorized(
+      (token) => _http.get(
+        _uri('/api/v1/users/search', {'q': query, 'limit': '20'}),
+        headers: _headers(bearer: token),
+      ),
+    );
+    final data = await _decodeJsonOrThrow(res) as List<dynamic>;
+    return data
+        .map((e) => UserSearchResult.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<void> sendFriendRequest(String targetUserId) async {
+    final res = await _sendAuthorized(
+      (token) => _http.post(
+        _uri('/api/v1/friends/requests'),
+        headers: _headers(jsonBody: true, bearer: token),
+        body: jsonEncode({'targetUserId': targetUserId}),
+      ),
+    );
+    await _decodeJsonOrThrow(res);
+  }
+
+  Future<void> acceptRequest(String requestId) async {
+    final res = await _sendAuthorized(
+      (token) => _http.post(
+        _uri('/api/v1/friends/requests/$requestId/accept'),
+        headers: _headers(bearer: token),
+      ),
+    );
+    await _decodeJsonOrThrow(res);
+  }
+
+  Future<void> rejectRequest(String requestId) async {
+    final res = await _sendAuthorized(
+      (token) => _http.post(
+        _uri('/api/v1/friends/requests/$requestId/reject'),
+        headers: _headers(bearer: token),
+      ),
+    );
+    await _decodeJsonOrThrow(res);
+  }
+
+  Future<void> cancelRequest(String requestId) async {
+    final res = await _sendAuthorized(
+      (token) => _http.delete(
+        _uri('/api/v1/friends/requests/$requestId'),
+        headers: _headers(bearer: token),
+      ),
+    );
+    await _decodeJsonOrThrow(res);
+  }
+
+  Future<void> removeFriend(String userId) async {
+    final res = await _sendAuthorized(
+      (token) => _http.delete(
+        _uri('/api/v1/friends/$userId'),
+        headers: _headers(bearer: token),
+      ),
+    );
+    await _decodeJsonOrThrow(res);
+  }
+
+  Future<List<BlockedUserView>> blocks() async {
+    final res = await _sendAuthorized(
+      (token) =>
+          _http.get(_uri('/api/v1/blocks'), headers: _headers(bearer: token)),
+    );
+    final data = await _decodeJsonOrThrow(res) as List<dynamic>;
+    return data
+        .map((e) => BlockedUserView.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<void> blockUser(String userId) async {
+    final res = await _sendAuthorized(
+      (token) => _http.put(
+        _uri('/api/v1/blocks/$userId'),
+        headers: _headers(bearer: token),
+      ),
+    );
+    await _decodeJsonOrThrow(res);
+  }
+
+  Future<void> unblockUser(String userId) async {
+    final res = await _sendAuthorized(
+      (token) => _http.delete(
+        _uri('/api/v1/blocks/$userId'),
+        headers: _headers(bearer: token),
+      ),
+    );
+    await _decodeJsonOrThrow(res);
+  }
+
+  // WebSocket Ticket
+  Future<String> mintWsTicket() async {
+    final res = await _sendAuthorized(
+      (token) => _http.post(
+        _uri('/api/v1/ws/ticket'),
+        headers: _headers(bearer: token),
+      ),
+    );
+    final data = await _decodeJsonOrThrow(res) as Map<String, dynamic>;
+    return data['ticket'] as String;
+  }
+
+  // Conversations & Messaging
+  Future<List<ConversationView>> conversations() async {
+    final res = await _sendAuthorized(
+      (token) => _http.get(
+        _uri('/api/v1/conversations'),
+        headers: _headers(bearer: token),
+      ),
+    );
+    final data = await _decodeJsonOrThrow(res) as List<dynamic>;
+    return data
+        .map((e) => ConversationView.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<ConversationView> openDirect(String peerUserId) async {
+    final res = await _sendAuthorized(
+      (token) => _http.post(
+        _uri('/api/v1/conversations/direct'),
+        headers: _headers(jsonBody: true, bearer: token),
+        body: jsonEncode({'peerUserId': peerUserId}),
+      ),
+    );
+    return ConversationView.fromJson(
+      await _decodeJsonOrThrow(res) as Map<String, dynamic>,
+    );
+  }
+
+  Future<ConversationView> createGroup({
+    required String title,
+    required List<String> memberIds,
+  }) async {
+    final res = await _sendAuthorized(
+      (token) => _http.post(
+        _uri('/api/v1/conversations/groups'),
+        headers: _headers(jsonBody: true, bearer: token),
+        body: jsonEncode({'title': title, 'memberIds': memberIds}),
+      ),
+    );
+    return ConversationView.fromJson(
+      await _decodeJsonOrThrow(res) as Map<String, dynamic>,
+    );
+  }
+
+  Future<ConversationView> joinInvite(String code) async {
+    final normalized = code.trim().split('/').last;
+    final res = await _sendAuthorized(
+      (token) => _http.post(
+        _uri('/api/v1/invites/$normalized/join'),
+        headers: _headers(bearer: token),
+      ),
+    );
+    return ConversationView.fromJson(
+      await _decodeJsonOrThrow(res) as Map<String, dynamic>,
+    );
+  }
+
+  Future<MessagePage> messages(
+    String conversationId, {
+    int? beforeSeq,
+    int? afterSeq,
+    String? updatedSince,
+    int limit = 50,
+  }) async {
+    final query = <String, String>{
+      'limit': limit.toString(),
+      if (beforeSeq != null) 'beforeSeq': beforeSeq.toString(),
+      if (afterSeq != null) 'afterSeq': afterSeq.toString(),
+      'updatedSince': ?updatedSince,
+    };
+    final res = await _sendAuthorized(
+      (token) => _http.get(
+        _uri('/api/v1/conversations/$conversationId/messages', query),
+        headers: _headers(bearer: token),
+      ),
+    );
+    return MessagePage.fromJson(
+      await _decodeJsonOrThrow(res) as Map<String, dynamic>,
+    );
+  }
+
+  Future<void> markRead(String conversationId, int lastReadSeq) async {
+    final res = await _sendAuthorized(
+      (token) => _http.post(
+        _uri('/api/v1/conversations/$conversationId/read'),
+        headers: _headers(jsonBody: true, bearer: token),
+        body: jsonEncode({'lastReadSeq': lastReadSeq}),
+      ),
+    );
+    await _decodeJsonOrThrow(res);
+  }
+
+  Future<MessageView> editMessage(
+    String conversationId,
+    String messageId,
+    String body,
+  ) async {
+    final res = await _sendAuthorized(
+      (token) => _http.patch(
+        _uri('/api/v1/conversations/$conversationId/messages/$messageId'),
+        headers: _headers(jsonBody: true, bearer: token),
+        body: jsonEncode({'body': body}),
+      ),
+    );
+    return MessageView.fromJson(
+      await _decodeJsonOrThrow(res) as Map<String, dynamic>,
+    );
+  }
+
+  Future<void> deleteMessage(String conversationId, String messageId) async {
+    final res = await _sendAuthorized(
+      (token) => _http.delete(
+        _uri('/api/v1/conversations/$conversationId/messages/$messageId'),
+        headers: _headers(bearer: token),
+      ),
+    );
+    await _decodeJsonOrThrow(res);
+  }
+
+  Future<List<ReactionSummaryView>> toggleReaction(
+    String conversationId,
+    String messageId,
+    String emoji,
+  ) async {
+    final res = await _sendAuthorized(
+      (token) => _http.put(
+        _uri(
+          '/api/v1/conversations/$conversationId/messages/$messageId/reactions',
+        ),
+        headers: _headers(jsonBody: true, bearer: token),
+        body: jsonEncode({'emoji': emoji}),
+      ),
+    );
+    final data = await _decodeJsonOrThrow(res) as Map<String, dynamic>;
+    return (data['reactions'] as List<dynamic>? ?? [])
+        .map((e) => ReactionSummaryView.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<bool> updateConversationNotifications(
+    String conversationId,
+    bool muted,
+  ) async {
+    final res = await _sendAuthorized(
+      (token) => _http.patch(
+        _uri('/api/v1/conversations/$conversationId/notifications'),
+        headers: _headers(jsonBody: true, bearer: token),
+        body: jsonEncode({'muted': muted}),
+      ),
+    );
+    final data = await _decodeJsonOrThrow(res) as Map<String, dynamic>;
+    return data['muted'] as bool? ?? muted;
+  }
+
+  Future<AttachmentView> uploadAttachment(
+    String conversationId,
+    String filePath,
+    String fileName,
+  ) async {
+    Future<http.Response> send(String? token) async {
+      final request = http.MultipartRequest(
+        'POST',
+        _uri('/api/v1/conversations/$conversationId/attachments'),
+      );
+      if (token != null) {
+        request.headers['Authorization'] = 'Bearer $token';
+      }
+      request.files.add(
+        await http.MultipartFile.fromPath('file', filePath, filename: fileName),
+      );
+      final streamed = await request.send();
+      return http.Response.fromStream(streamed);
+    }
+
+    final res = await _sendAuthorized(send);
+    return AttachmentView.fromJson(
+      await _decodeJsonOrThrow(res) as Map<String, dynamic>,
+    );
+  }
+
+  void dispose() {
+    _http.close();
+  }
+}

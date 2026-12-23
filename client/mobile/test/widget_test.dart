@@ -1,30 +1,83 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
-
+import 'package:veil/core/secure_store.dart';
 import 'package:veil/main.dart';
+import 'package:veil/models/veil_models.dart';
+import 'package:veil/state/veil_controller.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  testWidgets('renders AuthScreen when signed out and toggles mode & server URL', (
+    tester,
+  ) async {
+    final controller = VeilController(
+      store: MemoryKeyValueStore(),
+      autoRestore: false,
+    );
+    addTearDown(controller.dispose);
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    await tester.pumpWidget(VeilApp(controller: controller));
+    expect(find.text('Sign in to Veil'), findsOneWidget);
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
+    await tester.tap(find.text('Server URL'));
     await tester.pump();
+    expect(find.text('Backend Server URL'), findsOneWidget);
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    await tester.tap(find.text('Create an account'));
+    await tester.pump();
+    expect(find.text('Create your account'), findsOneWidget);
+    expect(find.text('Display name'), findsOneWidget);
+  });
+
+  test('parses M6 MessageView with replyTo, reactions, and ConversationView.muted', () {
+    final conv = ConversationView.fromJson({
+      'id': 'conv-1',
+      'kind': 'direct',
+      'canSend': true,
+      'unreadCount': 2,
+      'lastSeq': 5,
+      'myLastReadSeq': 3,
+      'peerLastDeliveredSeq': 4,
+      'peerLastReadSeq': 2,
+      'muted': true,
+      'updatedAt': '2026-12-23T00:00:00Z',
+    });
+    expect(conv.muted, isTrue);
+
+    final msg = MessageView.fromJson({
+      'id': 'msg-2',
+      'conversationId': 'conv-1',
+      'seq': 2,
+      'senderId': 'bob',
+      'clientMessageId': 'c2',
+      'body': 'Nice!',
+      'createdAt': '2026-12-23T00:00:01Z',
+      'replyTo': {
+        'id': 'msg-1',
+        'senderId': 'alice',
+        'senderDisplayName': 'Alice',
+        'body': 'Hello',
+        'hasAttachments': false,
+        'kind': 'text',
+      },
+      'reactions': [
+        {
+          'emoji': '👍',
+          'userIds': ['alice', 'bob'],
+        },
+      ],
+    });
+    expect(msg.replyTo?.senderDisplayName, 'Alice');
+    expect(msg.replyTo?.body, 'Hello');
+    expect(msg.reactions.single.emoji, '👍');
+    expect(msg.reactions.single.userIds.length, 2);
+
+    final prefs = NotificationPreferences.fromJson({
+      'messagesEnabled': true,
+      'friendRequestsEnabled': false,
+      'callsEnabled': true,
+      'soundEnabled': false,
+      'showPreview': false,
+    });
+    expect(prefs.friendRequestsEnabled, isFalse);
+    expect(prefs.showPreview, isFalse);
   });
 }
