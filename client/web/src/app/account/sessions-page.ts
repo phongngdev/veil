@@ -1,5 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
+import { I18nService } from '../core/i18n/i18n';
 import { AccountApi, accountError, Session } from './account-api';
 import { Auth } from './auth';
 
@@ -8,7 +9,7 @@ import { Auth } from './auth';
   imports: [DatePipe],
   template: `
     <section class="m3-card flex flex-col gap-5">
-      <h2 class="text-xl font-bold tracking-tight">Active sessions</h2>
+      <h2 class="text-xl font-bold tracking-tight">{{ i18n.t('sessions.title') }}</h2>
       @if (error()) {
         <p role="alert" class="m3-error-banner">{{ error() }}</p>
       }
@@ -24,17 +25,25 @@ import { Auth } from './auth';
               <h3 class="font-semibold">
                 {{
                   session.current
-                    ? 'This session'
+                    ? i18n.t('sessions.thisSession')
                     : session.clientType === 'web'
-                      ? 'Web session'
-                      : 'App session'
+                      ? i18n.t('sessions.webSession')
+                      : i18n.t('sessions.appSession')
                 }}
               </h3>
               <p class="text-sm text-on-surface-variant">
-                Signed in {{ session.createdAt | date: 'medium' }}
+                {{
+                  i18n.t('sessions.signedInAt', {
+                    date: (session.createdAt | date: 'medium') ?? '',
+                  })
+                }}
               </p>
               <p class="text-sm text-on-surface-variant">
-                Last refreshed {{ session.lastRefreshedAt | date: 'medium' }}
+                {{
+                  i18n.t('sessions.lastRefreshedAt', {
+                    date: (session.lastRefreshedAt | date: 'medium') ?? '',
+                  })
+                }}
               </p>
               @if (session.current) {
                 <button
@@ -43,7 +52,7 @@ import { Auth } from './auth';
                   [disabled]="busy()"
                   (click)="logout()"
                 >
-                  Sign out
+                  {{ i18n.t('nav.signOut') }}
                 </button>
               } @else {
                 <button
@@ -52,17 +61,17 @@ import { Auth } from './auth';
                   [disabled]="busy()"
                   (click)="ask(session, confirmation)"
                 >
-                  Revoke session
+                  {{ i18n.t('sessions.revokeSession') }}
                 </button>
               }
             </li>
           } @empty {
-            <li class="text-sm text-on-surface-variant">No active sessions.</li>
+            <li class="text-sm text-on-surface-variant">{{ i18n.t('sessions.noSessions') }}</li>
           }
         </ul>
       }
       <button type="button" class="m3-btn-tonal self-start" [disabled]="busy()" (click)="load()">
-        Refresh sessions
+        {{ i18n.t('sessions.refreshSessions') }}
       </button>
       <dialog
         #confirmation
@@ -72,14 +81,16 @@ import { Auth } from './auth';
         class="m3-dialog"
         (click)="onBackdropClick($event, confirmation)"
       >
-        <h3 id="revoke-heading" class="text-lg font-semibold">Revoke this session?</h3>
+        <h3 id="revoke-heading" class="text-lg font-semibold">
+          {{ i18n.t('sessions.revokeConfirmTitle') }}
+        </h3>
         <p id="revoke-description" class="my-3 text-sm text-on-surface-variant">
-          Veil will sign out on that browser or device.
+          {{ i18n.t('sessions.revokeConfirmBody') }}
         </p>
         <form method="dialog" class="mt-4 flex flex-wrap justify-end gap-2">
-          <button class="m3-btn-text" type="submit" autofocus>Cancel</button>
+          <button class="m3-btn-text" type="submit" autofocus>{{ i18n.t('common.cancel') }}</button>
           <button type="button" class="m3-btn-danger" (click)="revoke(confirmation)">
-            Revoke session
+            {{ i18n.t('sessions.revokeSession') }}
           </button>
         </form>
       </dialog>
@@ -87,6 +98,7 @@ import { Auth } from './auth';
   `,
 })
 export class SessionsPage {
+  protected readonly i18n = inject(I18nService);
   private readonly api = inject(AccountApi);
   private readonly auth = inject(Auth);
   protected readonly sessions = signal<Session[] | null>(null);
@@ -119,7 +131,7 @@ export class SessionsPage {
       this.sessions.update(
         (entries) => entries?.filter((entry) => entry.id !== session.id) ?? null,
       );
-      this.status.set('Session revoked.');
+      this.status.set(this.i18n.t('sessions.revoked'));
     });
   }
 

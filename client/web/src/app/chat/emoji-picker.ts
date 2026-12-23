@@ -1,4 +1,6 @@
-import { Component, computed, output, signal } from '@angular/core';
+import { Component, computed, inject, output, signal } from '@angular/core';
+import { TranslationKey } from '../core/i18n/en';
+import { I18nService } from '../core/i18n/i18n';
 import { ALL_EMOJI_ITEMS, EMOJI_CATEGORIES, EmojiCategoryId, EmojiItem } from './emoji-data';
 
 const RECENT_KEY = 'veil-recent-emojis';
@@ -29,7 +31,7 @@ function saveRecentEmojis(items: string[]): void {
   template: `
     <div
       role="dialog"
-      aria-label="Emoji picker"
+      [attr.aria-label]="i18n.t('emoji.pickerLabel')"
       class="veil-pop flex w-[min(21rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-3xl border border-outline-variant/60 bg-surface-high shadow-xl"
       (click)="$event.stopPropagation()"
     >
@@ -37,8 +39,8 @@ function saveRecentEmojis(items: string[]): void {
         <input
           type="search"
           class="m3-input py-2 text-xs"
-          placeholder="Search emoji…"
-          aria-label="Search emoji"
+          [placeholder]="i18n.t('emoji.searchPlaceholder')"
+          [attr.aria-label]="i18n.t('emoji.searchLabel')"
           [value]="query()"
           (input)="query.set($any($event.target).value)"
           (keydown.escape)="closed.emit()"
@@ -48,15 +50,15 @@ function saveRecentEmojis(items: string[]): void {
       @if (!query().trim()) {
         <div
           role="tablist"
-          aria-label="Emoji categories"
+          [attr.aria-label]="i18n.t('emoji.categoriesLabel')"
           class="flex items-center gap-0.5 overflow-x-auto border-b border-outline-variant/50 px-2 pb-2"
         >
           @if (recent().length > 0) {
             <button
               type="button"
               role="tab"
-              aria-label="Recently used"
-              title="Recently used"
+              [attr.aria-label]="i18n.t('emoji.recent')"
+              [title]="i18n.t('emoji.recent')"
               [attr.aria-selected]="activeCategory() === 'recent'"
               [class]="tabClass('recent')"
               (click)="activeCategory.set('recent')"
@@ -70,8 +72,8 @@ function saveRecentEmojis(items: string[]): void {
             <button
               type="button"
               role="tab"
-              [attr.aria-label]="cat.label"
-              [title]="cat.label"
+              [attr.aria-label]="categoryLabel(cat.id)"
+              [title]="categoryLabel(cat.id)"
               [attr.aria-selected]="activeCategory() === cat.id"
               [class]="tabClass(cat.id)"
               (click)="activeCategory.set(cat.id)"
@@ -97,7 +99,7 @@ function saveRecentEmojis(items: string[]): void {
           </button>
         } @empty {
           <p class="col-span-8 py-12 text-center text-xs text-on-surface-variant">
-            No emojis found
+            {{ i18n.t('emoji.empty') }}
           </p>
         }
       </div>
@@ -105,6 +107,7 @@ function saveRecentEmojis(items: string[]): void {
   `,
 })
 export class EmojiPicker {
+  protected readonly i18n = inject(I18nService);
   readonly emojiSelect = output<string>();
   readonly closed = output<void>();
 
@@ -114,6 +117,10 @@ export class EmojiPicker {
   protected readonly activeCategory = signal<EmojiCategoryId>('smileys');
 
   private readonly byChar = new Map(ALL_EMOJI_ITEMS.map((item) => [item.char, item]));
+
+  protected categoryLabel(id: Exclude<EmojiCategoryId, 'recent'>): string {
+    return this.i18n.t(`emoji.${id}` as TranslationKey);
+  }
 
   protected readonly visibleItems = computed<EmojiItem[]>(() => {
     const q = this.query().trim().toLowerCase();

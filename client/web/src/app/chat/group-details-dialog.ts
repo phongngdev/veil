@@ -11,6 +11,7 @@ import {
 } from '@angular/core';
 import QRCode from 'qrcode';
 import { accountError } from '../account/account-api';
+import { I18nService } from '../core/i18n/i18n';
 import { UserAvatar } from '../core/user-avatar';
 import { SocialStore } from '../social/social-store';
 import { ChatApi, ConversationView, GroupInviteView, GroupMemberView } from './chat-api';
@@ -33,19 +34,19 @@ const FIXED_INVITE_HOURS = 720;
       <div class="flex items-center justify-between gap-2">
         <div class="min-w-0">
           <h2 id="group-details-title" class="truncate text-lg font-semibold">
-            {{ conv.title || 'Group details' }}
+            {{ conv.title || i18n.t('group.detailsTitle') }}
           </h2>
           <p class="text-xs text-on-surface-variant">
-            {{ conv.memberCount ?? members().length }} members
+            {{ i18n.t('chat.membersCount', { count: conv.memberCount ?? members().length }) }}
             @if (conv.dissolvedAt) {
-              · Dissolved (read-only)
+              · {{ i18n.t('chat.dissolvedBadge') }}
             }
           </p>
         </div>
         <button
           type="button"
           class="m3-icon-btn"
-          aria-label="Close group details"
+          [attr.aria-label]="i18n.t('group.closeDetails')"
           (click)="dialogEl.close()"
         >
           <span class="material-symbols-rounded" aria-hidden="true">close</span>
@@ -60,7 +61,7 @@ const FIXED_INVITE_HOURS = 720;
           [class]="tab() === 'members' ? 'm3-btn-tonal' : 'm3-btn-text'"
           (click)="tab.set('members')"
         >
-          Members &amp; Settings
+          {{ i18n.t('group.membersTab') }}
         </button>
         @if (canViewInvites()) {
           <button
@@ -70,7 +71,7 @@ const FIXED_INVITE_HOURS = 720;
             [class]="tab() === 'invites' ? 'm3-btn-tonal' : 'm3-btn-text'"
             (click)="openInvitesTab()"
           >
-            Invite Link &amp; QR
+            {{ i18n.t('group.invitesTab') }}
           </button>
         }
       </div>
@@ -93,7 +94,7 @@ const FIXED_INVITE_HOURS = 720;
                 for="edit-group-title"
                 class="text-xs font-semibold tracking-wide text-on-surface-variant uppercase"
               >
-                Group settings
+                {{ i18n.t('group.groupSettings') }}
               </label>
               <input
                 id="edit-group-title"
@@ -104,7 +105,7 @@ const FIXED_INVITE_HOURS = 720;
                 (input)="editTitle.set($any($event.target).value)"
               />
               <label class="flex cursor-pointer items-center justify-between gap-3 text-sm">
-                <span>Allow members to invite friends</span>
+                <span>{{ i18n.t('group.allowMemberInvite') }}</span>
                 <input
                   type="checkbox"
                   class="size-4 accent-primary"
@@ -113,7 +114,7 @@ const FIXED_INVITE_HOURS = 720;
                 />
               </label>
               <label class="flex cursor-pointer items-center justify-between gap-3 text-sm">
-                <span>Enable invite links &amp; QR code</span>
+                <span>{{ i18n.t('group.enableInviteLinks') }}</span>
                 <input
                   type="checkbox"
                   class="size-4 accent-primary"
@@ -127,7 +128,7 @@ const FIXED_INVITE_HOURS = 720;
                   class="m3-btn-tonal"
                   [disabled]="busy() || !editTitle().trim()"
                 >
-                  Save settings
+                  {{ i18n.t('group.saveSettings') }}
                 </button>
               </div>
             </form>
@@ -142,7 +143,7 @@ const FIXED_INVITE_HOURS = 720;
                 [value]="selectedFriendId()"
                 (change)="selectedFriendId.set($any($event.target).value)"
               >
-                <option value="">Invite a friend to this group…</option>
+                <option value="">{{ i18n.t('group.inviteFriendPlaceholder') }}</option>
                 @for (friend of invitableFriends(); track friend.id) {
                   <option [value]="friend.id">
                     {{ friend.displayName }} (&#64;{{ friend.username }})
@@ -154,14 +155,14 @@ const FIXED_INVITE_HOURS = 720;
                 class="m3-btn-filled shrink-0"
                 [disabled]="busy() || !selectedFriendId()"
               >
-                Add
+                {{ i18n.t('common.add') }}
               </button>
             </form>
           }
 
           <div class="flex flex-col gap-1.5">
             <h3 class="text-xs font-semibold tracking-wide text-on-surface-variant uppercase">
-              Members
+              {{ i18n.t('group.membersHeading') }}
             </h3>
             @for (member of members(); track member.userId) {
               <div
@@ -240,7 +241,7 @@ const FIXED_INVITE_HOURS = 720;
                   [disabled]="busy()"
                   (click)="showOwnerLeaveWarning.set(true)"
                 >
-                  Leave group
+                  {{ i18n.t('group.leaveGroup') }}
                 </button>
               } @else {
                 <div class="rounded-2xl border border-error/50 bg-error-container/40 p-3.5 text-sm">
@@ -263,7 +264,7 @@ const FIXED_INVITE_HOURS = 720;
                       [disabled]="busy()"
                       (click)="leaveGroup(true, dialogEl)"
                     >
-                      Dissolve group
+                      {{ i18n.t('group.dissolveGroup') }}
                     </button>
                   </div>
                 </div>
@@ -276,7 +277,9 @@ const FIXED_INVITE_HOURS = 720;
                 (click)="leaveGroup(conv.myRole === 'owner' && !conv.dissolvedAt, dialogEl)"
               >
                 {{
-                  conv.myRole === 'owner' && !conv.dissolvedAt ? 'Dissolve group' : 'Leave group'
+                  conv.myRole === 'owner' && !conv.dissolvedAt
+                    ? i18n.t('group.dissolveGroup')
+                    : i18n.t('group.leaveGroup')
                 }}
               </button>
             }
@@ -378,6 +381,7 @@ const FIXED_INVITE_HOURS = 720;
 })
 export class GroupDetailsDialog {
   protected readonly chat = inject(ChatStore);
+  protected readonly i18n = inject(I18nService);
   private readonly api = inject(ChatApi);
   private readonly social = inject(SocialStore);
 

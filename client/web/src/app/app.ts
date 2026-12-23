@@ -4,6 +4,7 @@ import { AccountApi } from './account/account-api';
 import { Auth } from './account/auth';
 import { CallOverlay } from './call/call-overlay';
 import { ChatStore, IncomingMessageToast } from './chat/chat-store';
+import { I18nService } from './core/i18n/i18n';
 import { PresenceTracker } from './core/presence-tracker';
 import { ThemeService } from './core/theme';
 import { UserAvatar } from './core/user-avatar';
@@ -23,6 +24,7 @@ export class App {
   protected readonly auth = inject(Auth);
   protected readonly account = inject(AccountApi);
   protected readonly theme = inject(ThemeService);
+  protected readonly i18n = inject(I18nService);
   protected readonly social = inject(SocialStore);
   protected readonly chat = inject(ChatStore);
   protected readonly presence = inject(PresenceTracker);
@@ -34,24 +36,24 @@ export class App {
   protected readonly statusText = computed(() => {
     switch (this.presence.effectiveStatus()) {
       case 'online':
-        return 'Online';
+        return this.i18n.t('nav.online');
       case 'away':
-        return 'Away';
+        return this.i18n.t('nav.away');
       default:
-        return 'Offline';
+        return this.i18n.t('nav.offline');
     }
   });
 
-  protected readonly shortcuts = [
-    { keys: 'Alt + 1', action: 'Open Chats' },
-    { keys: 'Alt + 2', action: 'Open Friends' },
-    { keys: 'Alt + 3', action: 'Open Groups' },
-    { keys: 'Alt + ,', action: 'Open Settings' },
-    { keys: 'Ctrl + /  or  ?', action: 'Keyboard shortcuts' },
-    { keys: 'Enter', action: 'Send message' },
-    { keys: 'Shift + Enter', action: 'New line in composer' },
-    { keys: 'Esc', action: 'Close menu or dialog' },
-  ];
+  protected readonly shortcuts = computed(() => [
+    { keys: 'Alt + 1', action: this.i18n.t('shortcuts.openChats') },
+    { keys: 'Alt + 2', action: this.i18n.t('shortcuts.openFriends') },
+    { keys: 'Alt + 3', action: this.i18n.t('shortcuts.openGroups') },
+    { keys: 'Alt + ,', action: this.i18n.t('shortcuts.openSettings') },
+    { keys: 'Ctrl + /  or  ?', action: this.i18n.t('shortcuts.openShortcuts') },
+    { keys: 'Enter', action: this.i18n.t('shortcuts.sendMessage') },
+    { keys: 'Shift + Enter', action: this.i18n.t('shortcuts.newLine') },
+    { keys: 'Esc', action: this.i18n.t('shortcuts.closeOverlay') },
+  ]);
 
   constructor() {
     effect(() => {

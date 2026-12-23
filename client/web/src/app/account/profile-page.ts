@@ -1,6 +1,7 @@
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { form, FormField, required } from '@angular/forms/signals';
 import { AvatarCache } from '../core/avatar-cache';
+import { I18nService } from '../core/i18n/i18n';
 import { AccountApi, accountError } from './account-api';
 
 @Component({
@@ -8,7 +9,7 @@ import { AccountApi, accountError } from './account-api';
   imports: [FormField],
   template: `
     <section class="m3-card flex flex-col gap-5">
-      <h2 class="text-xl font-bold tracking-tight">Profile</h2>
+      <h2 class="text-xl font-bold tracking-tight">{{ i18n.t('profile.title') }}</h2>
       @if (error()) {
         <p role="alert" class="m3-error-banner">{{ error() }}</p>
       }
@@ -25,7 +26,9 @@ import { AccountApi, accountError } from './account-api';
           (submit)="save($event)"
         >
           <div class="flex flex-col gap-1.5">
-            <label for="profile-name" class="text-sm font-medium">Display name</label>
+            <label for="profile-name" class="text-sm font-medium">{{
+              i18n.t('profile.displayName')
+            }}</label>
             <input
               id="profile-name"
               class="m3-input"
@@ -34,7 +37,9 @@ import { AccountApi, accountError } from './account-api';
             />
           </div>
           <div class="flex flex-col gap-1.5">
-            <label for="profile-username" class="text-sm font-medium">Username</label>
+            <label for="profile-username" class="text-sm font-medium">{{
+              i18n.t('profile.username')
+            }}</label>
             <input
               id="profile-username"
               class="m3-input"
@@ -46,11 +51,11 @@ import { AccountApi, accountError } from './account-api';
               [formField]="fields.username"
             />
             <p class="text-xs text-on-surface-variant" id="profile-username-hint">
-              3–32 letters, numbers or underscores. Use this username to sign in.
+              {{ i18n.t('profile.usernameHint') }}
             </p>
           </div>
           <button type="submit" class="m3-btn-filled self-start" [disabled]="busy()">
-            Save profile
+            {{ i18n.t('profile.saveProfile') }}
           </button>
         </form>
 
@@ -61,7 +66,9 @@ import { AccountApi, accountError } from './account-api';
           enctype="multipart/form-data"
           (submit)="upload($event, file)"
         >
-          <h3 id="avatar-heading" class="text-base font-semibold">Avatar</h3>
+          <h3 id="avatar-heading" class="text-base font-semibold">
+            {{ i18n.t('profile.avatar') }}
+          </h3>
           @if (avatar()) {
             <img
               class="size-24 rounded-full object-cover"
@@ -71,7 +78,9 @@ import { AccountApi, accountError } from './account-api';
               height="96"
             />
           }
-          <label for="avatar" class="text-sm font-medium">Choose an image</label>
+          <label for="avatar" class="text-sm font-medium">{{
+            i18n.t('profile.chooseImage')
+          }}</label>
           <input
             #file
             id="avatar"
@@ -83,24 +92,29 @@ import { AccountApi, accountError } from './account-api';
             required
           />
           <p class="text-xs text-on-surface-variant" id="avatar-hint">
-            PNG or JPEG, up to 2 MiB and 2048 × 2048 pixels.
+            {{ i18n.t('profile.avatarHint') }}
           </p>
           <div class="flex flex-wrap gap-2">
-            <button type="submit" class="m3-btn-filled" [disabled]="busy()">Upload avatar</button>
+            <button type="submit" class="m3-btn-filled" [disabled]="busy()">
+              {{ i18n.t('profile.uploadAvatar') }}
+            </button>
             @if (hasAvatar()) {
               <button type="button" class="m3-btn-outlined" [disabled]="busy()" (click)="remove()">
-                Remove avatar
+                {{ i18n.t('profile.removeAvatar') }}
               </button>
             }
           </div>
         </form>
       } @else if (!busy()) {
-        <button type="button" class="m3-btn-tonal self-start" (click)="load()">Try again</button>
+        <button type="button" class="m3-btn-tonal self-start" (click)="load()">
+          {{ i18n.t('common.tryAgain') }}
+        </button>
       }
     </section>
   `,
 })
 export class ProfilePage {
+  protected readonly i18n = inject(I18nService);
   private readonly api = inject(AccountApi);
   private readonly avatars = inject(AvatarCache);
   private readonly destroy = inject(DestroyRef);
@@ -138,7 +152,7 @@ export class ProfilePage {
     return this.work('Could not save your profile.', async () => {
       const profile = await this.api.update(this.model());
       this.model.set({ username: profile.username, displayName: profile.displayName });
-      this.status.set('Profile saved.');
+      this.status.set(this.i18n.t('profile.saved'));
     });
   }
 
@@ -152,7 +166,7 @@ export class ProfilePage {
       input.value = '';
       if (this.userId()) this.avatars.invalidate(this.userId()!);
       await this.loadAvatar();
-      this.status.set('Avatar updated.');
+      this.status.set(this.i18n.t('profile.avatarUpdated'));
     });
   }
 
@@ -162,7 +176,7 @@ export class ProfilePage {
       this.hasAvatar.set(false);
       if (this.userId()) this.avatars.invalidate(this.userId()!);
       this.replaceAvatar(null);
-      this.status.set('Avatar removed.');
+      this.status.set(this.i18n.t('profile.avatarRemoved'));
     });
   }
 

@@ -13,6 +13,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { accountError } from '../account/account-api';
 import { CallStore } from '../call/call-store';
 import { AttachmentCache } from '../core/attachment-cache';
+import { I18nService } from '../core/i18n/i18n';
 import { UserAvatar } from '../core/user-avatar';
 import { WsClient } from '../core/ws-client';
 import { SocialStore } from '../social/social-store';
@@ -51,50 +52,52 @@ import { JoinGroupDialog } from './join-group-dialog';
           class="flex items-center justify-between gap-2 border-b border-outline-variant/50 px-4 py-3.5"
         >
           <h1 class="text-xl font-bold tracking-tight">
-            {{ mode() === 'group' ? 'Groups' : 'Chats' }}
+            {{ mode() === 'group' ? i18n.t('chat.groupsTitle') : i18n.t('chat.chatsTitle') }}
           </h1>
           @if (mode() === 'group') {
             <div class="flex items-center gap-1.5">
               <button
                 type="button"
                 class="m3-btn-tonal"
-                aria-label="Join a group"
+                [attr.aria-label]="i18n.t('chat.joinGroupButton')"
                 (click)="joinGroupDialog()?.open()"
               >
                 <span class="material-symbols-rounded" aria-hidden="true">link</span>
-                Join
+                {{ i18n.t('chat.join') }}
               </button>
               <button
                 type="button"
                 class="m3-btn-filled"
-                aria-label="Create new group"
+                [attr.aria-label]="i18n.t('chat.newGroupButton')"
                 (click)="createGroupDialog()?.open()"
               >
                 <span class="material-symbols-rounded" aria-hidden="true">group_add</span>
-                New
+                {{ i18n.t('chat.newGroup') }}
               </button>
             </div>
           } @else {
             <a
               routerLink="/friends"
               class="m3-btn-tonal no-underline"
-              aria-label="Start a chat from friends"
+              [attr.aria-label]="i18n.t('chat.goToFriends')"
             >
               <span class="material-symbols-rounded" aria-hidden="true">person_add</span>
-              Friends
+              {{ i18n.t('nav.friends') }}
             </a>
           }
         </div>
 
         <div class="px-3 py-2.5">
           <label for="chat-filter" class="sr-only">
-            {{ mode() === 'group' ? 'Filter groups' : 'Filter conversations' }}
+            {{ mode() === 'group' ? i18n.t('chat.filterGroups') : i18n.t('chat.filterChats') }}
           </label>
           <input
             id="chat-filter"
             type="search"
             class="m3-input bg-surface-container"
-            [placeholder]="mode() === 'group' ? 'Filter groups…' : 'Filter conversations…'"
+            [placeholder]="
+              mode() === 'group' ? i18n.t('chat.filterGroups') : i18n.t('chat.filterChats')
+            "
             [value]="filter()"
             (input)="filter.set($any($event.target).value)"
           />
@@ -155,11 +158,11 @@ import { JoinGroupDialog } from './join-group-dialog';
           } @empty {
             <div class="px-4 py-10 text-center text-sm text-on-surface-variant">
               @if (chat.loadingConversations()) {
-                Loading…
+                {{ i18n.t('chat.loading') }}
               } @else if (mode() === 'group') {
-                No groups yet. Create a group or join one with an invite link.
+                {{ i18n.t('chat.noGroups') }}
               } @else {
-                No conversations yet. Pick a friend to start messaging.
+                {{ i18n.t('chat.noChats') }}
               }
             </div>
           }
@@ -203,10 +206,10 @@ import { JoinGroupDialog } from './join-group-dialog';
                   <p class="truncate text-xs text-on-surface-variant">
                     &#64;{{ conv.peer.username }} ·
                     @if (!conv.canSend) {
-                      Read-only
+                      {{ i18n.t('chat.readOnly') }}
                     } @else if (chat.activePeerTyping()) {
                       <span class="inline-flex items-center gap-1.5 text-primary">
-                        <span>Typing</span>
+                        <span>{{ i18n.t('chat.typing') }}</span>
                         <span class="veil-typing-dots" aria-hidden="true">
                           <span></span>
                           <span></span>
@@ -228,9 +231,14 @@ import { JoinGroupDialog } from './join-group-dialog';
                 <div class="min-w-0">
                   <h2 class="truncate text-base font-semibold">{{ conv.title || 'Group' }}</h2>
                   <p class="truncate text-xs text-on-surface-variant">
-                    {{ conv.memberCount ?? chat.activeGroupMembers().length }} members ·
+                    {{
+                      i18n.t('chat.membersCount', {
+                        count: conv.memberCount ?? chat.activeGroupMembers().length,
+                      })
+                    }}
+                    ·
                     @if (conv.dissolvedAt) {
-                      Dissolved (read-only)
+                      {{ i18n.t('chat.dissolvedBadge') }}
                     } @else if (groupTypingLabel(); as typingText) {
                       {{ typingText }}
                     } @else {
@@ -248,14 +256,14 @@ import { JoinGroupDialog } from './join-group-dialog';
                 (click)="groupDetailsDialog()?.open()"
               >
                 <span class="material-symbols-rounded" aria-hidden="true">info</span>
-                Group info
+                {{ i18n.t('chat.groupInfo') }}
               </button>
             } @else if (conv.kind === 'direct' && conv.canSend) {
               <div class="flex shrink-0 items-center gap-1">
                 <button
                   type="button"
                   class="m3-icon-btn"
-                  aria-label="Start voice call"
+                  [attr.aria-label]="i18n.t('chat.voiceCall')"
                   [disabled]="callStore.inCall()"
                   (click)="callStore.startCall(conv, 'audio')"
                 >
@@ -264,7 +272,7 @@ import { JoinGroupDialog } from './join-group-dialog';
                 <button
                   type="button"
                   class="m3-icon-btn"
-                  aria-label="Start video call"
+                  [attr.aria-label]="i18n.t('chat.videoCall')"
                   [disabled]="callStore.inCall()"
                   (click)="callStore.startCall(conv, 'video')"
                 >
@@ -281,8 +289,8 @@ import { JoinGroupDialog } from './join-group-dialog';
             >
               {{
                 ws.state() === 'reconnecting'
-                  ? 'Reconnecting to Veil… messages will sync automatically.'
-                  : 'Connecting…'
+                  ? i18n.t('chat.reconnecting')
+                  : i18n.t('chat.connecting')
               }}
             </p>
           }
@@ -307,7 +315,7 @@ import { JoinGroupDialog } from './join-group-dialog';
                 >
                   upload_file
                 </span>
-                <p class="mt-2 text-sm font-semibold">Drop files to attach</p>
+                <p class="mt-2 text-sm font-semibold">{{ i18n.t('chat.dropFiles') }}</p>
               </div>
             </div>
           }
@@ -325,7 +333,7 @@ import { JoinGroupDialog } from './join-group-dialog';
                   [disabled]="chat.loadingMessages()"
                   (click)="chat.loadOlderMessages(conv.id)"
                 >
-                  Load older messages
+                  {{ i18n.t('chat.loadOlder') }}
                 </button>
               }
 
@@ -459,7 +467,7 @@ import { JoinGroupDialog } from './join-group-dialog';
                             "
                           >
                             @if (deleted) {
-                              <span>Message deleted</span>
+                              <span>{{ i18n.t('chat.messageDeleted') }}</span>
                             } @else {
                               @if (msg.attachments && msg.attachments.length > 0) {
                                 <div class="mb-1.5 flex flex-col gap-2">
@@ -580,21 +588,21 @@ import { JoinGroupDialog } from './join-group-dialog';
                       >
                         <span>{{ msg.createdAt | date: 'shortTime' }}</span>
                         @if (msg.editedAt && !deleted) {
-                          <span>(edited)</span>
+                          <span>{{ i18n.t('chat.edited') }}</span>
                         }
                         @if (mine) {
                           @switch (msg.status) {
                             @case ('sending') {
-                              <span>Sending…</span>
+                              <span>{{ i18n.t('chat.sending') }}</span>
                             }
                             @case ('failed') {
-                              <span class="text-error">Failed</span>
+                              <span class="text-error">{{ i18n.t('chat.failed') }}</span>
                               <button
                                 type="button"
                                 class="cursor-pointer bg-transparent p-0 text-[11px] font-semibold text-primary underline"
                                 (click)="chat.retryMessage(conv.id, msg.clientMessageId)"
                               >
-                                Retry
+                                {{ i18n.t('common.retry') }}
                               </button>
                             }
                             @default {
@@ -615,11 +623,15 @@ import { JoinGroupDialog } from './join-group-dialog';
               } @empty {
                 <p class="m-auto text-sm text-on-surface-variant">
                   @if (chat.loadingMessages()) {
-                    Loading messages…
+                    {{ i18n.t('chat.loadingMessages') }}
                   } @else if (conv.kind === 'group') {
-                    Say hello to {{ conv.title || 'the group' }}.
+                    {{
+                      i18n.t('chat.sayHello', {
+                        name: conv.title || i18n.t('chat.theGroup'),
+                      })
+                    }}
                   } @else {
-                    Say hello to {{ conv.peer?.displayName }}.
+                    {{ i18n.t('chat.sayHello', { name: conv.peer?.displayName ?? '' }) }}
                   }
                 </p>
               }
@@ -632,7 +644,11 @@ import { JoinGroupDialog } from './join-group-dialog';
                 (click)="jumpToBottom()"
               >
                 <span class="material-symbols-rounded" aria-hidden="true">arrow_downward</span>
-                {{ unseenBelowCount() }} new {{ unseenBelowCount() === 1 ? 'message' : 'messages' }}
+                {{
+                  unseenBelowCount() === 1
+                    ? i18n.t('chat.newMessagesOne')
+                    : i18n.t('chat.newMessagesMany', { count: unseenBelowCount() })
+                }}
               </button>
             }
           </div>
@@ -672,7 +688,7 @@ import { JoinGroupDialog } from './join-group-dialog';
                   }
                   @if (uploadingCount() > 0) {
                     <span class="text-xs text-on-surface-variant">
-                      Uploading {{ uploadingCount() }}…
+                      {{ i18n.t('chat.uploading', { count: uploadingCount() }) }}
                     </span>
                   }
                 </div>
@@ -690,7 +706,7 @@ import { JoinGroupDialog } from './join-group-dialog';
                 <button
                   type="button"
                   class="m3-icon-btn shrink-0"
-                  aria-label="Attach files"
+                  [attr.aria-label]="i18n.t('chat.attachFiles')"
                   [disabled]="stagedAttachments().length >= 5"
                   (click)="fileInput.click()"
                 >
@@ -708,7 +724,7 @@ import { JoinGroupDialog } from './join-group-dialog';
                   <button
                     type="button"
                     class="m3-icon-btn"
-                    aria-label="Insert emoji"
+                    [attr.aria-label]="i18n.t('chat.insertEmoji')"
                     aria-haspopup="dialog"
                     [attr.aria-expanded]="emojiPickerOpen()"
                     (click)="toggleEmojiPicker($event)"
@@ -723,7 +739,7 @@ import { JoinGroupDialog } from './join-group-dialog';
                   rows="1"
                   maxlength="4000"
                   class="m3-input max-h-36 min-h-11 flex-1 resize-none"
-                  placeholder="Write a message…"
+                  [placeholder]="i18n.t('chat.writeMessage')"
                   [value]="draft()"
                   (input)="onDraftInput($event, conv.id)"
                   (keydown)="onKeydown($event, conv.id)"
@@ -735,10 +751,10 @@ import { JoinGroupDialog } from './join-group-dialog';
                   [disabled]="
                     uploadingCount() > 0 || (!draft().trim() && stagedAttachments().length === 0)
                   "
-                  aria-label="Send message"
+                  [attr.aria-label]="i18n.t('chat.sendMessage')"
                 >
                   <span class="material-symbols-rounded" aria-hidden="true">send</span>
-                  Send
+                  {{ i18n.t('common.send') }}
                 </button>
               </form>
             } @else {
@@ -747,9 +763,9 @@ import { JoinGroupDialog } from './join-group-dialog';
                 class="rounded-xl bg-surface-container px-4 py-3 text-center text-sm text-on-surface-variant"
               >
                 @if (conv.kind === 'group' && conv.dissolvedAt) {
-                  This group has been dissolved and is now read-only.
+                  {{ i18n.t('chat.dissolvedReadOnly') }}
                 } @else {
-                  This conversation is read-only because you are not currently friends.
+                  {{ i18n.t('chat.notFriendsReadOnly') }}
                 }
               </p>
             }
@@ -763,24 +779,26 @@ import { JoinGroupDialog } from './join-group-dialog';
               <span class="material-symbols-rounded" style="font-size: 28px">forum</span>
             </div>
             @if (mode() === 'group') {
-              <h2 class="text-lg font-semibold">Select a group</h2>
+              <h2 class="text-lg font-semibold">{{ i18n.t('chat.selectGroup') }}</h2>
               <p class="text-sm text-on-surface-variant">
-                Choose a group on the left, create a new one, or join using an invite link.
+                {{ i18n.t('chat.selectGroupHint') }}
               </p>
               <div class="flex gap-2">
                 <button type="button" class="m3-btn-filled" (click)="createGroupDialog()?.open()">
-                  New group
+                  {{ i18n.t('chat.newGroupButton') }}
                 </button>
                 <button type="button" class="m3-btn-tonal" (click)="joinGroupDialog()?.open()">
-                  Join group
+                  {{ i18n.t('chat.joinGroupButton') }}
                 </button>
               </div>
             } @else {
-              <h2 class="text-lg font-semibold">Select a conversation</h2>
+              <h2 class="text-lg font-semibold">{{ i18n.t('chat.selectChat') }}</h2>
               <p class="text-sm text-on-surface-variant">
-                Choose an existing thread on the left or open Friends to start a new direct chat.
+                {{ i18n.t('chat.selectChatHint') }}
               </p>
-              <a routerLink="/friends" class="m3-btn-tonal no-underline">Go to Friends</a>
+              <a routerLink="/friends" class="m3-btn-tonal no-underline">{{
+                i18n.t('chat.goToFriends')
+              }}</a>
             }
           </div>
         }
@@ -804,7 +822,7 @@ import { JoinGroupDialog } from './join-group-dialog';
               (click)="triggerContextAction('remove', menu, actionDialog)"
             >
               <span class="material-symbols-rounded" aria-hidden="true">person_remove</span>
-              Unfriend
+              {{ i18n.t('chat.removeFriend') }}
             </button>
           }
           <button
@@ -815,7 +833,7 @@ import { JoinGroupDialog } from './join-group-dialog';
             (click)="triggerContextAction('block', menu, actionDialog)"
           >
             <span class="material-symbols-rounded" aria-hidden="true">block</span>
-            Block
+            {{ i18n.t('chat.blockUser') }}
           </button>
         </div>
       }
@@ -862,13 +880,15 @@ import { JoinGroupDialog } from './join-group-dialog';
         class="m3-dialog"
         (click)="onDialogBackdropClick($event, deleteMsgDialog)"
       >
-        <h2 id="delete-msg-title" class="text-lg font-semibold">Delete message?</h2>
+        <h2 id="delete-msg-title" class="text-lg font-semibold">
+          {{ i18n.t('chat.deleteConfirmTitle') }}
+        </h2>
         <p id="delete-msg-desc" class="my-3 text-sm text-on-surface-variant">
-          This removes the message content and any attached files for everyone in the conversation.
+          {{ i18n.t('chat.deleteConfirmBody') }}
         </p>
         <div class="mt-5 flex justify-end gap-2">
           <button type="button" class="m3-btn-text" autofocus (click)="deleteMsgDialog.close()">
-            Cancel
+            {{ i18n.t('common.cancel') }}
           </button>
           <button
             type="button"
@@ -876,7 +896,7 @@ import { JoinGroupDialog } from './join-group-dialog';
             [disabled]="busy()"
             (click)="confirmDeleteMessage(deleteMsgDialog)"
           >
-            Delete
+            {{ i18n.t('common.delete') }}
           </button>
         </div>
       </dialog>
@@ -939,6 +959,7 @@ export class ChatsPage {
   protected readonly callStore = inject(CallStore);
   protected readonly ws = inject(WsClient);
   protected readonly attachmentCache = inject(AttachmentCache);
+  protected readonly i18n = inject(I18nService);
   private readonly api = inject(ChatApi);
   private readonly social = inject(SocialStore);
   private readonly route = inject(ActivatedRoute);
@@ -1174,10 +1195,10 @@ export class ChatsPage {
   }
 
   protected receiptLabel(msg: ChatMessageItem, deliveredSeq: number, readSeq: number): string {
-    if (msg.seq === null) return 'Sent';
-    if (readSeq > 0 && msg.seq <= readSeq) return 'Read';
-    if (deliveredSeq > 0 && msg.seq <= deliveredSeq) return 'Delivered';
-    return 'Sent';
+    if (msg.seq === null) return this.i18n.t('chat.sent');
+    if (readSeq > 0 && msg.seq <= readSeq) return this.i18n.t('chat.read');
+    if (deliveredSeq > 0 && msg.seq <= deliveredSeq) return this.i18n.t('chat.delivered');
+    return this.i18n.t('chat.sent');
   }
 
   protected groupSeenLabel(msg: ChatMessageItem): string {
@@ -1187,7 +1208,7 @@ export class ChatsPage {
       .activeGroupMembers()
       .filter((m) => m.userId !== me && m.lastReadSeq >= msg.seq!);
     if (seen.length === 0) return '';
-    return `Seen by ${seen.length}`;
+    return this.i18n.t('chat.seenBy', { count: seen.length });
   }
 
   protected canEditMessage(msg: ChatMessageItem, conv: ConversationView): boolean {

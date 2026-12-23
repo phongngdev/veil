@@ -1,4 +1,5 @@
 import { Component, computed, effect, ElementRef, inject, signal, viewChild } from '@angular/core';
+import { I18nService } from '../core/i18n/i18n';
 import { UserAvatar } from '../core/user-avatar';
 import { CallStore } from './call-store';
 
@@ -33,7 +34,11 @@ type SinkCapableElement = HTMLMediaElement & {
               {{ call.peer.displayName }}
             </h2>
             <p class="text-xs text-on-surface-variant">
-              {{ call.mediaType === 'video' ? 'Incoming video call…' : 'Incoming voice call…' }}
+              {{
+                call.mediaType === 'video'
+                  ? i18n.t('call.incomingVideo')
+                  : i18n.t('call.incomingVoice')
+              }}
             </p>
           </div>
         </div>
@@ -41,40 +46,40 @@ type SinkCapableElement = HTMLMediaElement & {
           <button
             type="button"
             class="m3-btn-danger"
-            aria-label="Decline call"
+            [attr.aria-label]="i18n.t('call.decline')"
             (click)="callStore.rejectCall()"
           >
             <span class="material-symbols-rounded" aria-hidden="true">call_end</span>
-            Decline
+            {{ i18n.t('call.decline') }}
           </button>
           @if (call.mediaType === 'video') {
             <button
               type="button"
               class="m3-btn-tonal"
-              aria-label="Accept with voice only"
+              [attr.aria-label]="i18n.t('call.voiceOnly')"
               (click)="callStore.acceptCall(false)"
             >
               <span class="material-symbols-rounded" aria-hidden="true">call</span>
-              Voice
+              {{ i18n.t('call.voiceOnly') }}
             </button>
             <button
               type="button"
               class="m3-btn-filled"
-              aria-label="Accept video call"
+              [attr.aria-label]="i18n.t('call.accept')"
               (click)="callStore.acceptCall(true)"
             >
               <span class="material-symbols-rounded" aria-hidden="true">videocam</span>
-              Accept
+              {{ i18n.t('call.accept') }}
             </button>
           } @else {
             <button
               type="button"
               class="m3-btn-filled"
-              aria-label="Accept voice call"
+              [attr.aria-label]="i18n.t('call.accept')"
               (click)="callStore.acceptCall(false)"
             >
               <span class="material-symbols-rounded" aria-hidden="true">call</span>
-              Accept
+              {{ i18n.t('call.accept') }}
             </button>
           }
         </div>
@@ -111,7 +116,7 @@ type SinkCapableElement = HTMLMediaElement & {
           <button
             type="button"
             class="m3-icon-btn size-9"
-            [attr.aria-label]="callStore.audioMuted() ? 'Unmute microphone' : 'Mute microphone'"
+            [attr.aria-label]="callStore.audioMuted() ? i18n.t('call.unmute') : i18n.t('call.mute')"
             [attr.aria-pressed]="callStore.audioMuted()"
             (click)="callStore.toggleMute()"
           >
@@ -122,7 +127,7 @@ type SinkCapableElement = HTMLMediaElement & {
           <button
             type="button"
             class="m3-icon-btn size-9"
-            aria-label="Expand call view"
+            [attr.aria-label]="i18n.t('call.expand')"
             (click)="callStore.setMinimized(false)"
           >
             <span class="material-symbols-rounded" aria-hidden="true">open_in_full</span>
@@ -130,7 +135,7 @@ type SinkCapableElement = HTMLMediaElement & {
           <button
             type="button"
             class="inline-flex size-9 cursor-pointer items-center justify-center rounded-full bg-error text-on-error transition hover:opacity-90"
-            aria-label="Hang up"
+            [attr.aria-label]="i18n.t('call.hangup')"
             (click)="callStore.hangup()"
           >
             <span class="material-symbols-rounded" aria-hidden="true">call_end</span>
@@ -168,13 +173,13 @@ type SinkCapableElement = HTMLMediaElement & {
                   <span class="material-symbols-rounded" style="font-size: 16px" aria-hidden="true"
                     >mic_off</span
                   >
-                  Peer muted
+                  {{ i18n.t('call.peerMuted') }}
                 </span>
               }
               <button
                 type="button"
                 class="m3-icon-btn"
-                aria-label="Minimize call"
+                [attr.aria-label]="i18n.t('call.minimize')"
                 (click)="callStore.setMinimized(true)"
               >
                 <span class="material-symbols-rounded" aria-hidden="true"
@@ -244,7 +249,7 @@ type SinkCapableElement = HTMLMediaElement & {
                   <span
                     class="absolute bottom-1.5 left-2 rounded-full bg-surface-high/90 px-2 py-0.5 text-[11px] font-medium text-on-surface"
                   >
-                    Sharing screen
+                    {{ i18n.t('call.sharingScreen') }}
                   </span>
                 }
               </div>
@@ -335,7 +340,9 @@ type SinkCapableElement = HTMLMediaElement & {
                     ? 'm3-btn-filled bg-error-container text-on-error-container'
                     : 'm3-btn-tonal'
                 "
-                [attr.aria-label]="callStore.audioMuted() ? 'Unmute microphone' : 'Mute microphone'"
+                [attr.aria-label]="
+                  callStore.audioMuted() ? i18n.t('call.unmute') : i18n.t('call.mute')
+                "
                 [attr.aria-pressed]="callStore.audioMuted()"
                 (click)="callStore.toggleMute()"
               >
@@ -343,14 +350,16 @@ type SinkCapableElement = HTMLMediaElement & {
                   {{ callStore.audioMuted() ? 'mic_off' : 'mic' }}
                 </span>
                 <span class="hidden sm:inline">{{
-                  callStore.audioMuted() ? 'Muted' : 'Mute'
+                  callStore.audioMuted() ? i18n.t('call.unmute') : i18n.t('call.mute')
                 }}</span>
               </button>
 
               <button
                 type="button"
                 [class]="callStore.videoEnabled() ? 'm3-btn-filled' : 'm3-btn-tonal'"
-                [attr.aria-label]="callStore.videoEnabled() ? 'Turn camera off' : 'Turn camera on'"
+                [attr.aria-label]="
+                  callStore.videoEnabled() ? i18n.t('call.cameraOff') : i18n.t('call.cameraOn')
+                "
                 [attr.aria-pressed]="callStore.videoEnabled()"
                 (click)="callStore.toggleVideo()"
               >
@@ -365,7 +374,9 @@ type SinkCapableElement = HTMLMediaElement & {
                 [class]="callStore.screenSharing() ? 'm3-btn-filled' : 'm3-btn-tonal'"
                 [disabled]="phase !== 'active' && phase !== 'reconnecting'"
                 [attr.aria-label]="
-                  callStore.screenSharing() ? 'Stop screen sharing' : 'Share screen'
+                  callStore.screenSharing()
+                    ? i18n.t('call.stopSharing')
+                    : i18n.t('call.shareScreen')
                 "
                 [attr.aria-pressed]="callStore.screenSharing()"
                 (click)="callStore.toggleScreenShare()"
@@ -394,7 +405,7 @@ type SinkCapableElement = HTMLMediaElement & {
                 (click)="callStore.hangup()"
               >
                 <span class="material-symbols-rounded" aria-hidden="true">call_end</span>
-                <span>End</span>
+                <span>{{ i18n.t('call.hangup') }}</span>
               </button>
             </div>
           </footer>
@@ -425,6 +436,7 @@ type SinkCapableElement = HTMLMediaElement & {
 })
 export class CallOverlay {
   protected readonly callStore = inject(CallStore);
+  protected readonly i18n = inject(I18nService);
   protected readonly devicesOpen = signal(false);
 
   private readonly remoteVideo = viewChild<ElementRef<HTMLVideoElement>>('remoteVideo');
@@ -448,11 +460,11 @@ export class CallOverlay {
   protected readonly statusSubtitle = computed(() => {
     switch (this.callStore.phase()) {
       case 'outgoing':
-        return 'Ringing…';
+        return this.i18n.t('call.calling');
       case 'connecting':
-        return 'Connecting…';
+        return this.i18n.t('call.connecting');
       case 'reconnecting':
-        return 'Reconnecting…';
+        return this.i18n.t('call.reconnecting');
       case 'active':
         return this.formatDuration(this.callStore.elapsedSeconds());
       default:

@@ -1,5 +1,6 @@
 import { Component, computed, ElementRef, inject, output, signal, viewChild } from '@angular/core';
 import { accountError } from '../account/account-api';
+import { I18nService } from '../core/i18n/i18n';
 import { UserAvatar } from '../core/user-avatar';
 import { SocialStore } from '../social/social-store';
 import { ConversationView } from './chat-api';
@@ -17,11 +18,13 @@ import { ChatStore } from './chat-store';
       (click)="onBackdropClick($event, dialogEl)"
     >
       <div class="flex items-center justify-between gap-2">
-        <h2 id="create-group-title" class="text-lg font-semibold">Create group chat</h2>
+        <h2 id="create-group-title" class="text-lg font-semibold">
+          {{ i18n.t('group.createTitle') }}
+        </h2>
         <button
           type="button"
           class="m3-icon-btn"
-          aria-label="Close create group dialog"
+          [attr.aria-label]="i18n.t('group.closeCreate')"
           (click)="dialogEl.close()"
         >
           <span class="material-symbols-rounded" aria-hidden="true">close</span>
@@ -35,7 +38,7 @@ import { ChatStore } from './chat-store';
       <form class="mt-4 flex flex-col gap-4" (submit)="submit($event, dialogEl)">
         <div>
           <label for="group-name-input" class="mb-1.5 block text-sm font-medium">
-            Group name
+            {{ i18n.t('group.nameLabel') }}
           </label>
           <input
             id="group-name-input"
@@ -44,14 +47,16 @@ import { ChatStore } from './chat-store';
             required
             autofocus
             class="m3-input"
-            placeholder="e.g. Weekend Study Group"
+            [placeholder]="i18n.t('group.namePlaceholder')"
             [value]="title()"
             (input)="title.set($any($event.target).value)"
           />
         </div>
 
         <div class="flex flex-col gap-2">
-          <span class="text-sm font-medium"> Add friends ({{ selectedCount() }} selected) </span>
+          <span class="text-sm font-medium">
+            {{ i18n.t('group.addFriends', { count: selectedCount() }) }}
+          </span>
           <div
             class="max-h-48 overflow-y-auto rounded-2xl border border-outline-variant/60 bg-surface-low p-2"
           >
@@ -80,7 +85,7 @@ import { ChatStore } from './chat-store';
               </label>
             } @empty {
               <p class="px-2 py-4 text-center text-xs text-on-surface-variant">
-                No friends yet — you can still create a group and share an invite link or QR code.
+                {{ i18n.t('group.noFriendsHint') }}
               </p>
             }
           </div>
@@ -88,7 +93,7 @@ import { ChatStore } from './chat-store';
 
         <div class="flex flex-col gap-2 rounded-2xl bg-surface-low p-3 text-sm">
           <label class="flex cursor-pointer items-center justify-between gap-3">
-            <span>Allow members to invite friends</span>
+            <span>{{ i18n.t('group.allowMemberInvite') }}</span>
             <input
               type="checkbox"
               class="size-4 accent-primary"
@@ -97,7 +102,7 @@ import { ChatStore } from './chat-store';
             />
           </label>
           <label class="flex cursor-pointer items-center justify-between gap-3">
-            <span>Enable invite links &amp; QR code</span>
+            <span>{{ i18n.t('group.enableInviteLinks') }}</span>
             <input
               type="checkbox"
               class="size-4 accent-primary"
@@ -108,9 +113,11 @@ import { ChatStore } from './chat-store';
         </div>
 
         <div class="flex justify-end gap-2 pt-1">
-          <button type="button" class="m3-btn-text" (click)="dialogEl.close()">Cancel</button>
+          <button type="button" class="m3-btn-text" (click)="dialogEl.close()">
+            {{ i18n.t('common.cancel') }}
+          </button>
           <button type="submit" class="m3-btn-filled" [disabled]="busy() || !title().trim()">
-            {{ busy() ? 'Creating…' : 'Create group' }}
+            {{ busy() ? i18n.t('group.creating') : i18n.t('group.createButton') }}
           </button>
         </div>
       </form>
@@ -119,6 +126,7 @@ import { ChatStore } from './chat-store';
 })
 export class CreateGroupDialog {
   protected readonly social = inject(SocialStore);
+  protected readonly i18n = inject(I18nService);
   private readonly chat = inject(ChatStore);
 
   private readonly dialogEl = viewChild<ElementRef<HTMLDialogElement>>('dialogEl');

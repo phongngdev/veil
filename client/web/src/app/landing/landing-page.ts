@@ -1,5 +1,6 @@
-import { Component } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { I18nService } from '../core/i18n/i18n';
 import { VeilLogo } from '../core/veil-logo';
 
 interface Capability {
@@ -27,22 +28,21 @@ interface Pillar {
             <span class="material-symbols-rounded" style="font-size: 16px" aria-hidden="true"
               >shield</span
             >
-            Privacy-oriented communication
+            {{ i18n.t('landing.eyebrow') }}
           </span>
 
           <h1
             class="veil-enter mt-5 text-4xl font-bold tracking-tight text-on-surface sm:text-5xl lg:leading-[1.1]"
             style="--veil-delay: 60ms"
           >
-            Quiet, reliable messaging.
+            {{ i18n.t('landing.heroTitle') }}
           </h1>
 
           <p
             class="veil-enter mt-4 max-w-xl text-base leading-relaxed text-on-surface-variant sm:text-lg"
             style="--veil-delay: 120ms"
           >
-            Veil brings real-time direct chats, group spaces, file sharing, and direct WebRTC voice
-            and video calls together in a calm, distraction-free workspace.
+            {{ i18n.t('landing.heroSubtitle') }}
           </p>
 
           <div
@@ -50,12 +50,14 @@ interface Pillar {
             style="--veil-delay: 180ms"
           >
             <a routerLink="/register" class="m3-btn-filled px-6 no-underline">
-              Create account
+              {{ i18n.t('landing.createAccount') }}
               <span class="material-symbols-rounded" style="font-size: 18px" aria-hidden="true"
                 >arrow_forward</span
               >
             </a>
-            <a routerLink="/login" class="m3-btn-outlined px-6 no-underline">Sign in</a>
+            <a routerLink="/login" class="m3-btn-outlined px-6 no-underline">{{
+              i18n.t('landing.signIn')
+            }}</a>
           </div>
         </div>
 
@@ -236,15 +238,15 @@ interface Pillar {
             id="capabilities-heading"
             class="text-2xl font-bold tracking-tight text-on-surface sm:text-3xl"
           >
-            Built around everyday communication
+            {{ i18n.t('landing.capabilitiesTitle') }}
           </h2>
           <p class="mt-2 text-sm leading-relaxed text-on-surface-variant sm:text-base">
-            Focused essentials without clutter or noisy feeds.
+            {{ i18n.t('landing.capabilitiesSubtitle') }}
           </p>
         </div>
 
         <div class="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          @for (item of capabilities; track item.title) {
+          @for (item of capabilities(); track item.icon) {
             <article
               class="veil-scroll-reveal flex flex-col gap-3 rounded-2xl border border-outline-variant/60 bg-surface-lowest p-6 transition-colors duration-150 hover:border-outline"
             >
@@ -268,9 +270,9 @@ interface Pillar {
         aria-labelledby="principles-heading"
         class="veil-scroll-reveal mt-16 rounded-3xl border border-outline-variant/60 bg-surface-low p-6 sm:mt-20 sm:p-8"
       >
-        <h2 id="principles-heading" class="sr-only">Privacy and architecture principles</h2>
+        <h2 id="principles-heading" class="sr-only">{{ i18n.t('landing.principlesHeading') }}</h2>
         <div class="grid gap-8 md:grid-cols-3">
-          @for (pillar of pillars; track pillar.title) {
+          @for (pillar of pillars(); track pillar.icon) {
             <div class="flex flex-col gap-2">
               <div class="flex items-center gap-2 text-primary">
                 <span class="material-symbols-rounded" style="font-size: 20px" aria-hidden="true">{{
@@ -292,16 +294,20 @@ interface Pillar {
         class="veil-scroll-reveal mt-16 rounded-3xl border border-outline-variant/60 bg-surface-lowest px-6 py-12 text-center sm:mt-20 sm:px-10"
       >
         <h2 id="cta-heading" class="text-2xl font-bold tracking-tight text-on-surface sm:text-3xl">
-          Start a private conversation
+          {{ i18n.t('landing.ctaTitle') }}
         </h2>
         <p
           class="mx-auto mt-3 max-w-md text-sm leading-relaxed text-on-surface-variant sm:text-base"
         >
-          Create your account in moments and connect with the people you trust.
+          {{ i18n.t('landing.ctaSubtitle') }}
         </p>
         <div class="mt-7 flex flex-wrap items-center justify-center gap-3">
-          <a routerLink="/register" class="m3-btn-filled px-6 no-underline">Create account</a>
-          <a routerLink="/login" class="m3-btn-text px-5 no-underline">Sign in</a>
+          <a routerLink="/register" class="m3-btn-filled px-6 no-underline">{{
+            i18n.t('landing.createAccount')
+          }}</a>
+          <a routerLink="/login" class="m3-btn-text px-5 no-underline">{{
+            i18n.t('landing.signIn')
+          }}</a>
         </div>
       </section>
 
@@ -313,69 +319,62 @@ interface Pillar {
           <app-veil-logo size="sm" />
           <span>Veil</span>
         </div>
-        <p>Privacy-oriented real-time communication</p>
+        <p>{{ i18n.t('landing.footerTagline') }}</p>
       </footer>
     </div>
   `,
 })
 export class LandingPage {
-  protected readonly capabilities: Capability[] = [
+  protected readonly i18n = inject(I18nService);
+
+  protected readonly capabilities = computed<Capability[]>(() => [
     {
       icon: 'chat_bubble',
-      title: 'Real-time messaging',
-      description:
-        'Instant 1-to-1 delivery over WebSocket with automatic reconnection, offline sync, and duplicate prevention.',
+      title: this.i18n.t('landing.cap.messaging.title'),
+      description: this.i18n.t('landing.cap.messaging.desc'),
     },
     {
       icon: 'groups',
-      title: 'Group spaces',
-      description:
-        'Create private groups with invite links, member roles, message editing, and validated image or file attachments.',
+      title: this.i18n.t('landing.cap.groups.title'),
+      description: this.i18n.t('landing.cap.groups.desc'),
     },
     {
       icon: 'videocam',
-      title: 'Voice, video & screen',
-      description:
-        'Direct one-to-one calls with camera switching, mute controls, and screen sharing right inside your chat.',
+      title: this.i18n.t('landing.cap.calls.title'),
+      description: this.i18n.t('landing.cap.calls.desc'),
     },
     {
       icon: 'shield',
-      title: 'Privacy controls',
-      description:
-        'Choose who can find you, send friend requests, see your online presence, or receive read receipts.',
+      title: this.i18n.t('landing.cap.privacy.title'),
+      description: this.i18n.t('landing.cap.privacy.desc'),
     },
     {
       icon: 'contrast',
-      title: 'Light & dark surfaces',
-      description:
-        'Calm, high-contrast flat Material 3 surfaces that adapt automatically to your system preference.',
+      title: this.i18n.t('landing.cap.themes.title'),
+      description: this.i18n.t('landing.cap.themes.desc'),
     },
     {
       icon: 'bolt',
-      title: 'Keyboard-first speed',
-      description:
-        'Jump between chats, friends, groups, and settings instantly with built-in keyboard shortcuts.',
+      title: this.i18n.t('landing.cap.speed.title'),
+      description: this.i18n.t('landing.cap.speed.desc'),
     },
-  ];
+  ]);
 
-  protected readonly pillars: Pillar[] = [
+  protected readonly pillars = computed<Pillar[]>(() => [
     {
       icon: 'hub',
-      title: 'Direct WebRTC media',
-      description:
-        'Calls negotiate peer-to-peer with STUN and short-lived HMAC-signed TURN credentials when relaying is needed.',
+      title: this.i18n.t('landing.pillar.webrtc.title'),
+      description: this.i18n.t('landing.pillar.webrtc.desc'),
     },
     {
       icon: 'visibility_off',
-      title: 'Symmetric privacy signals',
-      description:
-        'When you disable read receipts, you neither send nor view them—clear and predictable for everyone.',
+      title: this.i18n.t('landing.pillar.signals.title'),
+      description: this.i18n.t('landing.pillar.signals.desc'),
     },
     {
       icon: 'devices',
-      title: 'Session-aware authentication',
-      description:
-        'Rotating refresh tokens, CSRF protection, and a dedicated Sessions view let you revoke access anytime.',
+      title: this.i18n.t('landing.pillar.sessions.title'),
+      description: this.i18n.t('landing.pillar.sessions.desc'),
     },
-  ];
+  ]);
 }

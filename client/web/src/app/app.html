@@ -8,7 +8,7 @@
         <a
           routerLink="/chats"
           class="hidden size-11 items-center justify-center rounded-2xl bg-primary-container text-on-primary-container no-underline transition hover:opacity-90 md:inline-flex"
-          aria-label="Veil home"
+          [attr.aria-label]="i18n.t('nav.veilHome')"
         >
           <app-veil-logo size="sm" />
         </a>
@@ -20,7 +20,7 @@
           class="group relative flex flex-col items-center gap-0.5 rounded-2xl px-4 py-1.5 text-xs font-medium text-on-surface-variant no-underline transition hover:bg-on-surface/5 md:w-16 md:px-2"
         >
           <span class="material-symbols-rounded" aria-hidden="true">chat_bubble</span>
-          <span>Chats</span>
+          <span class="text-center leading-tight">{{ i18n.t('nav.chats') }}</span>
           @if (chat.directUnreadCount() > 0) {
             <span
               class="absolute top-1 right-2 inline-flex min-w-4 items-center justify-center rounded-full bg-error px-1 text-[10px] font-bold text-on-error"
@@ -37,7 +37,7 @@
           class="group relative flex flex-col items-center gap-0.5 rounded-2xl px-4 py-1.5 text-xs font-medium text-on-surface-variant no-underline transition hover:bg-on-surface/5 md:w-16 md:px-2"
         >
           <span class="material-symbols-rounded" aria-hidden="true">group</span>
-          <span>Friends</span>
+          <span class="text-center leading-tight">{{ i18n.t('nav.friends') }}</span>
           @if (social.pendingRequestCount() > 0) {
             <span
               class="absolute top-1 right-2 inline-flex min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-on-primary"
@@ -54,7 +54,7 @@
           class="group relative flex flex-col items-center gap-0.5 rounded-2xl px-4 py-1.5 text-xs font-medium text-on-surface-variant no-underline transition hover:bg-on-surface/5 md:w-16 md:px-2"
         >
           <span class="material-symbols-rounded" aria-hidden="true">groups</span>
-          <span>Groups</span>
+          <span class="text-center leading-tight">{{ i18n.t('nav.groups') }}</span>
           @if (chat.groupUnreadCount() > 0) {
             <span
               class="absolute top-1 right-2 inline-flex min-w-4 items-center justify-center rounded-full bg-error px-1 text-[10px] font-bold text-on-error"
@@ -69,7 +69,7 @@
           class="inline-flex cursor-pointer items-center justify-center rounded-full bg-transparent p-1 transition hover:bg-on-surface/5 md:hidden"
           [attr.aria-expanded]="menuOpen()"
           aria-haspopup="menu"
-          aria-label="Account menu"
+          [attr.aria-label]="i18n.t('nav.accountMenu')"
           (click)="toggleMenu($event)"
         >
           @if (account.currentProfile(); as profile) {
@@ -97,7 +97,7 @@
         class="hidden cursor-pointer items-center justify-center rounded-full bg-transparent p-1 transition hover:bg-on-surface/5 md:inline-flex"
         [attr.aria-expanded]="menuOpen()"
         aria-haspopup="menu"
-        aria-label="Account menu"
+        [attr.aria-label]="i18n.t('nav.accountMenu')"
         (click)="toggleMenu($event)"
       >
         @if (account.currentProfile(); as profile) {
@@ -122,7 +122,7 @@
       @if (menuOpen()) {
         <div
           role="menu"
-          aria-label="Account menu"
+          [attr.aria-label]="i18n.t('nav.accountMenu')"
           class="veil-pop fixed right-3 bottom-16 z-50 flex w-64 flex-col gap-1 rounded-3xl border border-outline-variant/60 bg-surface-high p-2 shadow-xl md:right-auto md:bottom-4 md:left-22"
           (click)="$event.stopPropagation()"
         >
@@ -159,7 +159,9 @@
               "
               aria-hidden="true"
             ></span>
-            <span>{{ presence.manualAway() ? 'Clear Away status' : 'Set as Away' }}</span>
+            <span>{{
+              presence.manualAway() ? i18n.t('nav.clearAway') : i18n.t('nav.setAway')
+            }}</span>
           </button>
 
           <button
@@ -169,7 +171,7 @@
             (click)="openSettings()"
           >
             <span class="material-symbols-rounded" aria-hidden="true">settings</span>
-            <span>Settings</span>
+            <span>{{ i18n.t('nav.settings') }}</span>
           </button>
 
           <button
@@ -179,7 +181,7 @@
             (click)="openShortcuts()"
           >
             <span class="material-symbols-rounded" aria-hidden="true">keyboard</span>
-            <span>Keyboard shortcuts</span>
+            <span>{{ i18n.t('nav.keyboardShortcuts') }}</span>
           </button>
 
           <button
@@ -191,7 +193,24 @@
             <span class="material-symbols-rounded" aria-hidden="true">
               {{ theme.resolved() === 'dark' ? 'light_mode' : 'dark_mode' }}
             </span>
-            <span>{{ theme.resolved() === 'dark' ? 'Light theme' : 'Dark theme' }}</span>
+            <span>{{
+              theme.resolved() === 'dark' ? i18n.t('nav.lightTheme') : i18n.t('nav.darkTheme')
+            }}</span>
+          </button>
+
+          <button
+            type="button"
+            role="menuitem"
+            class="flex w-full cursor-pointer items-center gap-3 rounded-xl bg-transparent px-3 py-2 text-left text-sm font-medium text-on-surface transition hover:bg-on-surface/10"
+            (click)="i18n.toggle()"
+          >
+            <span class="material-symbols-rounded" aria-hidden="true">translate</span>
+            <span class="flex-1">{{ i18n.t('nav.language') }}</span>
+            <span
+              class="rounded-md bg-surface-container px-1.5 py-0.5 text-[11px] font-semibold text-on-surface-variant"
+            >
+              {{ i18n.locale().toUpperCase() }}
+            </span>
           </button>
 
           <div class="my-0.5 border-t border-outline-variant/50"></div>
@@ -203,7 +222,7 @@
             (click)="signOut()"
           >
             <span class="material-symbols-rounded" aria-hidden="true">logout</span>
-            <span>Sign out</span>
+            <span>{{ i18n.t('nav.signOut') }}</span>
           </button>
         </div>
       }
@@ -249,7 +268,7 @@
       <button
         type="button"
         class="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-transparent text-on-primary transition hover:bg-on-primary/15"
-        aria-label="Dismiss notification"
+        [attr.aria-label]="i18n.t('nav.dismissNotification')"
         (click)="chat.dismissToast()"
       >
         <span class="material-symbols-rounded" style="font-size: 18px" aria-hidden="true"
@@ -267,18 +286,18 @@
     (click)="onDialogBackdropClick($event, shortcutsDialog)"
   >
     <div class="flex items-center justify-between gap-2">
-      <h2 id="shortcuts-title" class="text-lg font-semibold">Keyboard shortcuts</h2>
+      <h2 id="shortcuts-title" class="text-lg font-semibold">{{ i18n.t('shortcuts.title') }}</h2>
       <button
         type="button"
         class="m3-icon-btn"
-        aria-label="Close shortcuts"
+        [attr.aria-label]="i18n.t('shortcuts.close')"
         (click)="shortcutsDialog.close()"
       >
         <span class="material-symbols-rounded" aria-hidden="true">close</span>
       </button>
     </div>
     <ul class="mt-4 space-y-2.5">
-      @for (item of shortcuts; track item.keys) {
+      @for (item of shortcuts(); track item.keys) {
         <li class="flex items-center justify-between gap-4 text-sm">
           <span class="text-on-surface-variant">{{ item.action }}</span>
           <kbd
@@ -308,15 +327,23 @@
           <span>Veil</span>
         </a>
         <div class="flex items-center gap-2">
-          <a routerLink="/login" class="m3-btn-text no-underline">Sign in</a>
+          <a routerLink="/login" class="m3-btn-text no-underline">{{ i18n.t('nav.signIn') }}</a>
           <a routerLink="/register" class="m3-btn-filled hidden no-underline sm:inline-flex">
-            Get started
+            {{ i18n.t('nav.getStarted') }}
           </a>
+          <button
+            type="button"
+            class="m3-btn-text px-2.5 text-xs font-semibold"
+            [attr.aria-label]="i18n.t('nav.switchLanguage')"
+            (click)="i18n.toggle()"
+          >
+            {{ i18n.locale().toUpperCase() }}
+          </button>
           <button
             type="button"
             class="m3-icon-btn"
             [attr.aria-label]="
-              theme.resolved() === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'
+              theme.resolved() === 'dark' ? i18n.t('nav.switchToLight') : i18n.t('nav.switchToDark')
             "
             (click)="theme.toggle()"
           >
@@ -330,7 +357,7 @@
     <main class="flex-1">
       @if (auth.state() === 'restoring') {
         <p role="status" class="py-12 text-center text-sm text-on-surface-variant">
-          Restoring session…
+          {{ i18n.t('nav.restoringSession') }}
         </p>
       }
       <router-outlet />

@@ -1,6 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { form, FormField, required, validate } from '@angular/forms/signals';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { I18nService } from '../core/i18n/i18n';
 import { VeilLogo } from '../core/veil-logo';
 import { AccountApi, accountError } from './account-api';
 import { accountDestination, Auth } from './auth';
@@ -18,29 +19,27 @@ import { accountDestination, Auth } from './auth';
           </div>
           <div class="flex flex-col gap-1">
             <h1 class="text-2xl font-bold tracking-tight">
-              {{ registration ? 'Create your account' : 'Sign in to Veil' }}
+              {{ registration ? i18n.t('auth.registerTitle') : i18n.t('auth.signInTitle') }}
             </h1>
             <p class="text-sm text-on-surface-variant">
-              {{
-                registration
-                  ? 'Private real-time messaging across your devices.'
-                  : 'Enter your credentials to continue.'
-              }}
+              {{ registration ? i18n.t('auth.registerSubtitle') : i18n.t('auth.signInSubtitle') }}
             </p>
           </div>
         </div>
         @if (!registration && auth.state() === 'unavailable') {
           <div class="m3-surface-card space-y-2">
-            <p class="text-sm">Veil could not restore your session.</p>
+            <p class="text-sm">{{ i18n.t('auth.sessionUnavailable') }}</p>
             <button type="button" class="m3-btn-tonal" [disabled]="busy()" (click)="restore()">
-              Try restoring session again
+              {{ i18n.t('auth.tryRestore') }}
             </button>
           </div>
         }
         <form class="flex flex-col gap-3.5" method="post" (submit)="submit($event)">
           @if (registration) {
             <div class="flex flex-col gap-1.5">
-              <label for="display-name" class="text-sm font-medium">Display name</label>
+              <label for="display-name" class="text-sm font-medium">{{
+                i18n.t('auth.displayName')
+              }}</label>
               <input
                 id="display-name"
                 class="m3-input"
@@ -50,7 +49,7 @@ import { accountDestination, Auth } from './auth';
             </div>
           }
           <div class="flex flex-col gap-1.5">
-            <label for="username" class="text-sm font-medium">Username</label>
+            <label for="username" class="text-sm font-medium">{{ i18n.t('auth.username') }}</label>
             <input
               id="username"
               class="m3-input"
@@ -61,11 +60,11 @@ import { accountDestination, Auth } from './auth';
               [formField]="fields.username"
             />
             @if (registration) {
-              <p class="text-xs text-on-surface-variant">3–32 letters, numbers or underscores.</p>
+              <p class="text-xs text-on-surface-variant">{{ i18n.t('auth.usernameHint') }}</p>
             }
           </div>
           <div class="flex flex-col gap-1.5">
-            <label for="password" class="text-sm font-medium">Password</label>
+            <label for="password" class="text-sm font-medium">{{ i18n.t('auth.password') }}</label>
             <div class="relative">
               <input
                 id="password"
@@ -78,7 +77,9 @@ import { accountDestination, Auth } from './auth';
               <button
                 type="button"
                 class="m3-icon-btn absolute top-1/2 right-1 -translate-y-1/2"
-                [attr.aria-label]="visible() ? 'Hide password' : 'Show password'"
+                [attr.aria-label]="
+                  visible() ? i18n.t('auth.hidePassword') : i18n.t('auth.showPassword')
+                "
                 [attr.aria-pressed]="visible()"
                 (click)="visible.update((value) => !value)"
               >
@@ -89,7 +90,7 @@ import { accountDestination, Auth } from './auth';
             </div>
             @if (registration) {
               <p class="text-xs text-on-surface-variant" id="password-hint">
-                Use 15–128 characters.
+                {{ i18n.t('auth.passwordHint') }}
               </p>
             }
           </div>
@@ -97,17 +98,23 @@ import { accountDestination, Auth } from './auth';
             <p role="alert" class="m3-error-banner">{{ error() }}</p>
           }
           <button type="submit" class="m3-btn-filled w-full" [disabled]="busy()">
-            {{ busy() ? 'Please wait…' : registration ? 'Create account' : 'Sign in' }}
+            {{
+              busy()
+                ? i18n.t('common.pleaseWait')
+                : registration
+                  ? i18n.t('auth.createAccount')
+                  : i18n.t('auth.signIn')
+            }}
           </button>
         </form>
         <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-sm">
           <a [routerLink]="registration ? '/login' : '/register'">
-            {{ registration ? 'Back to sign in' : 'Create an account' }}
+            {{ registration ? i18n.t('auth.backToSignIn') : i18n.t('auth.createAnAccount') }}
           </a>
           @if (!registration && signedIn()) {
-            <a routerLink="/chats">Continue to chats</a>
+            <a routerLink="/chats">{{ i18n.t('auth.continueToChats') }}</a>
           } @else {
-            <a routerLink="/" class="text-on-surface-variant">Back to home</a>
+            <a routerLink="/" class="text-on-surface-variant">{{ i18n.t('common.backHome') }}</a>
           }
         </div>
       </section>
@@ -116,6 +123,7 @@ import { accountDestination, Auth } from './auth';
 })
 export class CredentialsPage {
   protected readonly auth = inject(Auth);
+  protected readonly i18n = inject(I18nService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly api = inject(AccountApi);
