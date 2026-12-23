@@ -1,5 +1,6 @@
 import { computed, DestroyRef, effect, inject, Service, signal } from '@angular/core';
 import { Auth } from '../account/auth';
+import { NotificationService } from '../core/notification-service';
 import { WsClient } from '../core/ws-client';
 import {
   BlockedUserView,
@@ -13,6 +14,7 @@ import {
 @Service()
 export class SocialStore {
   private readonly api = inject(SocialApi);
+  private readonly notifications = inject(NotificationService);
   private readonly auth = inject(Auth);
   private readonly ws = inject(WsClient);
 
@@ -43,9 +45,17 @@ export class SocialStore {
         case 'hello':
           if (this.initialHelloSeen) {
             void this.refreshSocialLists();
+            void this.refreshPrivacy();
           }
           this.initialHelloSeen = true;
           break;
+        case 'preferences.updated': {
+          const payload = event.payload as { scope?: string } | null;
+          if (payload?.scope === 'privacy') {
+            void this.refreshPrivacy();
+          }
+          break;
+        }
         case 'presence.update': {
           const payload = event.payload as {
             userId?: string;
@@ -69,6 +79,16 @@ export class SocialStore {
           const req = event.payload as FriendRequestView;
           if (req?.id) {
             this.incomingRequests.update((list) =>
+              list.some((item) => item.id === req.id) ? list : [req, ...list],
+            );
+            this.notifications.notifyFriendRequest(req);
+          }
+          break;
+        }
+        case 'social.friend_request.sent': {
+          const req = event.payload as FriendRequestView;
+          if (req?.id) {
+            this.outgoingRequests.update((list) =>
               list.some((item) => item.id === req.id) ? list : [req, ...list],
             );
           }
@@ -112,10 +132,24 @@ export class SocialStore {
   async refreshSocialLists(): Promise<void> {
     if (this.auth.state() !== 'signedIn') return;
     try {
-      const [friends, requests] = await Promise.all([this.api.friends(), this.api.requests()]);
+      const [friends, requests, blocks] = await Promise.all([
+        this.api.friends(),
+        this.api.requests(),
+        this.api.blocks(),
+      ]);
       this.friends.set(friends);
       this.incomingRequests.set(requests.incoming);
       this.outgoingRequests.set(requests.outgoing);
+      this.blockedUsers.set(blocks);
+    } catch {
+      // Ignore background refresh error.
+    }
+  }
+
+  async refreshPrivacy(): Promise<void> {
+    if (this.auth.state() !== 'signedIn') return;
+    try {
+      this.privacy.set(await this.api.privacy());
     } catch {
       // Ignore background refresh error.
     }
@@ -172,9 +206,25 @@ export class SocialStore {
   }
 
   async updatePrivacy(patch: Partial<PrivacyPreferences>) {
-    const updated = await this.api.updatePrivacy(patch);
-    this.privacy.set(updated);
-    return updated;
+    const prev = this.privacy();
+    if (prev) {
+      this.privacy.set({ ...prev, ...patch });
+    }
+    try {
+      const updated = await this.api.updatePrivacy(patch);
+      this.privacy.set(updated);
+      return updated;
+    } catch (err) {
+      this.privacy.update((current) => {
+        if (!prev || !current) return prev;
+        const rolledBack = { ...current };
+        for (const key of Object.keys(patch) as (keyof PrivacyPreferences)[]) {
+          rolledBack[key] = prev[key];
+        }
+        return rolledBack;
+      });
+      throw err;
+    }
   }
 
   private reset(): void {

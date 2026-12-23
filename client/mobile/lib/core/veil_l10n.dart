@@ -1,0 +1,203 @@
+class VeilStrings {
+  const VeilStrings(this.code);
+
+  final String code;
+
+  bool get isVi => code == 'vi';
+
+  // Common
+  String get cancel => isVi ? 'Hủy' : 'Cancel';
+  String get save => isVi ? 'Lưu' : 'Save';
+  String get create => isVi ? 'Tạo' : 'Create';
+  String get join => isVi ? 'Tham gia' : 'Join';
+  String get search => isVi ? 'Tìm' : 'Search';
+  String get copy => isVi ? 'Sao chép' : 'Copy';
+  String get copied => isVi ? 'Đã sao chép mã mời' : 'Invite code copied';
+  String get close => isVi ? 'Đóng' : 'Close';
+  String get online => isVi ? 'Trực tuyến' : 'Online';
+  String get away => isVi ? 'Vắng mặt' : 'Away';
+  String get offline => isVi ? 'Ngoại tuyến' : 'Offline';
+  String get typing => isVi ? 'Đang nhập…' : 'Typing…';
+  String get reconnecting => isVi ? 'Đang kết nối lại…' : 'Reconnecting…';
+
+  // Auth
+  String get signInTitle => isVi ? 'Đăng nhập vào Veil' : 'Sign in to Veil';
+  String get createAccountTitle =>
+      isVi ? 'Tạo tài khoản mới' : 'Create your account';
+  String get authSubtitle => isVi
+      ? 'Nhắn tin riêng tư, đồng bộ thời gian thực trên mọi thiết bị.'
+      : 'Private real-time messaging across your devices.';
+  String get displayName => isVi ? 'Tên hiển thị' : 'Display name';
+  String get username => isVi ? 'Tên người dùng' : 'Username';
+  String get usernameHelper => isVi
+      ? '3–32 chữ cái, số hoặc dấu gạch dưới.'
+      : '3–32 letters, numbers, or underscores.';
+  String get password => isVi ? 'Mật khẩu' : 'Password';
+  String get passwordHelper =>
+      isVi ? 'Dùng 15–128 ký tự.' : 'Use 15–128 characters.';
+  String get serverUrl => isVi ? 'Địa chỉ máy chủ' : 'Server URL';
+  String get hideServerUrl => isVi ? 'Ẩn địa chỉ máy chủ' : 'Hide server URL';
+  String get backendServerUrl =>
+      isVi ? 'URL máy chủ backend' : 'Backend Server URL';
+  String get serverUrlHint => isVi
+      ? 'Dùng IP Tailscale hoặc tên miền MagicDNS.'
+      : 'Use your Tailscale IP or MagicDNS URL.';
+  String get signInButton => isVi ? 'Đăng nhập' : 'Sign in';
+  String get createAccountButton => isVi ? 'Tạo tài khoản' : 'Create account';
+  String get backToSignIn => isVi ? 'Quay lại đăng nhập' : 'Back to sign in';
+  String get switchToRegister =>
+      isVi ? 'Tạo tài khoản mới' : 'Create an account';
+  String get accountCreated => isVi
+      ? 'Đã tạo tài khoản. Đăng nhập để tiếp tục.'
+      : 'Account created. Sign in to continue.';
+
+  // Navigation
+  String get tabChats => isVi ? 'Trò chuyện' : 'Chats';
+  String get tabFriends => isVi ? 'Bạn bè' : 'Friends';
+  String get tabSettings => isVi ? 'Cài đặt' : 'Settings';
+
+  // Chats
+  String get filterConversations =>
+      isVi ? 'Tìm cuộc trò chuyện…' : 'Filter conversations…';
+  String get noConversations =>
+      isVi ? 'Chưa có cuộc trò chuyện nào' : 'No conversations yet';
+  String get noConversationsHint => isVi
+      ? 'Thêm bạn ở mục Bạn bè hoặc tạo nhóm mới để bắt đầu.'
+      : 'Add friends or create a group to start messaging.';
+  String get noMessagesYet =>
+      isVi ? 'Chưa có tin nhắn' : 'No messages yet';
+  String get messageDeleted =>
+      isVi ? 'Tin nhắn đã bị xóa' : 'Message deleted';
+  String get voiceCall => isVi ? 'Cuộc gọi thoại' : 'Voice call';
+  String get videoCall => isVi ? 'Cuộc gọi video' : 'Video call';
+  String get sentAttachment =>
+      isVi ? 'Đã gửi một tệp' : 'Sent an attachment';
+  String get sentAttachments =>
+      isVi ? 'Đã gửi tệp đính kèm' : 'Sent attachments';
+  String get youPrefix => isVi ? 'Bạn' : 'You';
+  String get createGroup => isVi ? 'Tạo nhóm' : 'Create group';
+  String get groupName => isVi ? 'Tên nhóm' : 'Group name';
+  String get joinGroup => isVi ? 'Tham gia nhóm' : 'Join group';
+  String get inviteCodeOrLink =>
+      isVi ? 'Mã hoặc liên kết mời' : 'Invite code or link';
+  String get yesterday => isVi ? 'Hôm qua' : 'Yesterday';
+  String get today => isVi ? 'Hôm nay' : 'Today';
+
+  // Thread
+  String get loadOlderMessages =>
+      isVi ? 'Tải tin nhắn cũ hơn' : 'Load older messages';
+  String get writeMessage => isVi ? 'Nhập tin nhắn…' : 'Write a message…';
+  String get readOnlyConversation =>
+      isVi ? 'Cuộc trò chuyện này chỉ có thể xem.' : 'This conversation is read-only.';
+  String get reply => isVi ? 'Trả lời' : 'Reply';
+  String get edit => isVi ? 'Chỉnh sửa' : 'Edit';
+  String get delete => isVi ? 'Xóa' : 'Delete';
+  String get editMessage => isVi ? 'Chỉnh sửa tin nhắn' : 'Edit message';
+  String get replyingTo => isVi ? 'Đang trả lời' : 'Replying to';
+  String get uploading => isVi ? 'Đang tải lên…' : 'Uploading…';
+  String get sending => isVi ? 'Đang gửi…' : 'Sending…';
+  String get failed => isVi ? 'Thất bại' : 'Failed';
+  String get read => isVi ? 'Đã xem' : 'Read';
+  String get delivered => isVi ? 'Đã nhận' : 'Delivered';
+  String get sent => isVi ? 'Đã gửi' : 'Sent';
+  String get edited => isVi ? 'đã sửa' : 'edited';
+  String get membersLabel => isVi ? 'thành viên' : 'members';
+  String get mute => isVi ? 'Tắt thông báo' : 'Mute';
+  String get unmute => isVi ? 'Bật thông báo' : 'Unmute';
+  String get groupDetails => isVi ? 'Chi tiết nhóm' : 'Group details';
+  String get inviteLinks => isVi ? 'Liên kết mời' : 'Invite links';
+  String get newInvite => isVi ? 'Tạo mã mời' : 'New invite';
+  String get noInvites =>
+      isVi ? 'Chưa có mã mời nào đang hoạt động.' : 'No active invite links.';
+  String get leaveGroup => isVi ? 'Rời nhóm' : 'Leave group';
+  String get dissolveGroup => isVi ? 'Giải tán nhóm' : 'Dissolve group';
+  String get dissolveConfirm => isVi
+      ? 'Mọi thành viên sẽ không thể gửi tin nhắn mới nữa.'
+      : 'Members will no longer be able to send messages in this group.';
+  String get leaveConfirm => isVi
+      ? 'Bạn sẽ rời khỏi cuộc trò chuyện nhóm này.'
+      : 'You will leave this group conversation.';
+
+  // Friends
+  String get segFriends => isVi ? 'Bạn' : 'Friends';
+  String get segRequests => isVi ? 'Lời mời' : 'Requests';
+  String get segFind => isVi ? 'Tìm' : 'Find';
+  String get segBlocked => isVi ? 'Chặn' : 'Blocked';
+  String get noFriends => isVi ? 'Chưa có bạn bè nào' : 'No friends yet';
+  String get noFriendsHint => isVi
+      ? 'Tìm kiếm theo tên người dùng để kết bạn.'
+      : 'Search by username to connect with friends.';
+  String get incoming => isVi ? 'Lời mời đến' : 'Incoming';
+  String get outgoing => isVi ? 'Đã gửi' : 'Sent';
+  String get noIncoming =>
+      isVi ? 'Không có lời mời đến.' : 'No incoming requests.';
+  String get noOutgoing =>
+      isVi ? 'Không có lời mời đã gửi.' : 'No sent requests.';
+  String get searchUsersHint =>
+      isVi ? 'Tìm tên hoặc @username…' : 'Search name or @username…';
+  String get noBlocked =>
+      isVi ? 'Không có người dùng nào bị chặn.' : 'No blocked users.';
+  String get messageAction => isVi ? 'Nhắn tin' : 'Message';
+  String get removeFriend => isVi ? 'Hủy kết bạn' : 'Remove friend';
+  String get block => isVi ? 'Chặn' : 'Block';
+  String get unblock => isVi ? 'Bỏ chặn' : 'Unblock';
+  String get accept => isVi ? 'Chấp nhận' : 'Accept';
+  String get add => isVi ? 'Thêm' : 'Add';
+  String get pending => isVi ? 'Đang chờ' : 'Pending';
+
+  // Settings
+  String get appearance => isVi ? 'Giao diện' : 'Appearance';
+  String get theme => isVi ? 'Chế độ màu' : 'Theme';
+  String get themeSystem => isVi ? 'Hệ thống' : 'System';
+  String get themeLight => isVi ? 'Sáng' : 'Light';
+  String get themeDark => isVi ? 'Tối' : 'Dark';
+  String get accentColor => isVi ? 'Màu nhấn' : 'Accent color';
+  String get language => isVi ? 'Ngôn ngữ' : 'Language';
+  String get uploadPhoto => isVi ? 'Tải ảnh đại diện' : 'Upload photo';
+  String get removePhoto => isVi ? 'Xóa ảnh đại diện' : 'Remove photo';
+  String get editProfile => isVi ? 'Sửa hồ sơ' : 'Edit profile';
+  String get notifications => isVi ? 'Thông báo' : 'Notifications';
+  String get notifMessages =>
+      isVi ? 'Thông báo tin nhắn' : 'Message notifications';
+  String get notifRequests =>
+      isVi ? 'Thông báo lời mời kết bạn' : 'Friend request notifications';
+  String get notifCalls => isVi ? 'Thông báo cuộc gọi' : 'Call notifications';
+  String get notifSound => isVi ? 'Âm thanh thông báo' : 'Notification sound';
+  String get notifPreview =>
+      isVi ? 'Hiện xem trước tin nhắn' : 'Show message previews';
+  String get privacy => isVi ? 'Quyền riêng tư' : 'Privacy';
+  String get privDiscoverable =>
+      isVi ? 'Cho phép tìm thấy' : 'Discoverable in search';
+  String get privRequests =>
+      isVi ? 'Nhận lời mời kết bạn' : 'Allow friend requests';
+  String get privOnline =>
+      isVi ? 'Hiện trạng thái hoạt động' : 'Show online status';
+  String get privReceipts => isVi ? 'Xác nhận đã xem' : 'Read receipts';
+  String get activeSessions =>
+      isVi ? 'Phiên đang hoạt động' : 'Active sessions';
+  String get revoke => isVi ? 'Thu hồi' : 'Revoke';
+  String get signOut => isVi ? 'Đăng xuất' : 'Sign out';
+
+  // Calls
+  String get incomingVoiceCall =>
+      isVi ? 'Cuộc gọi thoại đến…' : 'Incoming voice call…';
+  String get incomingVideoCall =>
+      isVi ? 'Cuộc gọi video đến…' : 'Incoming video call…';
+  String get calling => isVi ? 'Đang gọi…' : 'Calling…';
+  String get connecting => isVi ? 'Đang kết nối…' : 'Connecting…';
+  String get reconnectingCall => isVi ? 'Đang kết nối lại…' : 'Reconnecting…';
+  String get callEnded => isVi ? 'Cuộc gọi đã kết thúc' : 'Call ended';
+  String get decline => isVi ? 'Từ chối' : 'Decline';
+  String get muteMic => isVi ? 'Tắt mic' : 'Mute';
+  String get unmuteMic => isVi ? 'Bật mic' : 'Unmute';
+  String get speaker => isVi ? 'Loa' : 'Speaker';
+  String get camera => isVi ? 'Camera' : 'Camera';
+  String get flipCamera => isVi ? 'Đổi cam' : 'Flip';
+  String get endCall => isVi ? 'Kết thúc' : 'End';
+  String get returnToCall =>
+      isVi ? 'Chạm để quay lại cuộc gọi' : 'Tap to return to call';
+  String get peerMuted => isVi ? 'Đối phương đang tắt mic' : 'Muted';
+  String get micPermissionDenied => isVi
+      ? 'Cần cấp quyền micro (và camera cho cuộc gọi video).'
+      : 'Microphone permission (and camera for video calls) is required.';
+}

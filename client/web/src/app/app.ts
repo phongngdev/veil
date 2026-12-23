@@ -1,4 +1,4 @@
-import { Component, computed, effect, ElementRef, inject, signal, viewChild } from '@angular/core';
+import { Component, computed, DestroyRef, effect, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AccountApi } from './account/account-api';
 import { Auth } from './account/auth';
@@ -9,6 +9,7 @@ import { PresenceTracker } from './core/presence-tracker';
 import { ThemeService } from './core/theme';
 import { UserAvatar } from './core/user-avatar';
 import { VeilLogo } from './core/veil-logo';
+import { WsClient } from './core/ws-client';
 import { SocialStore } from './social/social-store';
 
 @Component({
@@ -28,6 +29,7 @@ export class App {
   protected readonly social = inject(SocialStore);
   protected readonly chat = inject(ChatStore);
   protected readonly presence = inject(PresenceTracker);
+  private readonly ws = inject(WsClient);
   private readonly router = inject(Router);
 
   private readonly shortcutsDialog = viewChild<ElementRef<HTMLDialogElement>>('shortcutsDialog');
@@ -64,6 +66,29 @@ export class App {
         this.menuOpen.set(false);
         this.account.clearCachedProfile();
       }
+    });
+
+    effect(() => {
+      const count = this.auth.state() === 'signedIn' ? this.chat.totalUnreadCount() : 0;
+      if (typeof window !== 'undefined') {
+        window.veilDesktop?.setBadgeCount?.(count);
+      }
+    });
+
+    const sub = this.ws.events$.subscribe((event) => {
+      if (event.type === 'profile.updated' && this.auth.state() === 'signedIn') {
+        void this.account.profile().catch(() => {});
+      }
+    });
+    const unsubscribeDesktopNav =
+      typeof window !== 'undefined'
+        ? window.veilDesktop?.onNavigate?.((route) => {
+            void this.router.navigateByUrl(route);
+          })
+        : undefined;
+    inject(DestroyRef).onDestroy(() => {
+      sub.unsubscribe();
+      unsubscribeDesktopNav?.();
     });
   }
 

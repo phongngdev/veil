@@ -70,8 +70,11 @@ public class PrivacyService {
 					next.showOnlineStatus(), next.showReadReceipts(), now).update();
 			return new UpdateResult(next, current.showOnlineStatus() != next.showOnlineStatus());
 		});
-		if (result != null && result.presenceChanged()) {
-			events.publishEvent(new PrivacyPresenceChanged(userId, result.prefs().showOnlineStatus()));
+		if (result != null) {
+			events.publishEvent(new NotificationPreferencesService.PreferencesUpdated(userId, "privacy"));
+			if (result.presenceChanged()) {
+				events.publishEvent(new PrivacyPresenceChanged(userId, result.prefs().showOnlineStatus()));
+			}
 		}
 		return result != null ? result.prefs() : get(userId);
 	}

@@ -10,6 +10,7 @@ import java.util.UUID;
 import javax.imageio.ImageIO;
 import javax.imageio.stream.MemoryCacheImageInputStream;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -23,9 +24,11 @@ public class Avatars {
 	private static final int MAX_DIMENSION = 2048;
 	private static final int AVATAR_DIMENSION = 256;
 	private final JdbcClient db;
+	private final ApplicationEventPublisher events;
 
-	Avatars(JdbcClient db) {
+	Avatars(JdbcClient db, ApplicationEventPublisher events) {
 		this.db = db;
+		this.events = events;
 	}
 
 	public byte[] get(UUID user) {
@@ -42,10 +45,12 @@ public class Avatars {
 				INSERT INTO user_avatars (user_id, image) VALUES (?, ?)
 				ON CONFLICT (user_id) DO UPDATE SET image = EXCLUDED.image
 				""").params(user, image).update();
+		events.publishEvent(new Accounts.ProfileUpdated(user));
 	}
 
 	void delete(UUID user) {
 		db.sql("DELETE FROM user_avatars WHERE user_id = ?").param(user).update();
+		events.publishEvent(new Accounts.ProfileUpdated(user));
 	}
 
 	private byte[] normalize(MultipartFile file) {

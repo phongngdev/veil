@@ -21,6 +21,22 @@ export interface AttachmentView {
   height: number | null;
 }
 
+export interface ReplyPreviewView {
+  id: string;
+  senderId: string;
+  senderUsername?: string;
+  senderDisplayName?: string;
+  body: string;
+  deletedAt?: string | null;
+  hasAttachments?: boolean;
+  kind?: 'text' | 'call';
+}
+
+export interface ReactionSummaryView {
+  emoji: string;
+  userIds: string[];
+}
+
 export interface MessageView {
   id: string;
   conversationId: string;
@@ -36,6 +52,8 @@ export interface MessageView {
   attachments?: AttachmentView[];
   kind?: 'text' | 'call';
   call?: CallSummaryView | null;
+  replyTo?: ReplyPreviewView | null;
+  reactions?: ReactionSummaryView[];
 }
 
 export interface ConversationView {
@@ -55,6 +73,7 @@ export interface ConversationView {
   myLastReadSeq: number;
   peerLastDeliveredSeq: number;
   peerLastReadSeq: number;
+  muted: boolean;
   updatedAt: string;
 }
 
@@ -221,11 +240,12 @@ export class ChatApi {
 
   messages(
     conversationId: string,
-    options?: { beforeSeq?: number; afterSeq?: number; limit?: number },
+    options?: { beforeSeq?: number; afterSeq?: number; updatedSince?: string; limit?: number },
   ) {
     let params = new HttpParams();
     if (options?.beforeSeq !== undefined) params = params.set('beforeSeq', options.beforeSeq);
     if (options?.afterSeq !== undefined) params = params.set('afterSeq', options.afterSeq);
+    if (options?.updatedSince !== undefined) params = params.set('updatedSince', options.updatedSince);
     if (options?.limit !== undefined) params = params.set('limit', options.limit);
     return firstValueFrom(
       this.http.get<MessagePage>(
@@ -262,6 +282,19 @@ export class ChatApi {
         deletedBy: string;
       }>(
         `/api/v1/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}`,
+      ),
+    );
+  }
+
+  toggleReaction(conversationId: string, messageId: string, emoji: string) {
+    return firstValueFrom(
+      this.http.put<{
+        conversationId: string;
+        messageId: string;
+        reactions: ReactionSummaryView[];
+      }>(
+        `/api/v1/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}/reactions`,
+        { emoji },
       ),
     );
   }

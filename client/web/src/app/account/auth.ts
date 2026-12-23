@@ -4,11 +4,16 @@ import { CanActivateFn, Router } from '@angular/router';
 import { catchError, firstValueFrom, from, switchMap, throwError } from 'rxjs';
 
 const webAuth = '/api/v1/auth/web';
+const nativeAuth = '/api/v1/auth/native';
 
 interface Access {
   accessToken: string;
   expiresIn: number;
   sessionId: string;
+}
+
+interface NativeAccess extends Access {
+  refreshToken: string;
 }
 
 export interface Credentials {
@@ -45,6 +50,7 @@ export class Auth {
   );
   private refreshing?: Promise<Access | null>;
   private generation = 0;
+  private desktopLockChain: Promise<unknown> = Promise.resolve();
 
   readonly access = this.current.asReadonly();
   readonly state = this.status.asReadonly();
@@ -65,6 +71,20 @@ export class Auth {
 
   async login(credentials: Credentials): Promise<void> {
     await this.lock(async () => {
+      const desktop = this.desktopAuth();
+      if (desktop) {
+        const access = await firstValueFrom(
+          this.http.post<NativeAccess>(nativeAuth + '/login', credentials, { timeout: 10_000 }),
+        );
+        await desktop.setRefreshToken(access.refreshToken);
+        this.generation++;
+        this.setAccess({
+          accessToken: access.accessToken,
+          expiresIn: access.expiresIn,
+          sessionId: access.sessionId,
+        });
+        return;
+      }
       await this.csrf();
       const access = await firstValueFrom(
         this.http.post<Access>(webAuth + '/login', credentials, { timeout: 10_000 }),
@@ -76,6 +96,24 @@ export class Auth {
   }
 
   async logout(): Promise<void> {
+    const desktop = this.desktopAuth();
+    if (desktop) {
+      await this.lock(async () => {
+        const refreshToken = await desktop.getRefreshToken();
+        if (refreshToken) {
+          try {
+            await firstValueFrom(
+              this.http.post<void>(nativeAuth + '/logout', { refreshToken }, { timeout: 10_000 }),
+            );
+          } catch {
+            // Always clear the local credential even if the server cannot be reached.
+          }
+        }
+        await desktop.clearRefreshToken();
+        this.clear(true);
+      });
+      return;
+    }
     const sessionId = this.current()?.sessionId;
     await this.lock(async () => {
       if (!sessionId || this.current()?.sessionId !== sessionId) return;
@@ -96,6 +134,55 @@ export class Auth {
     const generation = this.generation;
     this.refreshing ??= this.lock(async () => {
       if (generation !== this.generation) return null;
+      const desktop = this.desktopAuth();
+      if (desktop) {
+        const refreshToken = await desktop.getRefreshToken();
+        if (!refreshToken) {
+          if (generation === this.generation) this.clear(!!previous);
+          return null;
+        }
+        try {
+          const response = await firstValueFrom(
+            this.http.post<NativeAccess>(
+              nativeAuth + '/refresh',
+              { refreshToken },
+              { timeout: 10_000 },
+            ),
+          );
+          if (generation !== this.generation) return null;
+          if (previous && previous.sessionId !== response.sessionId) {
+            await desktop.clearRefreshToken();
+            this.clear(true);
+            return null;
+          }
+          await desktop.setRefreshToken(response.refreshToken);
+          const access: Access = {
+            accessToken: response.accessToken,
+            expiresIn: response.expiresIn,
+            sessionId: response.sessionId,
+          };
+          this.setAccess(access);
+          return access;
+        } catch (error: unknown) {
+          if (error instanceof HttpErrorResponse && error.status === 401) {
+            await desktop.clearRefreshToken();
+            if (generation === this.generation) this.clear(!!previous);
+            return null;
+          }
+          if (
+            previous &&
+            generation === this.generation &&
+            (!(error instanceof HttpErrorResponse) ||
+              error.status === 0 ||
+              (error.status >= 500 && error.error?.code !== 'rate_limit_unavailable'))
+          ) {
+            // The server may already have consumed the rotated refresh token.
+            await desktop.clearRefreshToken();
+            this.clear(true);
+          }
+          throw error;
+        }
+      }
       await this.csrf();
       try {
         const access = await firstValueFrom(
@@ -131,11 +218,23 @@ export class Auth {
     return this.refreshing;
   }
 
+  private desktopAuth() {
+    return typeof window !== 'undefined' ? window.veilDesktop?.auth : undefined;
+  }
+
   private csrf(): Promise<void> {
     return firstValueFrom(this.http.get<void>(webAuth + '/csrf', { timeout: 10_000 }));
   }
 
   private lock<T>(operation: () => Promise<T>): Promise<T> {
+    if (this.desktopAuth() && (!navigator.locks || !this.channel)) {
+      const next = this.desktopLockChain.then(operation, operation);
+      this.desktopLockChain = next.then(
+        () => undefined,
+        () => undefined,
+      );
+      return next;
+    }
     if (!navigator.locks || !this.channel) {
       return Promise.reject(
         new Error('This browser does not support secure session coordination.'),
@@ -180,7 +279,13 @@ export const guestGuard: CanActivateFn = async () => {
   const auth = inject(Auth);
   const router = inject(Router);
   await auth.ready;
-  return auth.state() === 'signedIn' ? router.createUrlTree(['/chats']) : true;
+  if (auth.state() === 'signedIn') {
+    return router.createUrlTree(['/chats']);
+  }
+  if (typeof window !== 'undefined' && window.veilDesktop?.isDesktop) {
+    return router.createUrlTree(['/login']);
+  }
+  return true;
 };
 
 export const authInterceptor: HttpInterceptorFn = (request, next) => {

@@ -10,6 +10,7 @@ Run `vinstall` on a fresh checkout. Backend and infrastructure commands need Doc
 | `vweb` | Starts Angular. Try `vweb --port 4300` to use another port. |
 | `vserver` | Starts Spring Boot, which starts PostgreSQL and Redis through Docker Compose. |
 | `vmobile` | Starts Flutter. Use `vmobile -d <device>` to select a device. |
+| `vdesktop` | Starts the Electron desktop client against `http://localhost:4200` (set `VEIL_DESKTOP_URL=""` after `pnpm build` for standalone mode). |
 | `vup` | Starts local PostgreSQL and Redis in the background. |
 | `vdown` | Stops PostgreSQL and Redis and preserves their data volumes. |
 | `vlogs` | Follows infrastructure logs. Use `vlogs postgres` for PostgreSQL alone. |

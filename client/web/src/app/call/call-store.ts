@@ -9,6 +9,7 @@ import {
 } from '@angular/core';
 import { Auth } from '../account/auth';
 import { ConversationView } from '../chat/chat-api';
+import { NotificationService } from '../core/notification-service';
 import { WsClient, WsEnvelope } from '../core/ws-client';
 import { UserSummary } from '../social/social-api';
 import { CallApi, CallMediaType, IceServerEntry } from './call-api';
@@ -51,6 +52,7 @@ export const MEDIA_DEVICES_PROVIDER = new InjectionToken<() => MediaDevices | nu
 @Service()
 export class CallStore {
   private readonly api = inject(CallApi);
+  private readonly notifications = inject(NotificationService);
   private readonly auth = inject(Auth);
   private readonly ws = inject(WsClient);
   private readonly createPeerConnection = inject(RTC_PEER_CONNECTION_FACTORY);
@@ -93,6 +95,7 @@ export class CallStore {
   private ignoreOffer = false;
   private iceRestartAttempted = false;
   private cancelledBeforeRinging = false;
+  private startingCall = false;
 
   private cameraTrack: MediaStreamTrack | null = null;
   private screenTrack: MediaStreamTrack | null = null;
@@ -136,6 +139,7 @@ export class CallStore {
   async startCall(conversation: ConversationView, mediaType: CallMediaType): Promise<void> {
     if (
       this.inCall() ||
+      this.startingCall ||
       conversation.kind !== 'direct' ||
       !conversation.peer ||
       !conversation.canSend
@@ -143,6 +147,7 @@ export class CallStore {
       return;
     }
 
+    this.startingCall = true;
     this.clearEndedTimer();
     this.error.set('');
     this.cancelledBeforeRinging = false;
@@ -156,6 +161,28 @@ export class CallStore {
       videoEnabled: mediaType === 'video',
       screenSharing: false,
     });
+
+    this.iceServersPromise = this.fetchIceServers();
+
+    let stream: MediaStream;
+    try {
+      stream = await this.acquireLocalMedia(mediaType === 'video');
+    } catch (err: unknown) {
+      this.startingCall = false;
+      this.error.set(this.describeMediaError(err));
+      this.teardownCall(true);
+      return;
+    }
+
+    this.startingCall = false;
+    if (this.auth.state() === 'signedOut' || this.inCall()) {
+      this.stopStream(stream);
+      return;
+    }
+
+    this.localStream.set(stream);
+    this.cameraTrack = stream.getVideoTracks()[0] ?? null;
+    void this.refreshDevices();
     this.activeCall.set({
       callId: '',
       conversationId: conversation.id,
@@ -165,31 +192,7 @@ export class CallStore {
       startedAtMs: null,
     });
     this.phase.set('outgoing');
-
-    this.iceServersPromise = this.fetchIceServers();
     this.startRingtone('outgoing');
-
-    try {
-      const stream = await this.acquireLocalMedia(mediaType === 'video');
-      if (this.phase() !== 'outgoing') {
-        this.stopStream(stream);
-        return;
-      }
-      this.localStream.set(stream);
-      this.cameraTrack = stream.getVideoTracks()[0] ?? null;
-      void this.refreshDevices();
-    } catch (err: unknown) {
-      this.stopRingtone();
-      this.error.set(this.describeMediaError(err));
-      const callId = this.activeCall()?.callId;
-      if (callId) {
-        this.ws.send('call.cancel', { callId });
-      } else {
-        this.cancelledBeforeRinging = true;
-      }
-      this.teardownCall(false);
-      return;
-    }
 
     const sent = this.ws.send('call.invite', {
       conversationId: conversation.id,
@@ -198,7 +201,7 @@ export class CallStore {
     if (!sent) {
       this.stopRingtone();
       this.error.set('WebSocket is disconnected. Try again when connected.');
-      this.teardownCall(false);
+      this.teardownCall(true);
     }
   }
 
@@ -209,6 +212,7 @@ export class CallStore {
     }
 
     this.stopRingtone();
+    this.notifications.dismissCall(call.callId);
     this.error.set('');
     this.iceRestartAttempted = false;
     const wantVideo = withVideo ?? call.mediaType === 'video';
@@ -238,7 +242,7 @@ export class CallStore {
       this.peerInitPromise = null;
       this.error.set(this.describeMediaError(err));
       this.ws.send('call.reject', { callId: call.callId });
-      this.teardownCall(false);
+      this.teardownCall(true);
       return;
     }
     this.peerInitPromise = null;
@@ -257,6 +261,7 @@ export class CallStore {
       return;
     }
     this.ws.send('call.reject', { callId: call.callId });
+    this.notifications.dismissCall(call.callId);
     this.teardownCall(false);
   }
 
@@ -601,6 +606,14 @@ export class CallStore {
         });
         this.phase.set('incoming');
         this.startRingtone('incoming');
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+          this.notifications.notifyIncomingCall({
+            callId: payload.callId,
+            conversationId: payload.conversationId,
+            caller: payload.caller,
+            mediaType,
+          });
+        }
         break;
       }
       case 'call.accepted': {
@@ -613,6 +626,9 @@ export class CallStore {
       }
       case 'call.answered_elsewhere': {
         const payload = event.payload as { callId?: string };
+        if (payload?.callId) {
+          this.notifications.dismissCall(payload.callId);
+        }
         if (this.activeCall()?.callId === payload?.callId) {
           this.teardownCall(false);
         }
@@ -675,6 +691,17 @@ export class CallStore {
           return;
         }
         const reason = payload?.reason ?? 'hangup';
+        if (current.callId) {
+          this.notifications.dismissCall(current.callId);
+        }
+        if (reason === 'timeout' && current.direction === 'incoming') {
+          this.notifications.notifyMissedCall({
+            callId: current.callId,
+            conversationId: current.conversationId,
+            peer: current.peer,
+            mediaType: current.mediaType,
+          });
+        }
         const showBanner =
           reason === 'rejected' || reason === 'timeout' || reason === 'connection_lost';
         if (showBanner) {
@@ -972,11 +999,15 @@ export class CallStore {
     this.makingOffer = false;
     this.ignoreOffer = false;
     this.iceRestartAttempted = false;
+    this.startingCall = false;
 
     if (keepEndedBanner) {
       this.phase.set('ended');
       this.clearEndedTimer();
-      this.endedDismissTimer = setTimeout(() => this.dismissEnded(), 3500);
+      this.endedDismissTimer = setTimeout(
+        () => this.dismissEnded(),
+        this.error() ? 5000 : 3500,
+      );
     } else {
       this.phase.set('idle');
       this.activeCall.set(null);

@@ -27,6 +27,11 @@ in
     cd client/mobile
     exec flutter run "$@"
   '')
+  (command "vdesktop" ''
+    cd client/desktop
+    unset ELECTRON_RUN_AS_NODE
+    VEIL_DESKTOP_URL="''${VEIL_DESKTOP_URL-http://localhost:4200}" exec electron . "$@"
+  '')
   (command "vup" (compose "up -d"))
   (command "vdown" (compose "stop"))
   (command "vlogs" (compose "logs -f"))
@@ -57,6 +62,7 @@ in
       vweb       Start Angular
       vserver    Start Spring Boot
       vmobile    Run Flutter on a device (e.g. vmobile -d <device>)
+      vdesktop   Run Electron desktop client (defaults to http://localhost:4200)
       vup        Start local PostgreSQL and Redis
       vdown      Stop PostgreSQL and Redis
       vlogs      Follow infrastructure logs (e.g. vlogs postgres)

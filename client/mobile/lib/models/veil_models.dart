@@ -1,0 +1,671 @@
+class UserProfile {
+  const UserProfile({
+    required this.id,
+    required this.username,
+    required this.displayName,
+    required this.hasAvatar,
+  });
+
+  final String id;
+  final String username;
+  final String displayName;
+  final bool hasAvatar;
+
+  factory UserProfile.fromJson(Map<String, dynamic> json) => UserProfile(
+    id: json['id'] as String,
+    username: json['username'] as String,
+    displayName: json['displayName'] as String? ?? json['username'] as String,
+    hasAvatar: json['hasAvatar'] as bool? ?? false,
+  );
+}
+
+class UserSummary {
+  const UserSummary({
+    required this.id,
+    required this.username,
+    required this.displayName,
+    required this.hasAvatar,
+  });
+
+  final String id;
+  final String username;
+  final String displayName;
+  final bool hasAvatar;
+
+  factory UserSummary.fromJson(Map<String, dynamic> json) => UserSummary(
+    id: json['id'] as String,
+    username: json['username'] as String,
+    displayName: json['displayName'] as String? ?? json['username'] as String,
+    hasAvatar: json['hasAvatar'] as bool? ?? false,
+  );
+}
+
+class SessionInfo {
+  const SessionInfo({
+    required this.id,
+    required this.clientType,
+    required this.createdAt,
+    required this.lastRefreshedAt,
+    required this.expiresAt,
+    required this.current,
+  });
+
+  final String id;
+  final String clientType;
+  final String createdAt;
+  final String lastRefreshedAt;
+  final String expiresAt;
+  final bool current;
+
+  factory SessionInfo.fromJson(Map<String, dynamic> json) => SessionInfo(
+    id: json['id'] as String,
+    clientType: json['clientType'] as String? ?? 'native',
+    createdAt: json['createdAt'] as String? ?? '',
+    lastRefreshedAt: json['lastRefreshedAt'] as String? ?? '',
+    expiresAt: json['expiresAt'] as String? ?? '',
+    current: json['current'] as bool? ?? false,
+  );
+}
+
+class PrivacyPreferences {
+  const PrivacyPreferences({
+    required this.discoverable,
+    required this.allowFriendRequests,
+    required this.showOnlineStatus,
+    required this.showReadReceipts,
+  });
+
+  final bool discoverable;
+  final bool allowFriendRequests;
+  final bool showOnlineStatus;
+  final bool showReadReceipts;
+
+  factory PrivacyPreferences.fromJson(Map<String, dynamic> json) =>
+      PrivacyPreferences(
+        discoverable: json['discoverable'] as bool? ?? true,
+        allowFriendRequests: json['allowFriendRequests'] as bool? ?? true,
+        showOnlineStatus: json['showOnlineStatus'] as bool? ?? true,
+        showReadReceipts: json['showReadReceipts'] as bool? ?? true,
+      );
+
+  PrivacyPreferences copyWith({
+    bool? discoverable,
+    bool? allowFriendRequests,
+    bool? showOnlineStatus,
+    bool? showReadReceipts,
+  }) => PrivacyPreferences(
+    discoverable: discoverable ?? this.discoverable,
+    allowFriendRequests: allowFriendRequests ?? this.allowFriendRequests,
+    showOnlineStatus: showOnlineStatus ?? this.showOnlineStatus,
+    showReadReceipts: showReadReceipts ?? this.showReadReceipts,
+  );
+}
+
+class NotificationPreferences {
+  const NotificationPreferences({
+    required this.messagesEnabled,
+    required this.friendRequestsEnabled,
+    required this.callsEnabled,
+    required this.soundEnabled,
+    required this.showPreview,
+  });
+
+  final bool messagesEnabled;
+  final bool friendRequestsEnabled;
+  final bool callsEnabled;
+  final bool soundEnabled;
+  final bool showPreview;
+
+  static const defaults = NotificationPreferences(
+    messagesEnabled: true,
+    friendRequestsEnabled: true,
+    callsEnabled: true,
+    soundEnabled: true,
+    showPreview: true,
+  );
+
+  factory NotificationPreferences.fromJson(Map<String, dynamic> json) =>
+      NotificationPreferences(
+        messagesEnabled: json['messagesEnabled'] as bool? ?? true,
+        friendRequestsEnabled: json['friendRequestsEnabled'] as bool? ?? true,
+        callsEnabled: json['callsEnabled'] as bool? ?? true,
+        soundEnabled: json['soundEnabled'] as bool? ?? true,
+        showPreview: json['showPreview'] as bool? ?? true,
+      );
+
+  NotificationPreferences copyWith({
+    bool? messagesEnabled,
+    bool? friendRequestsEnabled,
+    bool? callsEnabled,
+    bool? soundEnabled,
+    bool? showPreview,
+  }) => NotificationPreferences(
+    messagesEnabled: messagesEnabled ?? this.messagesEnabled,
+    friendRequestsEnabled: friendRequestsEnabled ?? this.friendRequestsEnabled,
+    callsEnabled: callsEnabled ?? this.callsEnabled,
+    soundEnabled: soundEnabled ?? this.soundEnabled,
+    showPreview: showPreview ?? this.showPreview,
+  );
+}
+
+class FriendView {
+  const FriendView({
+    required this.id,
+    required this.username,
+    required this.displayName,
+    required this.hasAvatar,
+    required this.online,
+    required this.presenceStatus,
+  });
+
+  final String id;
+  final String username;
+  final String displayName;
+  final bool hasAvatar;
+  final bool online;
+  final String presenceStatus;
+
+  factory FriendView.fromJson(Map<String, dynamic> json) => FriendView(
+    id: json['id'] as String,
+    username: json['username'] as String,
+    displayName: json['displayName'] as String? ?? json['username'] as String,
+    hasAvatar: json['hasAvatar'] as bool? ?? false,
+    online: json['online'] as bool? ?? false,
+    presenceStatus:
+        json['presenceStatus'] as String? ??
+        ((json['online'] as bool? ?? false) ? 'online' : 'offline'),
+  );
+
+  FriendView copyWith({bool? online, String? presenceStatus}) => FriendView(
+    id: id,
+    username: username,
+    displayName: displayName,
+    hasAvatar: hasAvatar,
+    online: online ?? this.online,
+    presenceStatus: presenceStatus ?? this.presenceStatus,
+  );
+}
+
+class FriendRequestView {
+  const FriendRequestView({
+    required this.id,
+    required this.peer,
+    required this.createdAt,
+  });
+
+  final String id;
+  final UserSummary peer;
+  final String createdAt;
+
+  factory FriendRequestView.fromJson(Map<String, dynamic> json) =>
+      FriendRequestView(
+        id: json['id'] as String,
+        peer: UserSummary.fromJson(json['peer'] as Map<String, dynamic>),
+        createdAt: json['createdAt'] as String? ?? '',
+      );
+}
+
+class UserSearchResult {
+  const UserSearchResult({
+    required this.id,
+    required this.username,
+    required this.displayName,
+    required this.hasAvatar,
+    required this.relationship,
+    this.requestId,
+  });
+
+  final String id;
+  final String username;
+  final String displayName;
+  final bool hasAvatar;
+  final String relationship;
+  final String? requestId;
+
+  factory UserSearchResult.fromJson(Map<String, dynamic> json) =>
+      UserSearchResult(
+        id: json['id'] as String,
+        username: json['username'] as String,
+        displayName:
+            json['displayName'] as String? ?? json['username'] as String,
+        hasAvatar: json['hasAvatar'] as bool? ?? false,
+        relationship: json['relationship'] as String? ?? 'none',
+        requestId: json['requestId'] as String?,
+      );
+}
+
+class BlockedUserView {
+  const BlockedUserView({
+    required this.id,
+    required this.username,
+    required this.displayName,
+    required this.hasAvatar,
+    required this.blockedAt,
+  });
+
+  final String id;
+  final String username;
+  final String displayName;
+  final bool hasAvatar;
+  final String blockedAt;
+
+  factory BlockedUserView.fromJson(Map<String, dynamic> json) =>
+      BlockedUserView(
+        id: json['id'] as String,
+        username: json['username'] as String,
+        displayName:
+            json['displayName'] as String? ?? json['username'] as String,
+        hasAvatar: json['hasAvatar'] as bool? ?? false,
+        blockedAt: json['blockedAt'] as String? ?? '',
+      );
+}
+
+class AttachmentView {
+  const AttachmentView({
+    required this.id,
+    required this.filename,
+    required this.contentType,
+    required this.sizeBytes,
+    required this.image,
+    this.width,
+    this.height,
+  });
+
+  final String id;
+  final String filename;
+  final String contentType;
+  final int sizeBytes;
+  final bool image;
+  final int? width;
+  final int? height;
+
+  factory AttachmentView.fromJson(Map<String, dynamic> json) => AttachmentView(
+    id: json['id'] as String,
+    filename: json['filename'] as String? ?? 'file',
+    contentType: json['contentType'] as String? ?? 'application/octet-stream',
+    sizeBytes: (json['sizeBytes'] as num?)?.toInt() ?? 0,
+    image: json['image'] as bool? ?? false,
+    width: (json['width'] as num?)?.toInt(),
+    height: (json['height'] as num?)?.toInt(),
+  );
+}
+
+class CallSummaryView {
+  const CallSummaryView({
+    required this.id,
+    required this.mediaType,
+    required this.status,
+    this.endReason,
+    this.durationSeconds,
+    required this.callerId,
+    required this.createdAt,
+    this.endedAt,
+  });
+
+  final String id;
+  final String mediaType;
+  final String status;
+  final String? endReason;
+  final int? durationSeconds;
+  final String callerId;
+  final String createdAt;
+  final String? endedAt;
+
+  factory CallSummaryView.fromJson(Map<String, dynamic> json) =>
+      CallSummaryView(
+        id: json['id'] as String,
+        mediaType: json['mediaType'] as String? ?? 'audio',
+        status: json['status'] as String? ?? 'ended',
+        endReason: json['endReason'] as String?,
+        durationSeconds: (json['durationSeconds'] as num?)?.toInt(),
+        callerId: json['callerId'] as String? ?? '',
+        createdAt: json['createdAt'] as String? ?? '',
+        endedAt: json['endedAt'] as String?,
+      );
+}
+
+class ReplyPreviewView {
+  const ReplyPreviewView({
+    required this.id,
+    required this.senderId,
+    this.senderUsername,
+    this.senderDisplayName,
+    required this.body,
+    this.deletedAt,
+    this.hasAttachments = false,
+    this.kind = 'text',
+  });
+
+  final String id;
+  final String senderId;
+  final String? senderUsername;
+  final String? senderDisplayName;
+  final String body;
+  final String? deletedAt;
+  final bool hasAttachments;
+  final String kind;
+
+  factory ReplyPreviewView.fromJson(Map<String, dynamic> json) =>
+      ReplyPreviewView(
+        id: json['id'] as String,
+        senderId: json['senderId'] as String,
+        senderUsername: json['senderUsername'] as String?,
+        senderDisplayName: json['senderDisplayName'] as String?,
+        body: json['body'] as String? ?? '',
+        deletedAt: json['deletedAt'] as String?,
+        hasAttachments: json['hasAttachments'] as bool? ?? false,
+        kind: json['kind'] as String? ?? 'text',
+      );
+}
+
+class ReactionSummaryView {
+  const ReactionSummaryView({required this.emoji, required this.userIds});
+
+  final String emoji;
+  final List<String> userIds;
+
+  factory ReactionSummaryView.fromJson(Map<String, dynamic> json) =>
+      ReactionSummaryView(
+        emoji: json['emoji'] as String,
+        userIds: (json['userIds'] as List<dynamic>? ?? [])
+            .map((e) => e as String)
+            .toList(),
+      );
+}
+
+class MessageView {
+  const MessageView({
+    required this.id,
+    required this.conversationId,
+    this.seq,
+    required this.senderId,
+    this.senderUsername,
+    this.senderDisplayName,
+    required this.clientMessageId,
+    required this.body,
+    required this.createdAt,
+    this.editedAt,
+    this.deletedAt,
+    this.attachments = const [],
+    this.kind = 'text',
+    this.call,
+    this.replyTo,
+    this.reactions = const [],
+    this.status = 'sent',
+  });
+
+  final String id;
+  final String conversationId;
+  final int? seq;
+  final String senderId;
+  final String? senderUsername;
+  final String? senderDisplayName;
+  final String clientMessageId;
+  final String body;
+  final String createdAt;
+  final String? editedAt;
+  final String? deletedAt;
+  final List<AttachmentView> attachments;
+  final String kind;
+  final CallSummaryView? call;
+  final ReplyPreviewView? replyTo;
+  final List<ReactionSummaryView> reactions;
+  final String status;
+
+  factory MessageView.fromJson(Map<String, dynamic> json) => MessageView(
+    id: json['id'] as String,
+    conversationId: json['conversationId'] as String,
+    seq: (json['seq'] as num?)?.toInt(),
+    senderId: json['senderId'] as String,
+    senderUsername: json['senderUsername'] as String?,
+    senderDisplayName: json['senderDisplayName'] as String?,
+    clientMessageId: json['clientMessageId'] as String,
+    body: json['body'] as String? ?? '',
+    createdAt: json['createdAt'] as String? ?? '',
+    editedAt: json['editedAt'] as String?,
+    deletedAt: json['deletedAt'] as String?,
+    attachments: (json['attachments'] as List<dynamic>? ?? [])
+        .map((e) => AttachmentView.fromJson(e as Map<String, dynamic>))
+        .toList(),
+    kind: json['kind'] as String? ?? 'text',
+    call: json['call'] != null
+        ? CallSummaryView.fromJson(json['call'] as Map<String, dynamic>)
+        : null,
+    replyTo: json['replyTo'] != null
+        ? ReplyPreviewView.fromJson(json['replyTo'] as Map<String, dynamic>)
+        : null,
+    reactions: (json['reactions'] as List<dynamic>? ?? [])
+        .map((e) => ReactionSummaryView.fromJson(e as Map<String, dynamic>))
+        .toList(),
+    status: 'sent',
+  );
+
+  MessageView copyWith({
+    String? body,
+    String? editedAt,
+    String? deletedAt,
+    List<AttachmentView>? attachments,
+    List<ReactionSummaryView>? reactions,
+    String? status,
+  }) => MessageView(
+    id: id,
+    conversationId: conversationId,
+    seq: seq,
+    senderId: senderId,
+    senderUsername: senderUsername,
+    senderDisplayName: senderDisplayName,
+    clientMessageId: clientMessageId,
+    body: body ?? this.body,
+    createdAt: createdAt,
+    editedAt: editedAt ?? this.editedAt,
+    deletedAt: deletedAt ?? this.deletedAt,
+    attachments: attachments ?? this.attachments,
+    kind: kind,
+    call: call,
+    replyTo: replyTo,
+    reactions: reactions ?? this.reactions,
+    status: status ?? this.status,
+  );
+}
+
+class ConversationView {
+  const ConversationView({
+    required this.id,
+    required this.kind,
+    this.peer,
+    this.title,
+    this.myRole,
+    this.memberCount = 0,
+    required this.canSend,
+    this.lastMessage,
+    required this.unreadCount,
+    required this.lastSeq,
+    required this.myLastReadSeq,
+    required this.peerLastDeliveredSeq,
+    required this.peerLastReadSeq,
+    required this.muted,
+    required this.updatedAt,
+  });
+
+  final String id;
+  final String kind;
+  final FriendView? peer;
+  final String? title;
+  final String? myRole;
+  final int memberCount;
+  final bool canSend;
+  final MessageView? lastMessage;
+  final int unreadCount;
+  final int lastSeq;
+  final int myLastReadSeq;
+  final int peerLastDeliveredSeq;
+  final int peerLastReadSeq;
+  final bool muted;
+  final String updatedAt;
+
+  String get displayTitle =>
+      kind == 'group' ? (title ?? 'Group') : (peer?.displayName ?? 'Direct');
+
+  factory ConversationView.fromJson(Map<String, dynamic> json) =>
+      ConversationView(
+        id: json['id'] as String,
+        kind: json['kind'] as String? ?? 'direct',
+        peer: json['peer'] != null
+            ? FriendView.fromJson(json['peer'] as Map<String, dynamic>)
+            : null,
+        title: json['title'] as String?,
+        myRole: json['myRole'] as String?,
+        memberCount: (json['memberCount'] as num?)?.toInt() ?? 0,
+        canSend: json['canSend'] as bool? ?? true,
+        lastMessage: json['lastMessage'] != null
+            ? MessageView.fromJson(json['lastMessage'] as Map<String, dynamic>)
+            : null,
+        unreadCount: (json['unreadCount'] as num?)?.toInt() ?? 0,
+        lastSeq: (json['lastSeq'] as num?)?.toInt() ?? 0,
+        myLastReadSeq: (json['myLastReadSeq'] as num?)?.toInt() ?? 0,
+        peerLastDeliveredSeq:
+            (json['peerLastDeliveredSeq'] as num?)?.toInt() ?? 0,
+        peerLastReadSeq: (json['peerLastReadSeq'] as num?)?.toInt() ?? 0,
+        muted: json['muted'] as bool? ?? false,
+        updatedAt: json['updatedAt'] as String? ?? '',
+      );
+
+  ConversationView copyWith({
+    FriendView? peer,
+    MessageView? lastMessage,
+    int? unreadCount,
+    int? lastSeq,
+    int? myLastReadSeq,
+    int? peerLastDeliveredSeq,
+    int? peerLastReadSeq,
+    bool? muted,
+    String? updatedAt,
+  }) => ConversationView(
+    id: id,
+    kind: kind,
+    peer: peer ?? this.peer,
+    title: title,
+    myRole: myRole,
+    memberCount: memberCount,
+    canSend: canSend,
+    lastMessage: lastMessage ?? this.lastMessage,
+    unreadCount: unreadCount ?? this.unreadCount,
+    lastSeq: lastSeq ?? this.lastSeq,
+    myLastReadSeq: myLastReadSeq ?? this.myLastReadSeq,
+    peerLastDeliveredSeq: peerLastDeliveredSeq ?? this.peerLastDeliveredSeq,
+    peerLastReadSeq: peerLastReadSeq ?? this.peerLastReadSeq,
+    muted: muted ?? this.muted,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+}
+
+class MessagePage {
+  const MessagePage({required this.messages, required this.hasMore});
+
+  final List<MessageView> messages;
+  final bool hasMore;
+
+  factory MessagePage.fromJson(Map<String, dynamic> json) => MessagePage(
+    messages: (json['messages'] as List<dynamic>? ?? [])
+        .map((e) => MessageView.fromJson(e as Map<String, dynamic>))
+        .toList(),
+    hasMore: json['hasMore'] as bool? ?? false,
+  );
+}
+
+class GroupMemberView {
+  const GroupMemberView({
+    required this.userId,
+    required this.username,
+    required this.displayName,
+    required this.hasAvatar,
+    required this.role,
+    required this.joinedAt,
+    required this.lastReadSeq,
+    required this.online,
+    required this.presenceStatus,
+  });
+
+  final String userId;
+  final String username;
+  final String displayName;
+  final bool hasAvatar;
+  final String role;
+  final String joinedAt;
+  final int lastReadSeq;
+  final bool online;
+  final String presenceStatus;
+
+  factory GroupMemberView.fromJson(Map<String, dynamic> json) =>
+      GroupMemberView(
+        userId: json['userId'] as String,
+        username: json['username'] as String? ?? '',
+        displayName:
+            json['displayName'] as String? ?? json['username'] as String? ?? '',
+        hasAvatar: json['hasAvatar'] as bool? ?? false,
+        role: json['role'] as String? ?? 'member',
+        joinedAt: json['joinedAt'] as String? ?? '',
+        lastReadSeq: (json['lastReadSeq'] as num?)?.toInt() ?? 0,
+        online: json['online'] as bool? ?? false,
+        presenceStatus:
+            json['presenceStatus'] as String? ??
+            ((json['online'] as bool? ?? false) ? 'online' : 'offline'),
+      );
+}
+
+class GroupInviteView {
+  const GroupInviteView({
+    required this.id,
+    required this.code,
+    required this.createdBy,
+    required this.expiresAt,
+    this.maxUses,
+    required this.useCount,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String code;
+  final String createdBy;
+  final String expiresAt;
+  final int? maxUses;
+  final int useCount;
+  final String createdAt;
+
+  factory GroupInviteView.fromJson(Map<String, dynamic> json) =>
+      GroupInviteView(
+        id: json['id'] as String,
+        code: json['code'] as String,
+        createdBy: json['createdBy'] as String? ?? '',
+        expiresAt: json['expiresAt'] as String? ?? '',
+        maxUses: (json['maxUses'] as num?)?.toInt(),
+        useCount: (json['useCount'] as num?)?.toInt() ?? 0,
+        createdAt: json['createdAt'] as String? ?? '',
+      );
+}
+
+class IceServerEntry {
+  const IceServerEntry({
+    required this.urls,
+    this.username,
+    this.credential,
+  });
+
+  final List<String> urls;
+  final String? username;
+  final String? credential;
+
+  factory IceServerEntry.fromJson(Map<String, dynamic> json) => IceServerEntry(
+    urls: (json['urls'] as List<dynamic>? ?? [])
+        .map((e) => e as String)
+        .toList(),
+    username: json['username'] as String?,
+    credential: json['credential'] as String?,
+  );
+
+  Map<String, dynamic> toRtcMap() => {
+    'urls': urls,
+    'username': ?username,
+    'credential': ?credential,
+  };
+}

@@ -216,7 +216,7 @@ public class SocialService {
 			var outgoingView = new FriendRequestView(reqId, target, now);
 			var incomingView = new FriendRequestView(reqId, sender, now);
 			return new Outcome(new FriendRequestResult("pending", outgoingView, null),
-					new SocialEvent.FriendRequestReceived(targetUserId, incomingView));
+					new SocialEvent.FriendRequestReceived(senderId, targetUserId, incomingView, outgoingView));
 		});
 		if (outcome != null && outcome.event() != null) {
 			events.publishEvent(outcome.event());
@@ -268,7 +268,7 @@ public class SocialService {
 			return sender;
 		});
 		if (senderId != null) {
-			events.publishEvent(new SocialEvent.FriendRequestRejected(senderId, requestId));
+			events.publishEvent(new SocialEvent.FriendRequestRejected(senderId, userId, requestId));
 		}
 	}
 
@@ -282,7 +282,7 @@ public class SocialService {
 			return recipient;
 		});
 		if (recipientId != null) {
-			events.publishEvent(new SocialEvent.FriendRequestCancelled(recipientId, requestId));
+			events.publishEvent(new SocialEvent.FriendRequestCancelled(recipientId, userId, requestId));
 		}
 	}
 
@@ -353,14 +353,15 @@ public class SocialService {
 					""").params(blockerId, targetUserId, targetUserId, blockerId).update();
 			return removedFriend > 0 || removedReqs > 0;
 		}));
-		if (affectedPeer) {
-			events.publishEvent(new SocialEvent.RelationshipUpdated(targetUserId, blockerId));
-		}
+		events.publishEvent(new SocialEvent.RelationshipUpdated(blockerId, targetUserId, affectedPeer));
 	}
 
 	public void unblockUser(UUID blockerId, UUID targetUserId) {
-		db.sql("DELETE FROM user_blocks WHERE blocker_id = ? AND blocked_id = ?")
+		int deleted = db.sql("DELETE FROM user_blocks WHERE blocker_id = ? AND blocked_id = ?")
 				.params(blockerId, targetUserId).update();
+		if (deleted > 0) {
+			events.publishEvent(new SocialEvent.RelationshipUpdated(blockerId, targetUserId, false));
+		}
 	}
 
 	private boolean allowsFriendRequests(UUID userId) {
