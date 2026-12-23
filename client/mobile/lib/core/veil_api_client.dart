@@ -97,6 +97,19 @@ class VeilApiClient {
         .toString();
   }
 
+  String avatarUrl(String userId, {int? version}) {
+    final base = '$_serverUrl/api/v1/users/$userId/avatar';
+    return version != null ? '$base?v=$version' : base;
+  }
+
+  String myAvatarUrl({int? version}) {
+    final base = '$_serverUrl/api/v1/users/me/avatar';
+    return version != null ? '$base?v=$version' : base;
+  }
+
+  String attachmentUrl(String attachmentId) =>
+      '$_serverUrl/api/v1/attachments/$attachmentId?download=false';
+
   Map<String, String> _headers({bool jsonBody = false, String? bearer}) {
     return {
       if (jsonBody) 'Content-Type': 'application/json',
@@ -612,6 +625,86 @@ class VeilApiClient {
     return AttachmentView.fromJson(
       await _decodeJsonOrThrow(res) as Map<String, dynamic>,
     );
+  }
+
+  Future<void> uploadAvatar(String filePath, String fileName) async {
+    Future<http.Response> send(String? token) async {
+      final request = http.MultipartRequest(
+        'PUT',
+        _uri('/api/v1/users/me/avatar'),
+      );
+      if (token != null) {
+        request.headers['Authorization'] = 'Bearer $token';
+      }
+      request.files.add(
+        await http.MultipartFile.fromPath('file', filePath, filename: fileName),
+      );
+      final streamed = await request.send();
+      return http.Response.fromStream(streamed);
+    }
+
+    final res = await _sendAuthorized(send);
+    await _decodeJsonOrThrow(res);
+  }
+
+  Future<void> deleteAvatar() async {
+    final res = await _sendAuthorized(
+      (token) => _http.delete(
+        _uri('/api/v1/users/me/avatar'),
+        headers: _headers(bearer: token),
+      ),
+    );
+    await _decodeJsonOrThrow(res);
+  }
+
+  Future<List<GroupMemberView>> groupMembers(String conversationId) async {
+    final res = await _sendAuthorized(
+      (token) => _http.get(
+        _uri('/api/v1/conversations/$conversationId/members'),
+        headers: _headers(bearer: token),
+      ),
+    );
+    final data = await _decodeJsonOrThrow(res) as List<dynamic>;
+    return data
+        .map((e) => GroupMemberView.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<List<GroupInviteView>> listInvites(String conversationId) async {
+    final res = await _sendAuthorized(
+      (token) => _http.get(
+        _uri('/api/v1/conversations/$conversationId/invites'),
+        headers: _headers(bearer: token),
+      ),
+    );
+    final data = await _decodeJsonOrThrow(res) as List<dynamic>;
+    return data
+        .map((e) => GroupInviteView.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<GroupInviteView> createInvite(String conversationId) async {
+    final res = await _sendAuthorized(
+      (token) => _http.post(
+        _uri('/api/v1/conversations/$conversationId/invites'),
+        headers: _headers(jsonBody: true, bearer: token),
+        body: jsonEncode({}),
+      ),
+    );
+    return GroupInviteView.fromJson(
+      await _decodeJsonOrThrow(res) as Map<String, dynamic>,
+    );
+  }
+
+  Future<void> leaveGroup(String conversationId, {bool dissolve = false}) async {
+    final res = await _sendAuthorized(
+      (token) => _http.post(
+        _uri('/api/v1/conversations/$conversationId/leave'),
+        headers: _headers(jsonBody: true, bearer: token),
+        body: jsonEncode({'dissolve': dissolve}),
+      ),
+    );
+    await _decodeJsonOrThrow(res);
   }
 
   void dispose() {

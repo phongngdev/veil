@@ -572,3 +572,74 @@ class MessagePage {
     hasMore: json['hasMore'] as bool? ?? false,
   );
 }
+
+class GroupMemberView {
+  const GroupMemberView({
+    required this.userId,
+    required this.username,
+    required this.displayName,
+    required this.hasAvatar,
+    required this.role,
+    required this.joinedAt,
+    required this.lastReadSeq,
+    required this.online,
+    required this.presenceStatus,
+  });
+
+  final String userId;
+  final String username;
+  final String displayName;
+  final bool hasAvatar;
+  final String role;
+  final String joinedAt;
+  final int lastReadSeq;
+  final bool online;
+  final String presenceStatus;
+
+  factory GroupMemberView.fromJson(Map<String, dynamic> json) =>
+      GroupMemberView(
+        userId: json['userId'] as String,
+        username: json['username'] as String? ?? '',
+        displayName:
+            json['displayName'] as String? ?? json['username'] as String? ?? '',
+        hasAvatar: json['hasAvatar'] as bool? ?? false,
+        role: json['role'] as String? ?? 'member',
+        joinedAt: json['joinedAt'] as String? ?? '',
+        lastReadSeq: (json['lastReadSeq'] as num?)?.toInt() ?? 0,
+        online: json['online'] as bool? ?? false,
+        presenceStatus:
+            json['presenceStatus'] as String? ??
+            ((json['online'] as bool? ?? false) ? 'online' : 'offline'),
+      );
+}
+
+class GroupInviteView {
+  const GroupInviteView({
+    required this.id,
+    required this.code,
+    required this.createdBy,
+    required this.expiresAt,
+    this.maxUses,
+    required this.useCount,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String code;
+  final String createdBy;
+  final String expiresAt;
+  final int? maxUses;
+  final int useCount;
+  final String createdAt;
+
+  factory GroupInviteView.fromJson(Map<String, dynamic> json) =>
+      GroupInviteView(
+        id: json['id'] as String,
+        code: json['code'] as String,
+        createdBy: json['createdBy'] as String? ?? '',
+        expiresAt: json['expiresAt'] as String? ?? '',
+        maxUses: (json['maxUses'] as num?)?.toInt(),
+        useCount: (json['useCount'] as num?)?.toInt() ?? 0,
+        createdAt: json['createdAt'] as String? ?? '',
+      );
+}

@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'core/veil_theme.dart';
 import 'screens/auth_screen.dart';
 import 'screens/home_shell.dart';
 import 'state/veil_controller.dart';
+import 'widgets/veil_logo.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -39,31 +41,38 @@ class _VeilAppState extends State<VeilApp> {
 
   @override
   Widget build(BuildContext context) {
-    final lightScheme = ColorScheme.fromSeed(
-      seedColor: const Color(0xFF18181B),
-      brightness: Brightness.light,
-    );
-    final darkScheme = ColorScheme.fromSeed(
-      seedColor: const Color(0xFFF4F4F5),
-      brightness: Brightness.dark,
-    );
-
-    return MaterialApp(
-      title: 'Veil',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(colorScheme: lightScheme, useMaterial3: true),
-      darkTheme: ThemeData(colorScheme: darkScheme, useMaterial3: true),
-      themeMode: ThemeMode.system,
-      home: AnimatedBuilder(
-        animation: _controller,
-        builder: (context, _) => switch (_controller.authState) {
-          AuthState.restoring => const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
-          ),
-          AuthState.signedOut => AuthScreen(controller: _controller),
-          AuthState.signedIn => HomeShell(controller: _controller),
-        },
-      ),
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        final accent = VeilAccent.fromId(_controller.accentName);
+        return MaterialApp(
+          title: 'Veil',
+          debugShowCheckedModeBanner: false,
+          theme: VeilTheme.light(accent),
+          darkTheme: VeilTheme.dark(accent),
+          themeMode: _controller.themeMode,
+          home: switch (_controller.authState) {
+            AuthState.restoring => const Scaffold(
+              body: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    VeilLogoBadge(size: 72, logoSize: 40),
+                    SizedBox(height: 24),
+                    SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: CircularProgressIndicator(strokeWidth: 2.5),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            AuthState.signedOut => AuthScreen(controller: _controller),
+            AuthState.signedIn => HomeShell(controller: _controller),
+          },
+        );
+      },
     );
   }
 }

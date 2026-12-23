@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/veil_l10n.dart';
 import '../state/veil_controller.dart';
 import 'chats_tab.dart';
 import 'friends_tab.dart';
@@ -21,6 +22,7 @@ class _HomeShellState extends State<HomeShell> {
   Widget build(BuildContext context) {
     final unread = widget.controller.totalUnreadCount;
     final pending = widget.controller.pendingRequestCount;
+    final s = VeilStrings(widget.controller.localeCode);
 
     return Scaffold(
       body: IndexedStack(
@@ -31,42 +33,53 @@ class _HomeShellState extends State<HomeShell> {
           SettingsTab(controller: widget.controller),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
-        onDestinationSelected: (index) => setState(() => _tab = index),
-        destinations: [
-          NavigationDestination(
-            icon: Badge(
-              isLabelVisible: unread > 0,
-              label: Text('$unread'),
-              child: const Icon(Icons.chat_bubble_outline),
+      bottomNavigationBar: Container(
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(
+              color: Theme.of(
+                context,
+              ).colorScheme.outlineVariant.withValues(alpha: 0.6),
             ),
-            selectedIcon: Badge(
-              isLabelVisible: unread > 0,
-              label: Text('$unread'),
-              child: const Icon(Icons.chat_bubble),
-            ),
-            label: 'Chats',
           ),
-          NavigationDestination(
-            icon: Badge(
-              isLabelVisible: pending > 0,
-              label: Text('$pending'),
-              child: const Icon(Icons.people_outline),
+        ),
+        child: NavigationBar(
+          selectedIndex: _tab,
+          onDestinationSelected: (index) => setState(() => _tab = index),
+          destinations: [
+            NavigationDestination(
+              icon: Badge(
+                isLabelVisible: unread > 0,
+                label: Text('$unread'),
+                child: const Icon(Icons.chat_bubble_outline_rounded),
+              ),
+              selectedIcon: Badge(
+                isLabelVisible: unread > 0,
+                label: Text('$unread'),
+                child: const Icon(Icons.chat_bubble_rounded),
+              ),
+              label: s.tabChats,
             ),
-            selectedIcon: Badge(
-              isLabelVisible: pending > 0,
-              label: Text('$pending'),
-              child: const Icon(Icons.people),
+            NavigationDestination(
+              icon: Badge(
+                isLabelVisible: pending > 0,
+                label: Text('$pending'),
+                child: const Icon(Icons.people_outline_rounded),
+              ),
+              selectedIcon: Badge(
+                isLabelVisible: pending > 0,
+                label: Text('$pending'),
+                child: const Icon(Icons.people_rounded),
+              ),
+              label: s.tabFriends,
             ),
-            label: 'Friends',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.settings_outlined),
-            selectedIcon: Icon(Icons.settings),
-            label: 'Settings',
-          ),
-        ],
+            NavigationDestination(
+              icon: const Icon(Icons.settings_outlined),
+              selectedIcon: const Icon(Icons.settings_rounded),
+              label: s.tabSettings,
+            ),
+          ],
+        ),
       ),
     );
   }

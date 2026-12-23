@@ -1,8 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:veil/core/secure_store.dart';
 import 'package:veil/main.dart';
 import 'package:veil/models/veil_models.dart';
 import 'package:veil/state/veil_controller.dart';
+import 'package:veil/widgets/veil_logo.dart';
 
 void main() {
   testWidgets('renders AuthScreen when signed out and toggles mode & server URL', (
@@ -21,6 +23,8 @@ void main() {
     await tester.pump();
     expect(find.text('Backend Server URL'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Create an account'));
+    await tester.pump();
     await tester.tap(find.text('Create an account'));
     await tester.pump();
     expect(find.text('Create your account'), findsOneWidget);
@@ -79,5 +83,24 @@ void main() {
     });
     expect(prefs.friendRequestsEnabled, isFalse);
     expect(prefs.showPreview, isFalse);
+  });
+
+  testWidgets('renders VeilLogo and persists appearance settings', (tester) async {
+    final store = MemoryKeyValueStore();
+    final controller = VeilController(store: store, autoRestore: false);
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(VeilApp(controller: controller));
+    expect(find.byType(VeilLogo), findsOneWidget);
+
+    await controller.setThemeMode(ThemeMode.dark);
+    await controller.setAccent('ocean');
+    await controller.setLocale('vi');
+    await tester.pump();
+
+    expect(await store.read(StoreKeys.themeMode), 'dark');
+    expect(await store.read(StoreKeys.accent), 'ocean');
+    expect(await store.read(StoreKeys.locale), 'vi');
+    expect(find.text('Đăng nhập vào Veil'), findsOneWidget);
   });
 }

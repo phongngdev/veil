@@ -9,6 +9,9 @@ abstract class KeyValueStore {
 class StoreKeys {
   static const serverUrl = 'veil.server_url';
   static const refreshToken = 'veil.refresh_token';
+  static const themeMode = 'veil.theme_mode';
+  static const accent = 'veil.accent';
+  static const locale = 'veil.locale';
 }
 
 class FlutterSecureKeyValueStore implements KeyValueStore {

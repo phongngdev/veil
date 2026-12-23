@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
 import '../core/secure_store.dart';
@@ -26,6 +26,11 @@ class VeilController extends ChangeNotifier {
       mintTicket: _api.mintWsTicket,
       buildWsUrl: _api.buildWsUrl,
       onSessionRevoked: () async => (await _refreshAccessToken()) != null,
+      onConnectionChanged: (connected) {
+        if (wsConnected == connected) return;
+        wsConnected = connected;
+        notifyListeners();
+      },
     );
     _wsSub = _ws.events.listen(_handleWsEvent);
     if (autoRestore) {
@@ -61,12 +66,21 @@ class VeilController extends ChangeNotifier {
 
   bool loadingConversations = false;
   bool loadingMessages = false;
+  bool wsConnected = false;
+  ThemeMode themeMode = ThemeMode.system;
+  String accentName = 'graphite';
+  String localeCode = 'en';
+  int avatarVersion = 0;
   bool _initialHelloSeen = false;
   String? _lastSyncedAt;
   Future<String?>? _refreshing;
 
   String get serverUrl => _api.serverUrl;
   String? get accessToken => _api.accessToken;
+  String avatarUrl(String userId) =>
+      _api.avatarUrl(userId, version: avatarVersion);
+  String myAvatarUrl() => _api.myAvatarUrl(version: avatarVersion);
+  String attachmentUrl(String attachmentId) => _api.attachmentUrl(attachmentId);
   int get totalUnreadCount =>
       conversations.fold(0, (sum, c) => sum + c.unreadCount);
   int get pendingRequestCount => incomingRequests.length;
@@ -77,6 +91,24 @@ class VeilController extends ChangeNotifier {
     final savedUrl = await _store.read(StoreKeys.serverUrl);
     if (savedUrl != null && savedUrl.trim().isNotEmpty) {
       _api.serverUrl = savedUrl;
+    }
+    final savedTheme = await _store.read(StoreKeys.themeMode);
+    if (savedTheme != null) {
+      themeMode = switch (savedTheme) {
+        'light' => ThemeMode.light,
+        'dark' => ThemeMode.dark,
+        _ => ThemeMode.system,
+      };
+    }
+    final savedAccent = await _store.read(StoreKeys.accent);
+    if (savedAccent != null && savedAccent.isNotEmpty) {
+      accentName = savedAccent;
+    }
+    final savedLocale = await _store.read(StoreKeys.locale);
+    if (savedLocale == 'vi') {
+      localeCode = 'vi';
+    } else if (savedLocale == 'en') {
+      localeCode = 'en';
     }
     final refreshToken = await _store.read(StoreKeys.refreshToken);
     if (refreshToken == null || refreshToken.isEmpty) {
@@ -100,6 +132,25 @@ class VeilController extends ChangeNotifier {
     _api.serverUrl = normalized;
     await _store.write(StoreKeys.serverUrl, normalized);
     notifyListeners();
+  }
+
+  Future<void> setThemeMode(ThemeMode mode) async {
+    themeMode = mode;
+    notifyListeners();
+    await _store.write(StoreKeys.themeMode, mode.name);
+  }
+
+  Future<void> setAccent(String accent) async {
+    accentName = accent;
+    notifyListeners();
+    await _store.write(StoreKeys.accent, accent);
+  }
+
+  Future<void> setLocale(String code) async {
+    if (code != 'en' && code != 'vi') return;
+    localeCode = code;
+    notifyListeners();
+    await _store.write(StoreKeys.locale, code);
   }
 
   Future<void> login(String username, String password) async {
@@ -206,6 +257,35 @@ class VeilController extends ChangeNotifier {
       displayName: displayName,
     );
     notifyListeners();
+  }
+
+  Future<void> uploadAvatar(String filePath, String fileName) async {
+    await _api.uploadAvatar(filePath, fileName);
+    avatarVersion++;
+    await refreshProfile();
+  }
+
+  Future<void> deleteAvatar() async {
+    await _api.deleteAvatar();
+    avatarVersion++;
+    await refreshProfile();
+  }
+
+  Future<List<GroupMemberView>> groupMembers(String conversationId) =>
+      _api.groupMembers(conversationId);
+
+  Future<List<GroupInviteView>> listInvites(String conversationId) =>
+      _api.listInvites(conversationId);
+
+  Future<GroupInviteView> createInvite(String conversationId) =>
+      _api.createInvite(conversationId);
+
+  Future<void> leaveGroup(String conversationId, {bool dissolve = false}) async {
+    await _api.leaveGroup(conversationId, dissolve: dissolve);
+    if (activeConversationId == conversationId) {
+      activeConversationId = null;
+    }
+    await loadConversations();
   }
 
   Future<void> refreshPrivacy() async {
@@ -759,6 +839,7 @@ class VeilController extends ChangeNotifier {
           }
         }
       case 'profile.updated':
+        avatarVersion++;
         unawaited(refreshProfile());
       case 'social.friend_request.received':
       case 'social.friend_request.sent':

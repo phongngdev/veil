@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/veil_l10n.dart';
 import '../models/veil_models.dart';
 import '../state/veil_controller.dart';
+import '../widgets/veil_avatar.dart';
 import 'chat_thread_screen.dart';
 
 class FriendsTab extends StatefulWidget {
@@ -64,36 +66,41 @@ class _FriendsTabState extends State<FriendsTab> {
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
+    final s = VeilStrings(c.localeCode);
     return Scaffold(
-      appBar: AppBar(title: const Text('Friends')),
+      appBar: AppBar(title: Text(s.tabFriends)),
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-            child: SegmentedButton<int>(
-              showSelectedIcon: false,
-              segments: [
-                ButtonSegment(
-                  value: 0,
-                  label: Text('Friends (${c.friends.length})'),
-                ),
-                ButtonSegment(
-                  value: 1,
-                  label: Text('Requests (${c.pendingRequestCount})'),
-                ),
-                const ButtonSegment(value: 2, label: Text('Find')),
-                const ButtonSegment(value: 3, label: Text('Blocked')),
-              ],
-              selected: {_segment},
-              onSelectionChanged: (s) => setState(() => _segment = s.first),
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: SegmentedButton<int>(
+                showSelectedIcon: false,
+                segments: [
+                  ButtonSegment(
+                    value: 0,
+                    label: Text('${s.segFriends} (${c.friends.length})'),
+                  ),
+                  ButtonSegment(
+                    value: 1,
+                    label: Text('${s.segRequests} (${c.pendingRequestCount})'),
+                  ),
+                  ButtonSegment(value: 2, label: Text(s.segFind)),
+                  ButtonSegment(value: 3, label: Text(s.segBlocked)),
+                ],
+                selected: {_segment},
+                onSelectionChanged: (sel) =>
+                    setState(() => _segment = sel.first),
+              ),
             ),
           ),
           Expanded(
             child: switch (_segment) {
-              0 => _buildFriends(c),
-              1 => _buildRequests(c),
-              2 => _buildSearch(c),
-              _ => _buildBlocked(c),
+              0 => _buildFriends(c, s),
+              1 => _buildRequests(c, s),
+              2 => _buildSearch(c, s),
+              _ => _buildBlocked(c, s),
             },
           ),
         ],
@@ -101,184 +108,328 @@ class _FriendsTabState extends State<FriendsTab> {
     );
   }
 
-  Widget _buildFriends(VeilController c) {
+  Widget _emptyState(IconData icon, String title, {String? hint}) {
+    final scheme = Theme.of(context).colorScheme;
+    return ListView(
+      padding: const EdgeInsets.symmetric(horizontal: 32),
+      children: [
+        const SizedBox(height: 88),
+        Center(
+          child: Container(
+            width: 68,
+            height: 68,
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainerHigh,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, size: 30, color: scheme.onSurfaceVariant),
+          ),
+        ),
+        const SizedBox(height: 14),
+        Text(
+          title,
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        if (hint != null) ...[
+          const SizedBox(height: 6),
+          Text(
+            hint,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: scheme.onSurfaceVariant),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildFriends(VeilController c, VeilStrings s) {
+    final scheme = Theme.of(context).colorScheme;
     if (c.friends.isEmpty) {
-      return const Center(child: Text('No friends yet.'));
+      return RefreshIndicator(
+        onRefresh: c.refreshSocial,
+        child: _emptyState(
+          Icons.people_outline_rounded,
+          s.noFriends,
+          hint: s.noFriendsHint,
+        ),
+      );
     }
     return RefreshIndicator(
       onRefresh: c.refreshSocial,
       child: ListView.builder(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
         itemCount: c.friends.length,
         itemBuilder: (context, index) {
           final f = c.friends[index];
-          return ListTile(
-            leading: CircleAvatar(
-              child: Text(
-                f.displayName.isNotEmpty ? f.displayName[0].toUpperCase() : '?',
+          final statusText = switch (f.presenceStatus) {
+            'online' => s.online,
+            'away' => s.away,
+            _ => s.offline,
+          };
+          return Card(
+            margin: const EdgeInsets.only(bottom: 8),
+            child: ListTile(
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 4,
               ),
+              leading: VeilAvatar(
+                controller: c,
+                userId: f.id,
+                displayName: f.displayName,
+                hasAvatar: f.hasAvatar,
+                radius: 22,
+                presenceStatus: f.presenceStatus,
+              ),
+              title: Text(
+                f.displayName,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              subtitle: Text(
+                '@${f.username} · $statusText',
+                style: TextStyle(
+                  color: f.presenceStatus == 'online'
+                      ? scheme.primary
+                      : scheme.onSurfaceVariant,
+                ),
+              ),
+              trailing: PopupMenuButton<String>(
+                onSelected: (value) async {
+                  if (value == 'message') {
+                    await _openDirect(f.id);
+                  } else if (value == 'remove') {
+                    await c.removeFriend(f.id);
+                  } else if (value == 'block') {
+                    await c.blockUser(f.id);
+                  }
+                },
+                itemBuilder: (_) => [
+                  PopupMenuItem(value: 'message', child: Text(s.messageAction)),
+                  PopupMenuItem(value: 'remove', child: Text(s.removeFriend)),
+                  PopupMenuItem(value: 'block', child: Text(s.block)),
+                ],
+              ),
+              onTap: () => _openDirect(f.id),
             ),
-            title: Text(f.displayName),
-            subtitle: Text('@${f.username} · ${f.online ? 'Online' : 'Offline'}'),
-            trailing: PopupMenuButton<String>(
-              onSelected: (value) async {
-                if (value == 'message') {
-                  await _openDirect(f.id);
-                } else if (value == 'remove') {
-                  await c.removeFriend(f.id);
-                } else if (value == 'block') {
-                  await c.blockUser(f.id);
-                }
-              },
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'message', child: Text('Message')),
-                PopupMenuItem(value: 'remove', child: Text('Remove friend')),
-                PopupMenuItem(value: 'block', child: Text('Block')),
-              ],
-            ),
-            onTap: () => _openDirect(f.id),
           );
         },
       ),
     );
   }
 
-  Widget _buildRequests(VeilController c) {
+  Widget _buildRequests(VeilController c, VeilStrings s) {
+    final scheme = Theme.of(context).colorScheme;
     return RefreshIndicator(
       onRefresh: c.refreshSocial,
       child: ListView(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(14),
         children: [
           Text(
-            'Incoming (${c.incomingRequests.length})',
-            style: Theme.of(context).textTheme.titleSmall,
+            '${s.incoming} (${c.incomingRequests.length})',
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           if (c.incomingRequests.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 12),
-              child: Text('No incoming requests.'),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Text(
+                s.noIncoming,
+                style: TextStyle(color: scheme.onSurfaceVariant),
+              ),
             )
           else
-            for (final req in c.incomingRequests)
-              ListTile(
-                title: Text(req.peer.displayName),
-                subtitle: Text('@${req.peer.username}'),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      icon: const Icon(Icons.close),
-                      onPressed: () => c.rejectRequest(req.id),
+            Card(
+              child: Column(
+                children: [
+                  for (final req in c.incomingRequests)
+                    ListTile(
+                      leading: VeilAvatar(
+                        controller: c,
+                        userId: req.peer.id,
+                        displayName: req.peer.displayName,
+                        hasAvatar: req.peer.hasAvatar,
+                        radius: 20,
+                      ),
+                      title: Text(
+                        req.peer.displayName,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      subtitle: Text('@${req.peer.username}'),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            icon: const Icon(Icons.close_rounded),
+                            onPressed: () => c.rejectRequest(req.id),
+                          ),
+                          IconButton.filledTonal(
+                            icon: const Icon(Icons.check_rounded),
+                            onPressed: () => c.acceptRequest(req.id),
+                          ),
+                        ],
+                      ),
                     ),
-                    IconButton(
-                      icon: const Icon(Icons.check),
-                      onPressed: () => c.acceptRequest(req.id),
-                    ),
-                  ],
-                ),
+                ],
               ),
-          const SizedBox(height: 16),
+            ),
+          const SizedBox(height: 20),
           Text(
-            'Sent (${c.outgoingRequests.length})',
-            style: Theme.of(context).textTheme.titleSmall,
+            '${s.outgoing} (${c.outgoingRequests.length})',
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           if (c.outgoingRequests.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 12),
-              child: Text('No sent requests.'),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Text(
+                s.noOutgoing,
+                style: TextStyle(color: scheme.onSurfaceVariant),
+              ),
             )
           else
-            for (final req in c.outgoingRequests)
-              ListTile(
-                title: Text(req.peer.displayName),
-                subtitle: Text('@${req.peer.username}'),
-                trailing: TextButton(
-                  onPressed: () => c.cancelRequest(req.id),
-                  child: const Text('Cancel'),
-                ),
+            Card(
+              child: Column(
+                children: [
+                  for (final req in c.outgoingRequests)
+                    ListTile(
+                      leading: VeilAvatar(
+                        controller: c,
+                        userId: req.peer.id,
+                        displayName: req.peer.displayName,
+                        hasAvatar: req.peer.hasAvatar,
+                        radius: 20,
+                      ),
+                      title: Text(
+                        req.peer.displayName,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      subtitle: Text('@${req.peer.username}'),
+                      trailing: TextButton(
+                        onPressed: () => c.cancelRequest(req.id),
+                        child: Text(s.cancel),
+                      ),
+                    ),
+                ],
               ),
+            ),
         ],
       ),
     );
   }
 
-  Widget _buildSearch(VeilController c) {
+  Widget _buildSearch(VeilController c, VeilStrings s) {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.fromLTRB(14, 4, 14, 12),
           child: Row(
             children: [
               Expanded(
                 child: TextField(
                   controller: _searchCtrl,
                   onSubmitted: (_) => _search(),
-                  decoration: const InputDecoration(
-                    hintText: 'Search username or display name…',
+                  decoration: InputDecoration(
+                    hintText: s.searchUsersHint,
+                    prefixIcon: const Icon(Icons.search_rounded),
                     isDense: true,
-                    border: OutlineInputBorder(),
                   ),
                 ),
               ),
               const SizedBox(width: 8),
               FilledButton(
                 onPressed: _searching ? null : _search,
-                child: const Text('Search'),
+                child: Text(s.search),
               ),
             ],
           ),
         ),
         Expanded(
-          child: ListView.builder(
-            itemCount: _results.length,
-            itemBuilder: (context, index) {
-              final user = _results[index];
-              return ListTile(
-                title: Text(user.displayName),
-                subtitle: Text('@${user.username}'),
-                trailing: switch (user.relationship) {
-                  'friends' => const Chip(label: Text('Friends')),
-                  'outgoing_request' => const Chip(label: Text('Pending')),
-                  'incoming_request' => FilledButton.tonal(
-                    onPressed: user.requestId == null
-                        ? null
-                        : () async {
-                            await c.acceptRequest(user.requestId!);
-                            await _search();
-                          },
-                    child: const Text('Accept'),
-                  ),
-                  _ => FilledButton.tonal(
-                    onPressed: () async {
-                      await c.sendFriendRequest(user.id);
-                      await _search();
-                    },
-                    child: const Text('Add'),
-                  ),
-                },
-              );
-            },
-          ),
+          child: _results.isEmpty
+              ? _emptyState(Icons.person_search_rounded, s.noFriendsHint)
+              : ListView.builder(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  itemCount: _results.length,
+                  itemBuilder: (context, index) {
+                    final user = _results[index];
+                    return Card(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      child: ListTile(
+                        leading: VeilAvatar(
+                          controller: c,
+                          userId: user.id,
+                          displayName: user.displayName,
+                          hasAvatar: user.hasAvatar,
+                          radius: 20,
+                        ),
+                        title: Text(
+                          user.displayName,
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        subtitle: Text('@${user.username}'),
+                        trailing: switch (user.relationship) {
+                          'friends' => Chip(label: Text(s.segFriends)),
+                          'outgoing_request' => Chip(label: Text(s.pending)),
+                          'incoming_request' => FilledButton.tonal(
+                            onPressed: user.requestId == null
+                                ? null
+                                : () async {
+                                    await c.acceptRequest(user.requestId!);
+                                    await _search();
+                                  },
+                            child: Text(s.accept),
+                          ),
+                          _ => FilledButton.tonal(
+                            onPressed: () async {
+                              await c.sendFriendRequest(user.id);
+                              await _search();
+                            },
+                            child: Text(s.add),
+                          ),
+                        },
+                      ),
+                    );
+                  },
+                ),
         ),
       ],
     );
   }
 
-  Widget _buildBlocked(VeilController c) {
+  Widget _buildBlocked(VeilController c, VeilStrings s) {
     if (c.blockedUsers.isEmpty) {
-      return const Center(child: Text('No blocked users.'));
+      return _emptyState(Icons.block_rounded, s.noBlocked);
     }
     return ListView.builder(
+      padding: const EdgeInsets.symmetric(horizontal: 14),
       itemCount: c.blockedUsers.length,
       itemBuilder: (context, index) {
         final b = c.blockedUsers[index];
-        return ListTile(
-          title: Text(b.displayName),
-          subtitle: Text('@${b.username}'),
-          trailing: TextButton(
-            onPressed: () => c.unblockUser(b.id),
-            child: const Text('Unblock'),
+        return Card(
+          margin: const EdgeInsets.only(bottom: 8),
+          child: ListTile(
+            leading: VeilAvatar(
+              controller: c,
+              userId: b.id,
+              displayName: b.displayName,
+              hasAvatar: b.hasAvatar,
+              radius: 20,
+            ),
+            title: Text(
+              b.displayName,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            subtitle: Text('@${b.username}'),
+            trailing: TextButton(
+              onPressed: () => c.unblockUser(b.id),
+              child: Text(s.unblock),
+            ),
           ),
         );
       },

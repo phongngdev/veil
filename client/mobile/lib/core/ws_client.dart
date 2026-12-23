@@ -31,11 +31,13 @@ class WsClient {
     required this.mintTicket,
     required this.buildWsUrl,
     required this.onSessionRevoked,
+    this.onConnectionChanged,
   });
 
   final Future<String> Function() mintTicket;
   final String Function(String ticket) buildWsUrl;
   final Future<bool> Function() onSessionRevoked;
+  final void Function(bool connected)? onConnectionChanged;
 
   final StreamController<WsEnvelope> _events =
       StreamController<WsEnvelope>.broadcast();
@@ -66,6 +68,7 @@ class WsClient {
       final channel = WebSocketChannel.connect(Uri.parse(buildWsUrl(ticket)));
       _channel = channel;
       _connected = true;
+      onConnectionChanged?.call(true);
       _attempt = 0;
       _startHeartbeat();
 
@@ -129,7 +132,11 @@ class WsClient {
   }
 
   void _cleanupSocket() {
+    final wasConnected = _connected;
     _connected = false;
+    if (wasConnected) {
+      onConnectionChanged?.call(false);
+    }
     _heartbeatTimer?.cancel();
     _subscription?.cancel();
     _subscription = null;

@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/veil_l10n.dart';
 import '../state/veil_controller.dart';
+import '../widgets/veil_logo.dart';
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key, required this.controller});
@@ -41,6 +43,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
   Future<void> _submit() async {
     if (_busy) return;
+    final s = VeilStrings(widget.controller.localeCode);
     setState(() {
       _busy = true;
       _error = null;
@@ -59,7 +62,7 @@ class _AuthScreenState extends State<AuthScreen> {
         if (!mounted) return;
         setState(() {
           _isRegister = false;
-          _info = 'Account created. Sign in to continue.';
+          _info = s.accountCreated;
         });
       } else {
         await widget.controller.login(username, password);
@@ -79,173 +82,241 @@ class _AuthScreenState extends State<AuthScreen> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final s = VeilStrings(widget.controller.localeCode);
+
     return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 56,
-                      height: 56,
-                      decoration: BoxDecoration(
-                        color: scheme.primary,
-                        borderRadius: BorderRadius.circular(16),
+      body: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: isDark
+                ? [
+                    scheme.primary.withValues(alpha: 0.08),
+                    scheme.surface,
+                    scheme.surface,
+                  ]
+                : [
+                    scheme.primary.withValues(alpha: 0.06),
+                    scheme.surface,
+                    scheme.surface,
+                  ],
+          ),
+        ),
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Center(child: VeilLogoBadge(size: 68, logoSize: 38)),
+                    const SizedBox(height: 20),
+                    Text(
+                      _isRegister ? s.createAccountTitle : s.signInTitle,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.4,
                       ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        'V',
-                        style: TextStyle(
-                          fontSize: 30,
-                          fontWeight: FontWeight.w800,
-                          color: scheme.onPrimary,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      s.authSubtitle,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (_error != null) ...[
+                              Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: scheme.errorContainer,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      Icons.error_outline_rounded,
+                                      size: 18,
+                                      color: scheme.onErrorContainer,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        _error!,
+                                        style: TextStyle(
+                                          color: scheme.onErrorContainer,
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+                            ],
+                            if (_info != null) ...[
+                              Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: scheme.primaryContainer,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      Icons.check_circle_outline_rounded,
+                                      size: 18,
+                                      color: scheme.onPrimaryContainer,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        _info!,
+                                        style: TextStyle(
+                                          color: scheme.onPrimaryContainer,
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+                            ],
+                            if (_isRegister) ...[
+                              TextField(
+                                controller: _displayNameCtrl,
+                                textInputAction: TextInputAction.next,
+                                decoration: InputDecoration(
+                                  labelText: s.displayName,
+                                  prefixIcon: const Icon(Icons.badge_outlined),
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                            ],
+                            TextField(
+                              controller: _usernameCtrl,
+                              autocorrect: false,
+                              textInputAction: TextInputAction.next,
+                              decoration: InputDecoration(
+                                labelText: s.username,
+                                helperText: s.usernameHelper,
+                                prefixIcon: const Icon(
+                                  Icons.alternate_email_rounded,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            TextField(
+                              controller: _passwordCtrl,
+                              obscureText: _obscure,
+                              textInputAction: TextInputAction.done,
+                              onSubmitted: (_) => _submit(),
+                              decoration: InputDecoration(
+                                labelText: s.password,
+                                helperText: _isRegister ? s.passwordHelper : null,
+                                prefixIcon: const Icon(
+                                  Icons.lock_outline_rounded,
+                                ),
+                                suffixIcon: IconButton(
+                                  icon: Icon(
+                                    _obscure
+                                        ? Icons.visibility_outlined
+                                        : Icons.visibility_off_outlined,
+                                  ),
+                                  onPressed: () =>
+                                      setState(() => _obscure = !_obscure),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: TextButton.icon(
+                                onPressed: () =>
+                                    setState(() => _showServer = !_showServer),
+                                icon: Icon(
+                                  _showServer
+                                      ? Icons.expand_less_rounded
+                                      : Icons.dns_outlined,
+                                  size: 18,
+                                ),
+                                label: Text(
+                                  _showServer ? s.hideServerUrl : s.serverUrl,
+                                ),
+                              ),
+                            ),
+                            if (_showServer) ...[
+                              TextField(
+                                controller: _serverCtrl,
+                                autocorrect: false,
+                                keyboardType: TextInputType.url,
+                                decoration: InputDecoration(
+                                  labelText: s.backendServerUrl,
+                                  hintText: 'http://100.x.y.z:8080',
+                                  helperText: s.serverUrlHint,
+                                  prefixIcon: const Icon(Icons.link_rounded),
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                            ],
+                            const SizedBox(height: 8),
+                            FilledButton(
+                              onPressed: _busy ? null : _submit,
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size.fromHeight(50),
+                              ),
+                              child: _busy
+                                  ? SizedBox(
+                                      height: 20,
+                                      width: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: scheme.onPrimary,
+                                      ),
+                                    )
+                                  : Text(
+                                      _isRegister
+                                          ? s.createAccountButton
+                                          : s.signInButton,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 15,
+                                      ),
+                                    ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    _isRegister ? 'Create your account' : 'Sign in to Veil',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Private real-time messaging across your devices.',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  if (_error != null) ...[
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: scheme.errorContainer,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
+                    const SizedBox(height: 12),
+                    TextButton(
+                      onPressed: _busy
+                          ? null
+                          : () => setState(() {
+                              _isRegister = !_isRegister;
+                              _error = null;
+                              _info = null;
+                            }),
                       child: Text(
-                        _error!,
-                        style: TextStyle(color: scheme.onErrorContainer),
+                        _isRegister ? s.backToSignIn : s.switchToRegister,
                       ),
                     ),
-                    const SizedBox(height: 12),
                   ],
-                  if (_info != null) ...[
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: scheme.secondaryContainer,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        _info!,
-                        style: TextStyle(color: scheme.onSecondaryContainer),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                  if (_isRegister) ...[
-                    TextField(
-                      controller: _displayNameCtrl,
-                      textInputAction: TextInputAction.next,
-                      decoration: const InputDecoration(
-                        labelText: 'Display name',
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                  TextField(
-                    controller: _usernameCtrl,
-                    autocorrect: false,
-                    textInputAction: TextInputAction.next,
-                    decoration: const InputDecoration(
-                      labelText: 'Username',
-                      helperText: '3–32 letters, numbers, or underscores.',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _passwordCtrl,
-                    obscureText: _obscure,
-                    textInputAction: TextInputAction.done,
-                    onSubmitted: (_) => _submit(),
-                    decoration: InputDecoration(
-                      labelText: 'Password',
-                      helperText: _isRegister ? 'Use 15–128 characters.' : null,
-                      border: const OutlineInputBorder(),
-                      suffixIcon: IconButton(
-                        icon: Icon(
-                          _obscure ? Icons.visibility : Icons.visibility_off,
-                        ),
-                        onPressed: () => setState(() => _obscure = !_obscure),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: () =>
-                          setState(() => _showServer = !_showServer),
-                      icon: const Icon(Icons.dns_outlined, size: 18),
-                      label: Text(
-                        _showServer ? 'Hide server URL' : 'Server URL',
-                      ),
-                    ),
-                  ),
-                  if (_showServer) ...[
-                    TextField(
-                      controller: _serverCtrl,
-                      autocorrect: false,
-                      keyboardType: TextInputType.url,
-                      decoration: const InputDecoration(
-                        labelText: 'Backend Server URL',
-                        hintText: 'http://100.x.y.z:8080',
-                        helperText: 'Use your Tailscale IP or MagicDNS URL.',
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                  const SizedBox(height: 8),
-                  FilledButton(
-                    onPressed: _busy ? null : _submit,
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(48),
-                    ),
-                    child: _busy
-                        ? const SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : Text(_isRegister ? 'Create account' : 'Sign in'),
-                  ),
-                  const SizedBox(height: 8),
-                  TextButton(
-                    onPressed: _busy
-                        ? null
-                        : () => setState(() {
-                            _isRegister = !_isRegister;
-                            _error = null;
-                            _info = null;
-                          }),
-                    child: Text(
-                      _isRegister ? 'Back to sign in' : 'Create an account',
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
           ),
