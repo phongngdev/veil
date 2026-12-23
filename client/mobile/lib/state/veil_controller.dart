@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
+import '../core/notification_service.dart';
 import '../core/secure_store.dart';
 import '../core/veil_api_client.dart';
 import '../core/ws_client.dart';
@@ -15,8 +16,10 @@ class VeilController extends ChangeNotifier {
   VeilController({
     KeyValueStore? store,
     VeilApiClient? api,
+    MobileNotificationService? notifications,
     bool autoRestore = true,
-  }) : _store = store ?? const FlutterSecureKeyValueStore() {
+  }) : _store = store ?? const FlutterSecureKeyValueStore(),
+       notifications = notifications ?? MobileNotificationService() {
     _api =
         api ??
         VeilApiClient(
@@ -46,6 +49,7 @@ class VeilController extends ChangeNotifier {
   }
 
   final KeyValueStore _store;
+  final MobileNotificationService notifications;
   late final VeilApiClient _api;
   late final WsClient _ws;
   late final CallController call;
@@ -73,6 +77,7 @@ class VeilController extends ChangeNotifier {
   bool loadingConversations = false;
   bool loadingMessages = false;
   bool wsConnected = false;
+  bool appInForeground = true;
   ThemeMode themeMode = ThemeMode.system;
   String accentName = 'graphite';
   String localeCode = 'en';
@@ -138,6 +143,10 @@ class VeilController extends ChangeNotifier {
     _api.serverUrl = normalized;
     await _store.write(StoreKeys.serverUrl, normalized);
     notifyListeners();
+  }
+
+  void setAppInForeground(bool value) {
+    appInForeground = value;
   }
 
   Future<void> setThemeMode(ThemeMode mode) async {
@@ -216,6 +225,8 @@ class VeilController extends ChangeNotifier {
 
   Future<void> _clearSession() async {
     call.reset();
+    notifications.clearAvatarCache();
+    unawaited(notifications.dismissAll());
     _ws.disconnect();
     await _store.delete(StoreKeys.refreshToken);
     _api.accessToken = null;
@@ -240,6 +251,7 @@ class VeilController extends ChangeNotifier {
   }
 
   Future<void> _onSignedIn() async {
+    unawaited(notifications.initialize());
     unawaited(_ws.connect());
     await Future.wait([
       refreshProfile(),
@@ -398,6 +410,7 @@ class VeilController extends ChangeNotifier {
 
   Future<void> openConversation(String conversationId) async {
     activeConversationId = conversationId;
+    unawaited(notifications.dismissConversation(conversationId));
     notifyListeners();
     if (!messagesByConversation.containsKey(conversationId)) {
       await loadLatestMessages(conversationId);
@@ -598,6 +611,7 @@ class VeilController extends ChangeNotifier {
 
   void markRead(String conversationId, int seq) {
     if (seq <= 0) return;
+    unawaited(notifications.dismissConversation(conversationId));
     conversations = conversations.map((c) {
       if (c.id != conversationId) return c;
       final nextRead = seq > c.lastSeq ? c.lastSeq : seq;
@@ -708,6 +722,23 @@ class VeilController extends ChangeNotifier {
             if (activeConversationId == msg.conversationId) {
               markRead(msg.conversationId, msg.seq!);
             }
+          }
+          if (msg.kind != 'call') {
+            unawaited(
+              notifications.notifyMessage(
+                message: msg,
+                conversation: _findConversation(msg.conversationId),
+                prefs: notificationPrefs,
+                currentUserId: profile?.id,
+                isActiveConversation:
+                    activeConversationId == msg.conversationId,
+                appInForeground: appInForeground,
+                localeCode: localeCode,
+                avatarUrl: avatarUrl(msg.senderId),
+                accessToken: accessToken,
+                currentUserName: profile?.displayName,
+              ),
+            );
           }
           notifyListeners();
         }
@@ -850,6 +881,63 @@ class VeilController extends ChangeNotifier {
         avatarVersion++;
         unawaited(refreshProfile());
       case 'social.friend_request.received':
+        if (payload is Map<String, dynamic>) {
+          final peerMap = payload['peer'] ?? payload['from'];
+          final senderName = peerMap is Map<String, dynamic>
+              ? (peerMap['displayName'] as String? ??
+                    peerMap['username'] as String? ??
+                    'Veil')
+              : 'Veil';
+          final senderId = peerMap is Map<String, dynamic>
+              ? peerMap['id'] as String?
+              : null;
+          unawaited(
+            notifications.notifyFriendRequest(
+              senderName: senderName,
+              prefs: notificationPrefs,
+              localeCode: localeCode,
+              avatarUrl: senderId != null ? avatarUrl(senderId) : null,
+              accessToken: accessToken,
+            ),
+          );
+        }
+        unawaited(refreshSocial());
+        unawaited(loadConversations());
+      case 'call.incoming':
+        if (!appInForeground && payload is Map<String, dynamic>) {
+          final callId = payload['callId'] as String?;
+          final caller = payload['caller'] as Map<String, dynamic>?;
+          if (callId != null && caller != null) {
+            final callerName =
+                caller['displayName'] as String? ??
+                caller['username'] as String? ??
+                'Veil';
+            final callerId = caller['id'] as String?;
+            final mediaType = payload['mediaType'] == 'video'
+                ? 'video'
+                : 'audio';
+            unawaited(
+              notifications.notifyIncomingCall(
+                callId: callId,
+                callerName: callerName,
+                mediaType: mediaType,
+                prefs: notificationPrefs,
+                localeCode: localeCode,
+                avatarUrl: callerId != null ? avatarUrl(callerId) : null,
+                accessToken: accessToken,
+              ),
+            );
+          }
+        }
+      case 'call.accepted':
+      case 'call.answered_elsewhere':
+      case 'call.ended':
+        if (payload is Map<String, dynamic>) {
+          final callId = payload['callId'] as String?;
+          if (callId != null) {
+            unawaited(notifications.dismissCall(callId));
+          }
+        }
       case 'social.friend_request.sent':
       case 'social.friend_request.accepted':
       case 'social.friend_request.rejected':

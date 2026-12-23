@@ -21,19 +21,26 @@ class VeilApp extends StatefulWidget {
   State<VeilApp> createState() => _VeilAppState();
 }
 
-class _VeilAppState extends State<VeilApp> {
+class _VeilAppState extends State<VeilApp> with WidgetsBindingObserver {
   late final VeilController _controller;
   late final bool _ownsController;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _ownsController = widget.controller == null;
     _controller = widget.controller ?? VeilController();
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _controller.setAppInForeground(state == AppLifecycleState.resumed);
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     if (_ownsController) {
       _controller.dispose();
     }

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:veil/core/notification_service.dart';
 import 'package:veil/core/secure_store.dart';
 import 'package:veil/core/veil_api_client.dart';
 import 'package:veil/core/ws_client.dart';
@@ -158,5 +159,64 @@ void main() {
     expect(call.phase, CallPhase.idle);
     expect(sent.single.$1, 'call.reject');
     expect(sent.single.$2['callId'], 'call-1');
+  });
+
+  test('MobileNotificationService respects mute, foreground, and preview prefs', () {
+    const prefs = NotificationPreferences.defaults;
+    expect(
+      MobileNotificationService.shouldNotifyMessage(
+        prefs: prefs,
+        conversationMuted: false,
+        isOwnMessage: false,
+        isActiveConversation: true,
+        appInForeground: true,
+      ),
+      isFalse,
+    );
+    expect(
+      MobileNotificationService.shouldNotifyMessage(
+        prefs: prefs,
+        conversationMuted: false,
+        isOwnMessage: false,
+        isActiveConversation: true,
+        appInForeground: false,
+      ),
+      isTrue,
+    );
+    expect(
+      MobileNotificationService.shouldNotifyMessage(
+        prefs: prefs,
+        conversationMuted: true,
+        isOwnMessage: false,
+        isActiveConversation: false,
+        appInForeground: false,
+      ),
+      isFalse,
+    );
+
+    const msg = MessageView(
+      id: 'm1',
+      conversationId: 'c1',
+      senderId: 'alice',
+      clientMessageId: 'cm1',
+      body: 'Secret text',
+      createdAt: '2026-12-23T00:00:00Z',
+    );
+    expect(
+      MobileNotificationService.formatMessageBody(
+        message: msg,
+        prefs: prefs,
+        localeCode: 'en',
+      ),
+      'Secret text',
+    );
+    expect(
+      MobileNotificationService.formatMessageBody(
+        message: msg,
+        prefs: prefs.copyWith(showPreview: false),
+        localeCode: 'vi',
+      ),
+      'Tin nhắn mới',
+    );
   });
 }
