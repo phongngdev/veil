@@ -1,8 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:veil/core/secure_store.dart';
+import 'package:veil/core/veil_api_client.dart';
+import 'package:veil/core/ws_client.dart';
 import 'package:veil/main.dart';
 import 'package:veil/models/veil_models.dart';
+import 'package:veil/state/call_controller.dart';
 import 'package:veil/state/veil_controller.dart';
 import 'package:veil/widgets/veil_logo.dart';
 
@@ -102,5 +105,58 @@ void main() {
     expect(await store.read(StoreKeys.accent), 'ocean');
     expect(await store.read(StoreKeys.locale), 'vi');
     expect(find.text('Đăng nhập vào Veil'), findsOneWidget);
+  });
+
+  test('rewrites ICE localhost URLs and handles call signaling lifecycle', () {
+    final rewritten = VeilApiClient.rewriteIceUrlsForHost(
+      [
+        'stun:localhost:3478',
+        'turn:127.0.0.1:3478?transport=udp',
+        'stun:stun.example.com:3478',
+      ],
+      '100.111.195.92',
+    );
+    expect(rewritten, [
+      'stun:100.111.195.92:3478',
+      'turn:100.111.195.92:3478?transport=udp',
+      'stun:stun.example.com:3478',
+    ]);
+
+    final sent = <(String, Map<String, dynamic>)>[];
+    final call = CallController(
+      fetchIceServers: () async => const [],
+      sendWs: (type, payload) {
+        sent.add((type, payload));
+        return true;
+      },
+    );
+    addTearDown(call.dispose);
+
+    expect(call.phase, CallPhase.idle);
+
+    call.handleWsEvent(
+      const WsEnvelope(
+        type: 'call.incoming',
+        payload: {
+          'callId': 'call-1',
+          'conversationId': 'conv-1',
+          'mediaType': 'video',
+          'caller': {
+            'id': 'alice',
+            'username': 'alice',
+            'displayName': 'Alice',
+            'hasAvatar': false,
+          },
+        },
+      ),
+    );
+    expect(call.phase, CallPhase.incoming);
+    expect(call.activeCall?.peer.displayName, 'Alice');
+    expect(call.activeCall?.mediaType, 'video');
+
+    call.rejectCall();
+    expect(call.phase, CallPhase.idle);
+    expect(sent.single.$1, 'call.reject');
+    expect(sent.single.$2['callId'], 'call-1');
   });
 }

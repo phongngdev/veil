@@ -643,3 +643,29 @@ class GroupInviteView {
         createdAt: json['createdAt'] as String? ?? '',
       );
 }
+
+class IceServerEntry {
+  const IceServerEntry({
+    required this.urls,
+    this.username,
+    this.credential,
+  });
+
+  final List<String> urls;
+  final String? username;
+  final String? credential;
+
+  factory IceServerEntry.fromJson(Map<String, dynamic> json) => IceServerEntry(
+    urls: (json['urls'] as List<dynamic>? ?? [])
+        .map((e) => e as String)
+        .toList(),
+    username: json['username'] as String?,
+    credential: json['credential'] as String?,
+  );
+
+  Map<String, dynamic> toRtcMap() => {
+    'urls': urls,
+    'username': ?username,
+    'credential': ?credential,
+  };
+}

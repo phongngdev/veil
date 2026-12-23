@@ -79,6 +79,24 @@ class VeilApiClient {
     return trimmed.replaceAll(RegExp(r'/+$'), '');
   }
 
+  static List<String> rewriteIceUrlsForHost(
+    List<String> urls,
+    String serverHost,
+  ) {
+    if (serverHost.isEmpty ||
+        serverHost == 'localhost' ||
+        serverHost == '127.0.0.1') {
+      return urls;
+    }
+    final pattern = RegExp(
+      r'^((?:stun|turns?):)(?:localhost|127\.0\.0\.1)(?=[/:?]|$)',
+      caseSensitive: false,
+    );
+    return urls
+        .map((url) => url.replaceFirstMapped(pattern, (m) => '${m[1]}$serverHost'))
+        .toList();
+  }
+
   Uri _uri(String path, [Map<String, String>? query]) {
     final base = Uri.parse('$_serverUrl$path');
     if (query == null || query.isEmpty) return base;
@@ -705,6 +723,27 @@ class VeilApiClient {
       ),
     );
     await _decodeJsonOrThrow(res);
+  }
+
+  Future<List<IceServerEntry>> getIceServers() async {
+    final res = await _sendAuthorized(
+      (token) => _http.get(
+        _uri('/api/v1/rtc/ice-servers'),
+        headers: _headers(bearer: token),
+      ),
+    );
+    final data = await _decodeJsonOrThrow(res) as Map<String, dynamic>;
+    final host = Uri.tryParse(_serverUrl)?.host ?? '';
+    return (data['iceServers'] as List<dynamic>? ?? [])
+        .map((e) {
+          final entry = IceServerEntry.fromJson(e as Map<String, dynamic>);
+          return IceServerEntry(
+            urls: rewriteIceUrlsForHost(entry.urls, host),
+            username: entry.username,
+            credential: entry.credential,
+          );
+        })
+        .toList();
   }
 
   void dispose() {

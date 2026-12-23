@@ -7,6 +7,7 @@ import '../core/secure_store.dart';
 import '../core/veil_api_client.dart';
 import '../core/ws_client.dart';
 import '../models/veil_models.dart';
+import 'call_controller.dart';
 
 enum AuthState { restoring, signedIn, signedOut }
 
@@ -33,6 +34,10 @@ class VeilController extends ChangeNotifier {
       },
     );
     _wsSub = _ws.events.listen(_handleWsEvent);
+    call = CallController(
+      fetchIceServers: _api.getIceServers,
+      sendWs: _ws.send,
+    );
     if (autoRestore) {
       unawaited(restore());
     } else {
@@ -43,6 +48,7 @@ class VeilController extends ChangeNotifier {
   final KeyValueStore _store;
   late final VeilApiClient _api;
   late final WsClient _ws;
+  late final CallController call;
   late final StreamSubscription<WsEnvelope> _wsSub;
   final _uuid = const Uuid();
 
@@ -209,6 +215,7 @@ class VeilController extends ChangeNotifier {
   }
 
   Future<void> _clearSession() async {
+    call.reset();
     _ws.disconnect();
     await _store.delete(StoreKeys.refreshToken);
     _api.accessToken = null;
@@ -668,6 +675,7 @@ class VeilController extends ChangeNotifier {
 
   // WebSocket event routing
   void _handleWsEvent(WsEnvelope event) {
+    call.handleWsEvent(event);
     final payload = event.payload;
     switch (event.type) {
       case 'hello':
@@ -1029,6 +1037,7 @@ class VeilController extends ChangeNotifier {
 
   @override
   void dispose() {
+    call.dispose();
     _wsSub.cancel();
     _ws.dispose();
     _api.dispose();

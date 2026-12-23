@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/veil_theme.dart';
 import 'screens/auth_screen.dart';
+import 'screens/call_overlay.dart';
 import 'screens/home_shell.dart';
 import 'state/veil_controller.dart';
 import 'widgets/veil_logo.dart';
@@ -51,6 +52,15 @@ class _VeilAppState extends State<VeilApp> {
           theme: VeilTheme.light(accent),
           darkTheme: VeilTheme.dark(accent),
           themeMode: _controller.themeMode,
+          builder: (context, child) {
+            return Stack(
+              children: [
+                ?child,
+                if (_controller.authState == AuthState.signedIn)
+                  CallOverlay(controller: _controller),
+              ],
+            );
+          },
           home: switch (_controller.authState) {
             AuthState.restoring => const Scaffold(
               body: Center(

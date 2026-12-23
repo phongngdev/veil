@@ -177,4 +177,27 @@ class VeilStrings {
       isVi ? 'Phiên đang hoạt động' : 'Active sessions';
   String get revoke => isVi ? 'Thu hồi' : 'Revoke';
   String get signOut => isVi ? 'Đăng xuất' : 'Sign out';
+
+  // Calls
+  String get incomingVoiceCall =>
+      isVi ? 'Cuộc gọi thoại đến…' : 'Incoming voice call…';
+  String get incomingVideoCall =>
+      isVi ? 'Cuộc gọi video đến…' : 'Incoming video call…';
+  String get calling => isVi ? 'Đang gọi…' : 'Calling…';
+  String get connecting => isVi ? 'Đang kết nối…' : 'Connecting…';
+  String get reconnectingCall => isVi ? 'Đang kết nối lại…' : 'Reconnecting…';
+  String get callEnded => isVi ? 'Cuộc gọi đã kết thúc' : 'Call ended';
+  String get decline => isVi ? 'Từ chối' : 'Decline';
+  String get muteMic => isVi ? 'Tắt mic' : 'Mute';
+  String get unmuteMic => isVi ? 'Bật mic' : 'Unmute';
+  String get speaker => isVi ? 'Loa' : 'Speaker';
+  String get camera => isVi ? 'Camera' : 'Camera';
+  String get flipCamera => isVi ? 'Đổi cam' : 'Flip';
+  String get endCall => isVi ? 'Kết thúc' : 'End';
+  String get returnToCall =>
+      isVi ? 'Chạm để quay lại cuộc gọi' : 'Tap to return to call';
+  String get peerMuted => isVi ? 'Đối phương đang tắt mic' : 'Muted';
+  String get micPermissionDenied => isVi
+      ? 'Cần cấp quyền micro (và camera cho cuộc gọi video).'
+      : 'Microphone permission (and camera for video calls) is required.';
 }

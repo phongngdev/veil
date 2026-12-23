@@ -448,6 +448,20 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
               ),
             ),
             actions: [
+              if (!isGroup && conv.canSend && conv.peer != null) ...[
+                IconButton(
+                  tooltip: s.voiceCall,
+                  icon: const Icon(Icons.call_outlined),
+                  onPressed: () =>
+                      widget.controller.call.startCall(conv, 'audio'),
+                ),
+                IconButton(
+                  tooltip: s.videoCall,
+                  icon: const Icon(Icons.videocam_outlined),
+                  onPressed: () =>
+                      widget.controller.call.startCall(conv, 'video'),
+                ),
+              ],
               IconButton(
                 tooltip: conv.muted ? s.unmute : s.mute,
                 icon: Icon(
