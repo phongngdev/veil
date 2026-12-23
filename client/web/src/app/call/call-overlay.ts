@@ -414,10 +414,21 @@ type SinkCapableElement = HTMLMediaElement & {
     } @else if (phase === 'ended' && (callStore.error() || call?.endReason)) {
       <div
         role="status"
-        class="fixed top-4 right-4 z-50 flex items-center gap-3 rounded-2xl border border-outline-variant/60 bg-surface-high px-4 py-3 text-sm shadow-xl"
+        [class]="
+          callStore.error()
+            ? 'fixed top-4 right-4 z-50 flex items-center gap-3 rounded-2xl border border-error/50 bg-surface-high px-4 py-3 text-sm shadow-xl'
+            : 'fixed top-4 right-4 z-50 flex items-center gap-3 rounded-2xl border border-outline-variant/60 bg-surface-high px-4 py-3 text-sm shadow-xl'
+        "
       >
-        <span class="material-symbols-rounded text-on-surface-variant" aria-hidden="true">
-          call_end
+        <span
+          [class]="
+            callStore.error()
+              ? 'material-symbols-rounded text-error'
+              : 'material-symbols-rounded text-on-surface-variant'
+          "
+          aria-hidden="true"
+        >
+          {{ callStore.error() ? 'error_outline' : 'call_end' }}
         </span>
         <span>{{ endedBannerText() }}</span>
         <button

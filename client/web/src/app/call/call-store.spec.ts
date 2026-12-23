@@ -332,4 +332,30 @@ describe('CallStore', () => {
     expect(store.phase()).toBe('idle');
     http.verify();
   });
+
+  it('shows an error banner without flickering outgoing when camera is missing', async () => {
+    const { store, http, send, fakeDevices } = setup();
+    const seenPhases: string[] = [];
+    const origSet = store.phase.set.bind(store.phase);
+    vi.spyOn(store.phase, 'set').mockImplementation((next) => {
+      seenPhases.push(next);
+      origSet(next);
+    });
+    fakeDevices.getUserMedia.mockRejectedValueOnce(
+      new DOMException('Requested device not found', 'NotFoundError'),
+    );
+
+    const startPromise = store.startCall(directConv, 'video');
+    http.expectOne('/api/v1/rtc/ice-servers').flush({
+      iceServers: [{ urls: ['stun:localhost:3478'] }],
+      ttlSeconds: 3600,
+    });
+    await startPromise;
+
+    expect(seenPhases).not.toContain('outgoing');
+    expect(send).not.toHaveBeenCalledWith('call.invite', expect.anything());
+    expect(store.phase()).toBe('ended');
+    expect(store.error()).toBe('No microphone or camera device was found.');
+    http.verify();
+  });
 });
