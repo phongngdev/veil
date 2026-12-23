@@ -188,6 +188,47 @@ describe('ChatStore', () => {
     });
     expect(store.conversations()[0].muted).toBe(true);
     expect(notifStub.dismissConversation).toHaveBeenCalledWith('conv-1');
+
+    // Reply message includes replyToMessageId and reaction toggle updates optimistically + via WS
+    const replyTarget = {
+      id: 'msg-2',
+      senderId: 'bob',
+      senderDisplayName: 'Bob',
+      body: 'Missed while offline',
+    };
+    send.mockClear();
+    store.sendMessage('conv-1', 'Got it!', [], replyTarget);
+    expect(send).toHaveBeenCalledWith(
+      'message.send',
+      expect.objectContaining({
+        conversationId: 'conv-1',
+        body: 'Got it!',
+        replyToMessageId: 'msg-2',
+      }),
+      expect.any(String),
+    );
+
+    store.toggleReaction('conv-1', 'msg-2', '👍');
+    expect(send).toHaveBeenCalledWith('message.react', {
+      conversationId: 'conv-1',
+      messageId: 'msg-2',
+      emoji: '👍',
+    });
+    expect(store.activeMessages().find((m) => m.id === 'msg-2')?.reactions).toEqual([
+      { emoji: '👍', userIds: ['alice'] },
+    ]);
+
+    events$.next({
+      type: 'message.reactions.updated',
+      payload: {
+        conversationId: 'conv-1',
+        messageId: 'msg-2',
+        reactions: [{ emoji: '👍', userIds: ['alice', 'bob'] }],
+      },
+    });
+    expect(store.activeMessages().find((m) => m.id === 'msg-2')?.reactions).toEqual([
+      { emoji: '👍', userIds: ['alice', 'bob'] },
+    ]);
     http.verify();
   });
 

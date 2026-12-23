@@ -59,13 +59,17 @@ class VeilWebSocketHandler extends TextWebSocketHandler {
 	record InboundFrame(String type, String requestId, JsonNode payload) {}
 	record HelloPayload(UUID connectionId, UUID userId, long heartbeatIntervalMs) {}
 	record ErrorPayload(String code, String detail) {}
-	record SendPayload(UUID conversationId, UUID clientMessageId, String body, List<UUID> attachmentIds) {}
+	record SendPayload(UUID conversationId, UUID clientMessageId, String body, List<UUID> attachmentIds,
+			UUID replyToMessageId) {}
 	record EditPayload(UUID conversationId, UUID messageId, String body) {}
 	record DeletePayload(UUID conversationId, UUID messageId) {}
+	record ReactPayload(UUID conversationId, UUID messageId, String emoji) {}
 	record MessageAckPayload(UUID clientMessageId, boolean duplicate, MessagingService.MessageView message) {}
 	record MessageNewPayload(MessagingService.MessageView message) {}
 	record MessageUpdatedPayload(MessagingService.MessageView message) {}
 	record MessageDeletedPayload(UUID conversationId, UUID messageId, OffsetDateTime deletedAt, UUID deletedBy) {}
+	record MessageReactionsUpdatedPayload(UUID conversationId, UUID messageId,
+			List<MessagingService.ReactionSummaryView> reactions) {}
 	record TypingPayload(UUID conversationId) {}
 	record TypingUpdatePayload(UUID conversationId, UUID userId, boolean typing) {}
 	record ReceiptPayload(UUID conversationId, long seq) {}
@@ -134,6 +138,7 @@ class VeilWebSocketHandler extends TextWebSocketHandler {
 				case "message.send" -> handleSend(principal, connectionId, frame);
 				case "message.edit" -> handleEdit(principal, frame);
 				case "message.delete" -> handleDelete(principal, frame);
+				case "message.react" -> handleReact(principal, frame);
 				case "typing.start" -> handleTyping(principal, frame, true);
 				case "typing.stop" -> handleTyping(principal, frame, false);
 				case "receipt.delivered" -> handleReceipt(principal, frame, false);
@@ -216,6 +221,14 @@ class VeilWebSocketHandler extends TextWebSocketHandler {
 				envelope("message.deleted", null,
 						new MessageDeletedPayload(event.conversationId(), event.messageId(),
 								event.deletedAt(), event.deletedBy())));
+	}
+
+	@EventListener
+	void onReactionsUpdated(MessagingService.ReactionsUpdatedEvent event) {
+		registry.sendToUsers(event.recipientUserIds(),
+				envelope("message.reactions.updated", null,
+						new MessageReactionsUpdatedPayload(event.conversationId(), event.messageId(),
+								event.reactions())));
 	}
 
 	@EventListener
@@ -359,7 +372,7 @@ class VeilWebSocketHandler extends TextWebSocketHandler {
 			throws JacksonException {
 		SendPayload payload = decodePayload(frame.payload(), SendPayload.class);
 		var result = messaging.sendMessage(principal.userId(), payload.conversationId(),
-				payload.clientMessageId(), payload.body(), payload.attachmentIds());
+				payload.clientMessageId(), payload.body(), payload.attachmentIds(), payload.replyToMessageId());
 		registry.sendToConnection(connectionId, envelope("message.ack", frame.requestId(),
 				new MessageAckPayload(payload.clientMessageId(), result.duplicate(), result.message())));
 		if (!result.duplicate()) {
@@ -377,6 +390,11 @@ class VeilWebSocketHandler extends TextWebSocketHandler {
 	private void handleDelete(Sessions.Principal principal, InboundFrame frame) throws JacksonException {
 		DeletePayload payload = decodePayload(frame.payload(), DeletePayload.class);
 		messaging.deleteMessage(principal.userId(), payload.conversationId(), payload.messageId());
+	}
+
+	private void handleReact(Sessions.Principal principal, InboundFrame frame) throws JacksonException {
+		ReactPayload payload = decodePayload(frame.payload(), ReactPayload.class);
+		messaging.toggleReaction(principal.userId(), payload.conversationId(), payload.messageId(), payload.emoji());
 	}
 
 	private void handleTyping(Sessions.Principal principal, InboundFrame frame, boolean typing)

@@ -11,6 +11,8 @@ import {
   ConversationView,
   GroupMemberView,
   MessageView,
+  ReactionSummaryView,
+  ReplyPreviewView,
 } from './chat-api';
 
 export interface IncomingMessageToast {
@@ -37,6 +39,8 @@ export interface ChatMessageItem {
   attachments?: AttachmentView[];
   kind?: 'text' | 'call';
   call?: CallSummaryView | null;
+  replyTo?: ReplyPreviewView | null;
+  reactions?: ReactionSummaryView[];
   status: 'sending' | 'sent' | 'failed';
 }
 
@@ -230,7 +234,12 @@ export class ChatStore {
     }
   }
 
-  sendMessage(conversationId: string, rawBody: string, attachments: AttachmentView[] = []): void {
+  sendMessage(
+    conversationId: string,
+    rawBody: string,
+    attachments: AttachmentView[] = [],
+    replyTo: ReplyPreviewView | null = null,
+  ): void {
     const body = rawBody.trim();
     if (!body && attachments.length === 0) return;
     const conv = this.conversations().find((c) => c.id === conversationId);
@@ -249,6 +258,8 @@ export class ChatStore {
       body,
       createdAt: new Date().toISOString(),
       attachments,
+      replyTo,
+      reactions: [],
       status: 'sending',
     };
 
@@ -261,7 +272,13 @@ export class ChatStore {
     this.pendingByRequest.set(requestId, { conversationId, clientMessageId });
     const sent = this.ws.send(
       'message.send',
-      { conversationId, clientMessageId, body, attachmentIds },
+      {
+        conversationId,
+        clientMessageId,
+        body,
+        attachmentIds,
+        replyToMessageId: replyTo?.id ?? null,
+      },
       requestId,
     );
     if (!sent) {
@@ -282,12 +299,57 @@ export class ChatStore {
     this.pendingByRequest.set(requestId, { conversationId, clientMessageId });
     const sent = this.ws.send(
       'message.send',
-      { conversationId, clientMessageId, body: item.body, attachmentIds },
+      {
+        conversationId,
+        clientMessageId,
+        body: item.body,
+        attachmentIds,
+        replyToMessageId: item.replyTo?.id ?? null,
+      },
       requestId,
     );
     if (!sent) {
       this.pendingByRequest.delete(requestId);
       this.updateMessageStatus(conversationId, clientMessageId, 'failed');
+    }
+  }
+
+  toggleReaction(conversationId: string, messageId: string, emoji: string): void {
+    const me = this.myUserId();
+    if (me) {
+      this.messagesByConversation.update((map) => {
+        const list = map[conversationId];
+        if (!list) return map;
+        return {
+          ...map,
+          [conversationId]: list.map((m) => {
+            if (m.id !== messageId) return m;
+            const current = m.reactions ?? [];
+            const idx = current.findIndex((r) => r.emoji === emoji);
+            let next: ReactionSummaryView[];
+            if (idx === -1) {
+              next = [...current, { emoji, userIds: [me] }];
+            } else {
+              const target = current[idx];
+              const hasMe = target.userIds.includes(me);
+              const nextUsers = hasMe
+                ? target.userIds.filter((id) => id !== me)
+                : [...target.userIds, me];
+              next =
+                nextUsers.length === 0
+                  ? current.filter((_, i) => i !== idx)
+                  : current.map((r, i) => (i === idx ? { ...r, userIds: nextUsers } : r));
+            }
+            return { ...m, reactions: next };
+          }),
+        };
+      });
+    }
+    if (!this.ws.send('message.react', { conversationId, messageId, emoji })) {
+      void this.api
+        .toggleReaction(conversationId, messageId, emoji)
+        .then((res) => this.applyReactionsUpdated(res.conversationId, res.messageId, res.reactions))
+        .catch(() => {});
     }
   }
 
@@ -411,6 +473,21 @@ export class ChatStore {
             payload.messageId,
             payload.deletedAt,
             payload.deletedBy ?? '',
+          );
+        }
+        break;
+      }
+      case 'message.reactions.updated': {
+        const payload = event.payload as {
+          conversationId?: string;
+          messageId?: string;
+          reactions?: ReactionSummaryView[];
+        };
+        if (payload?.conversationId && payload.messageId && Array.isArray(payload.reactions)) {
+          this.applyReactionsUpdated(
+            payload.conversationId,
+            payload.messageId,
+            payload.reactions,
           );
         }
         break;
@@ -707,6 +784,21 @@ export class ChatStore {
     });
   }
 
+  private applyReactionsUpdated(
+    conversationId: string,
+    messageId: string,
+    reactions: ReactionSummaryView[],
+  ): void {
+    this.messagesByConversation.update((map) => {
+      const list = map[conversationId];
+      if (!list) return map;
+      return {
+        ...map,
+        [conversationId]: list.map((m) => (m.id === messageId ? { ...m, reactions } : m)),
+      };
+    });
+  }
+
   private applyMessageDeleted(
     conversationId: string,
     messageId: string,
@@ -719,7 +811,7 @@ export class ChatStore {
       return {
         ...map,
         [conversationId]: list.map((m) =>
-          m.id === messageId ? { ...m, body: '', deletedAt, attachments: [] } : m,
+          m.id === messageId ? { ...m, body: '', deletedAt, attachments: [], reactions: [] } : m,
         ),
       };
     });

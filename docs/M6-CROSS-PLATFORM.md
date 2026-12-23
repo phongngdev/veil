@@ -72,3 +72,9 @@ All paths use the `/api/v1` prefix and require `Authorization: Bearer <accessTok
 - **Desktop standalone proxy**: When `VEIL_DESKTOP_URL` is empty, `client/desktop/static-proxy.cjs` serves `client/web/dist/web/browser` on `127.0.0.1` and proxies `/api` HTTP and `/api/v1/ws` WebSocket upgrades to `VEIL_SERVER_URL` (default `http://localhost:8080`), stripping the `Origin` header so native auth and WebSocket tickets work identically to native clients.
 - **Tag conventions**: `conv:<conversationId>` for messages, `fr:<requestId>` for friend requests, and `call:<callId>` for incoming/missed calls.
 - **Mobile push notifications**: Deferred to the Flutter phase so push provider credentials are introduced only when the mobile client consumes them.
+
+## Replies and emoji reactions (`V6__replies_and_reactions.sql`)
+
+- `messages.reply_to_message_id` links a reply to a message in the same conversation (`ON DELETE SET NULL`). `message.send` accepts optional `replyToMessageId`, and `MessageView` includes `replyTo` (`{ id, senderId, senderUsername, senderDisplayName, body, deletedAt, hasAttachments, kind }`).
+- `message_reactions` stores `(message_id, user_id, emoji, created_at)` keyed by `(message_id, user_id, emoji)`. `MessageView` includes `reactions` (`[{ emoji, userIds }]`).
+- Toggle reaction via WebSocket `message.react` (`{ conversationId, messageId, emoji }`) or HTTP `PUT /api/v1/conversations/{id}/messages/{messageId}/reactions` (`{ emoji }`). Both update `messages.updated_at` (so `updatedSince` delta sync reconciles offline changes) and broadcast `message.reactions.updated` (`{ conversationId, messageId, reactions }`) to all conversation members.

@@ -167,6 +167,11 @@ export const EN_MESSAGES = {
   'chat.theGroup': 'the group',
   'chat.editMessage': 'Edit message',
   'chat.deleteMessage': 'Delete message',
+  'chat.reply': 'Reply',
+  'chat.react': 'React',
+  'chat.replyingTo': 'Replying to {name}',
+  'chat.cancelReply': 'Cancel reply',
+  'chat.attachmentLabel': 'Attachment',
   'chat.deleteConfirmTitle': 'Delete this message?',
   'chat.deleteConfirmBody':
     'This message will be replaced with a deleted placeholder for everyone.',

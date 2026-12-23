@@ -29,23 +29,40 @@ if (!singleInstance) {
   });
 }
 
-function createTrayIcon() {
-  const size = 16;
+function createAppIcon(size = 64) {
   const buf = Buffer.alloc(size * size * 4, 0);
-  const cx = (size - 1) / 2;
-  const cy = (size - 1) / 2;
-  const outerR = 6.5;
-  const innerR = 2.6;
+  const scale = size / 32;
+  // Helper: signed triangle containment test in 32x32 viewBox coordinates
+  const pointInTri = (px, py, ax, ay, bx, by, cx, cy) => {
+    const d1 = (px - bx) * (ay - by) - (ax - bx) * (py - by);
+    const d2 = (px - cx) * (by - cy) - (bx - cx) * (py - cy);
+    const d3 = (px - ax) * (cy - ay) - (cx - ax) * (py - ay);
+    const hasNeg = d1 < 0 || d2 < 0 || d3 < 0;
+    const hasPos = d1 > 0 || d2 > 0 || d3 > 0;
+    return !(hasNeg && hasPos);
+  };
+  const inLeftArm = (x, y) =>
+    pointInTri(x, y, 5, 7, 13.5, 7, 16, 26) || pointInTri(x, y, 13.5, 7, 21.5, 16.5, 16, 26);
+  const inRightArm = (x, y) =>
+    pointInTri(x, y, 27, 7, 18.5, 7, 16, 26) || pointInTri(x, y, 18.5, 7, 10.5, 16.5, 16, 26);
+
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      const dist = Math.hypot(x - cx, y - cy);
-      if (dist <= outerR && dist >= innerR) {
-        const idx = (y * size + x) * 4;
-        // BGRA format for Electron nativeImage.createFromBitmap
-        buf[idx] = 0x5c;
-        buf[idx + 1] = 0x4b;
-        buf[idx + 2] = 0x3f;
+      const idx = (y * size + x) * 4;
+      const vx = (x + 0.5) / scale;
+      const vy = (y + 0.5) / scale;
+      if (inRightArm(vx, vy)) {
+        // Solid Veil dark graphite (BGRA)
+        buf[idx] = 0x1b;
+        buf[idx + 1] = 0x18;
+        buf[idx + 2] = 0x18;
         buf[idx + 3] = 0xff;
+      } else if (inLeftArm(vx, vy)) {
+        // Semi-transparent Veil left arm (BGRA)
+        buf[idx] = 0x1b;
+        buf[idx + 1] = 0x18;
+        buf[idx + 2] = 0x18;
+        buf[idx + 3] = 0x73;
       }
     }
   }
@@ -66,7 +83,7 @@ function focusMainWindow() {
 function setupTray() {
   if (tray) return;
   try {
-    tray = new Tray(createTrayIcon());
+    tray = new Tray(createAppIcon(16));
     tray.setToolTip('Veil');
     tray.setContextMenu(
       Menu.buildFromTemplate([
@@ -201,6 +218,7 @@ async function createMainWindow() {
     minWidth: 800,
     minHeight: 600,
     title: 'Veil',
+    icon: createAppIcon(64),
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),

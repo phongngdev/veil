@@ -17,7 +17,7 @@ import { I18nService } from '../core/i18n/i18n';
 import { UserAvatar } from '../core/user-avatar';
 import { WsClient } from '../core/ws-client';
 import { SocialStore } from '../social/social-store';
-import { AttachmentView, ChatApi, ConversationView } from './chat-api';
+import { AttachmentView, ChatApi, ConversationView, ReplyPreviewView } from './chat-api';
 import { ChatMessageItem, ChatStore } from './chat-store';
 import { CreateGroupDialog } from './create-group-dialog';
 import { EmojiPicker } from './emoji-picker';
@@ -412,8 +412,10 @@ import { JoinGroupDialog } from './join-group-dialog';
                   @let deleted = !!msg.deletedAt;
                   @let grouped = isGroupedWithPrevious(messages, idx);
                   <div
+                    [attr.id]="'msg-' + msg.id"
                     [class]="
-                      'veil-msg-in group flex ' +
+                      'veil-msg-in group flex rounded-2xl transition duration-300 ' +
+                      (highlightedMessageId() === msg.id ? 'bg-primary/10 px-2 py-1 -mx-2 ' : '') +
                       (mine
                         ? 'flex-col items-end'
                         : conv.kind === 'group'
@@ -493,6 +495,29 @@ import { JoinGroupDialog } from './join-group-dialog';
                             @if (deleted) {
                               <span>{{ i18n.t('chat.messageDeleted') }}</span>
                             } @else {
+                              @if (msg.replyTo; as reply) {
+                                <button
+                                  type="button"
+                                  [class]="
+                                    'mb-1.5 flex w-full cursor-pointer flex-col rounded-lg border-l-2 px-2.5 py-1.5 text-left text-xs transition ' +
+                                    (mine
+                                      ? 'border-on-primary/60 bg-on-primary/12 text-on-primary hover:bg-on-primary/20'
+                                      : 'border-primary/60 bg-surface-lowest/70 text-on-surface hover:bg-surface-lowest')
+                                  "
+                                  (click)="jumpToMessage(reply.id)"
+                                >
+                                  <span class="truncate font-semibold">
+                                    {{
+                                      reply.senderDisplayName ||
+                                        reply.senderUsername ||
+                                        'Message'
+                                    }}
+                                  </span>
+                                  <span class="truncate opacity-80">
+                                    {{ replyPreviewText(reply) }}
+                                  </span>
+                                </button>
+                              }
                               @if (msg.attachments && msg.attachments.length > 0) {
                                 <div class="mb-1.5 flex flex-col gap-2">
                                   @for (att of msg.attachments; track att.id) {
@@ -562,19 +587,73 @@ import { JoinGroupDialog } from './join-group-dialog';
                             }
                           </div>
 
-                          @if (
-                            !deleted &&
-                            msg.status === 'sent' &&
-                            (canEditMessage(msg, conv) || canDeleteMessage(msg, conv))
-                          ) {
+                          @if (!deleted && msg.status === 'sent') {
                             <div
-                              class="flex items-center gap-0.5 opacity-0 transition group-focus-within:opacity-100 group-hover:opacity-100"
+                              class="relative flex items-center gap-0.5 opacity-0 transition group-focus-within:opacity-100 group-hover:opacity-100"
                             >
+                              @if (conv.canSend) {
+                                <div class="relative">
+                                  @if (reactingMessageId() === msg.id) {
+                                    <div
+                                      role="toolbar"
+                                      [attr.aria-label]="i18n.t('chat.react')"
+                                      [class]="
+                                        'veil-pop absolute bottom-9 z-30 flex items-center gap-0.5 rounded-full border border-outline-variant/60 bg-surface-high px-1.5 py-1 shadow-lg ' +
+                                        (mine ? 'right-0' : 'left-0')
+                                      "
+                                      (click)="$event.stopPropagation()"
+                                    >
+                                      @for (emoji of quickReactions; track emoji) {
+                                        <button
+                                          type="button"
+                                          [class]="
+                                            'flex size-8 cursor-pointer items-center justify-center rounded-full text-base transition hover:scale-110 hover:bg-on-surface/10 ' +
+                                            (hasMyReaction(msg, emoji)
+                                              ? 'bg-primary-container'
+                                              : '')
+                                          "
+                                          (click)="reactToMessage(conv.id, msg.id, emoji)"
+                                        >
+                                          {{ emoji }}
+                                        </button>
+                                      }
+                                    </div>
+                                  }
+                                  <button
+                                    type="button"
+                                    class="m3-icon-btn size-8"
+                                    [attr.aria-label]="i18n.t('chat.react')"
+                                    (click)="toggleReactionBar($event, msg.id)"
+                                  >
+                                    <span
+                                      class="material-symbols-rounded"
+                                      style="font-size: 18px"
+                                      aria-hidden="true"
+                                    >
+                                      add_reaction
+                                    </span>
+                                  </button>
+                                </div>
+                                <button
+                                  type="button"
+                                  class="m3-icon-btn size-8"
+                                  [attr.aria-label]="i18n.t('chat.reply')"
+                                  (click)="startReply(msg)"
+                                >
+                                  <span
+                                    class="material-symbols-rounded"
+                                    style="font-size: 18px"
+                                    aria-hidden="true"
+                                  >
+                                    reply
+                                  </span>
+                                </button>
+                              }
                               @if (canEditMessage(msg, conv)) {
                                 <button
                                   type="button"
                                   class="m3-icon-btn size-8"
-                                  aria-label="Edit message"
+                                  [attr.aria-label]="i18n.t('chat.editMessage')"
                                   (click)="startEdit(msg)"
                                 >
                                   <span
@@ -590,7 +669,7 @@ import { JoinGroupDialog } from './join-group-dialog';
                                 <button
                                   type="button"
                                   class="m3-icon-btn size-8 text-error"
-                                  aria-label="Delete message"
+                                  [attr.aria-label]="i18n.t('chat.deleteMessage')"
                                   (click)="askDeleteMessage(msg, deleteMsgDialog)"
                                 >
                                   <span
@@ -606,6 +685,33 @@ import { JoinGroupDialog } from './join-group-dialog';
                           }
                         }
                       </div>
+
+                      @if (!deleted && msg.reactions && msg.reactions.length > 0) {
+                        <div
+                          [class]="
+                            'mt-1 flex flex-wrap gap-1 ' + (mine ? 'justify-end' : 'justify-start')
+                          "
+                        >
+                          @for (reaction of msg.reactions; track reaction.emoji) {
+                            @let active = hasMyReaction(msg, reaction.emoji);
+                            <button
+                              type="button"
+                              [disabled]="!conv.canSend"
+                              [attr.aria-pressed]="active"
+                              [class]="
+                                'inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium transition disabled:cursor-default ' +
+                                (active
+                                  ? 'border-primary/50 bg-primary-container text-on-primary-container'
+                                  : 'border-outline-variant/70 bg-surface-low text-on-surface hover:bg-surface-container')
+                              "
+                              (click)="chat.toggleReaction(conv.id, msg.id, reaction.emoji)"
+                            >
+                              <span>{{ reaction.emoji }}</span>
+                              <span>{{ reaction.userIds.length }}</span>
+                            </button>
+                          }
+                        </div>
+                      }
 
                       <div
                         class="mt-1 flex items-center gap-2 px-1 text-[11px] text-on-surface-variant"
@@ -679,6 +785,34 @@ import { JoinGroupDialog } from './join-group-dialog';
 
           <footer class="border-t border-outline-variant/60 bg-surface-lowest px-4 py-3">
             @if (conv.canSend) {
+              @if (replyingTo(); as target) {
+                <div
+                  class="mb-2 flex items-center justify-between gap-3 rounded-xl border-l-2 border-primary bg-surface-container px-3 py-2 text-xs"
+                >
+                  <div class="min-w-0 flex-1">
+                    <div class="truncate font-semibold text-primary">
+                      {{
+                        i18n.t('chat.replyingTo', {
+                          name: target.senderDisplayName || target.senderUsername || 'Message',
+                        })
+                      }}
+                    </div>
+                    <div class="truncate text-on-surface-variant">
+                      {{ target.body.trim() || i18n.t('chat.attachmentLabel') }}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    class="m3-icon-btn size-7 shrink-0"
+                    [attr.aria-label]="i18n.t('chat.cancelReply')"
+                    (click)="cancelReply()"
+                  >
+                    <span class="material-symbols-rounded" style="font-size: 16px" aria-hidden="true"
+                      >close</span
+                    >
+                  </button>
+                </div>
+              }
               @if (stagedAttachments().length > 0 || uploadingCount() > 0) {
                 <div class="mb-2 flex flex-wrap items-center gap-2">
                   @for (att of stagedAttachments(); track att.id) {
@@ -1006,6 +1140,11 @@ export class ChatsPage {
   protected readonly dragActive = signal(false);
   protected readonly editingMessageId = signal<string | null>(null);
   protected readonly editDraft = signal('');
+  protected readonly replyingTo = signal<ChatMessageItem | null>(null);
+  protected readonly reactingMessageId = signal<string | null>(null);
+  protected readonly highlightedMessageId = signal<string | null>(null);
+  protected readonly quickReactions = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+  private highlightTimer?: ReturnType<typeof setTimeout>;
   protected readonly pendingDeleteMsg = signal<ChatMessageItem | null>(null);
   protected readonly lightboxImage = signal<{ attachment: AttachmentView; src: string } | null>(
     null,
@@ -1068,6 +1207,8 @@ export class ChatsPage {
       const id = params.get('conversationId');
       this.stagedAttachments.set([]);
       this.editingMessageId.set(null);
+      this.replyingTo.set(null);
+      this.reactingMessageId.set(null);
       this.emojiPickerOpen.set(false);
       this.isNearBottom.set(true);
       this.unseenBelowCount.set(0);
@@ -1079,6 +1220,9 @@ export class ChatsPage {
     inject(DestroyRef).onDestroy(() => {
       dataSub.unsubscribe();
       sub.unsubscribe();
+      if (this.highlightTimer !== undefined) {
+        clearTimeout(this.highlightTimer);
+      }
       void this.chat.selectConversation(null);
     });
 
@@ -1257,6 +1401,55 @@ export class ChatsPage {
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   }
 
+  protected startReply(msg: ChatMessageItem): void {
+    this.reactingMessageId.set(null);
+    this.replyingTo.set(msg);
+    queueMicrotask(() => this.composerEl()?.nativeElement.focus());
+  }
+
+  protected cancelReply(): void {
+    this.replyingTo.set(null);
+  }
+
+  protected toggleReactionBar(event: MouseEvent, messageId: string): void {
+    event.stopPropagation();
+    this.contextMenu.set(null);
+    this.emojiPickerOpen.set(false);
+    this.reactingMessageId.update((current) => (current === messageId ? null : messageId));
+  }
+
+  protected reactToMessage(conversationId: string, messageId: string, emoji: string): void {
+    this.reactingMessageId.set(null);
+    this.chat.toggleReaction(conversationId, messageId, emoji);
+  }
+
+  protected hasMyReaction(msg: ChatMessageItem, emoji: string): boolean {
+    const me = this.chat.myUserId();
+    if (!me) return false;
+    return (msg.reactions ?? []).some((r) => r.emoji === emoji && r.userIds.includes(me));
+  }
+
+  protected replyPreviewText(reply: ReplyPreviewView): string {
+    if (reply.deletedAt) return this.i18n.t('chat.messageDeleted');
+    if (reply.body.trim()) return reply.body;
+    return this.i18n.t('chat.attachmentLabel');
+  }
+
+  protected jumpToMessage(messageId: string): void {
+    if (typeof document === 'undefined') return;
+    const el = document.getElementById(`msg-${messageId}`);
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    this.highlightedMessageId.set(messageId);
+    if (this.highlightTimer !== undefined) {
+      clearTimeout(this.highlightTimer);
+    }
+    this.highlightTimer = setTimeout(() => {
+      this.highlightedMessageId.set(null);
+      this.highlightTimer = undefined;
+    }, 1500);
+  }
+
   protected startEdit(msg: ChatMessageItem): void {
     this.editingMessageId.set(msg.id);
     this.editDraft.set(msg.body);
@@ -1412,6 +1605,10 @@ export class ChatsPage {
   }
 
   protected onKeydown(event: KeyboardEvent, conversationId: string): void {
+    if (event.key === 'Escape' && this.replyingTo()) {
+      this.cancelReply();
+      return;
+    }
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
       this.submitDraft(conversationId);
@@ -1454,10 +1651,24 @@ export class ChatsPage {
     const text = this.draft();
     const attachments = this.stagedAttachments();
     if (!text.trim() && attachments.length === 0) return;
+    const reply = this.replyingTo();
+    const replyPreview: ReplyPreviewView | null = reply
+      ? {
+          id: reply.id,
+          senderId: reply.senderId,
+          senderUsername: reply.senderUsername,
+          senderDisplayName: reply.senderDisplayName,
+          body: reply.body,
+          deletedAt: reply.deletedAt ?? null,
+          hasAttachments: (reply.attachments?.length ?? 0) > 0,
+          kind: reply.kind ?? 'text',
+        }
+      : null;
     this.draft.set('');
     this.stagedAttachments.set([]);
+    this.replyingTo.set(null);
     this.emojiPickerOpen.set(false);
-    this.chat.sendMessage(conversationId, text, attachments);
+    this.chat.sendMessage(conversationId, text, attachments, replyPreview);
     queueMicrotask(() => this.scrollToBottom(true));
   }
 
@@ -1499,6 +1710,9 @@ export class ChatsPage {
     }
     if (this.emojiPickerOpen()) {
       this.emojiPickerOpen.set(false);
+    }
+    if (this.reactingMessageId() !== null) {
+      this.reactingMessageId.set(null);
     }
   }
 

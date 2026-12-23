@@ -83,6 +83,11 @@ class NotificationPreferencesAndSyncTests {
 		}
 
 		@EventListener
+		void onReactionsUpdated(MessagingService.ReactionsUpdatedEvent event) {
+			events.add(event);
+		}
+
+		@EventListener
 		void onSocial(SocialEvent event) {
 			events.add(event);
 		}
@@ -177,5 +182,28 @@ class NotificationPreferencesAndSyncTests {
 
 		assertThrows(ApiProblem.class,
 				() -> messaging.getMessages(aliceId, conv.id(), 1L, null, checkpoint, 50));
+
+		// Reply hydration + reaction toggle + updatedSince sync
+		var reply = messaging.sendMessage(bobId, conv.id(), UUID.randomUUID(), "Replying!",
+				List.of(), msg1.message().id());
+		assertEquals(msg1.message().id(), reply.message().replyTo().id());
+		assertEquals("Edited", reply.message().replyTo().body());
+
+		OffsetDateTime beforeReact = reply.message().createdAt();
+		Thread.sleep(5);
+		var reacted = messaging.toggleReaction(aliceId, conv.id(), reply.message().id(), "❤️");
+		assertEquals(1, reacted.size());
+		assertEquals("❤️", reacted.getFirst().emoji());
+		assertEquals(List.of(aliceId), reacted.getFirst().userIds());
+		assertTrue(recorder.events.stream().anyMatch(e ->
+				e instanceof MessagingService.ReactionsUpdatedEvent r
+						&& reply.message().id().equals(r.messageId()) && r.reactions().size() == 1));
+
+		var reactionDelta = messaging.getMessages(bobId, conv.id(), null, null, beforeReact, 50);
+		assertEquals(1, reactionDelta.messages().size());
+		assertEquals(1, reactionDelta.messages().getFirst().reactions().size());
+
+		var unreacted = messaging.toggleReaction(aliceId, conv.id(), reply.message().id(), "❤️");
+		assertTrue(unreacted.isEmpty());
 	}
 }
