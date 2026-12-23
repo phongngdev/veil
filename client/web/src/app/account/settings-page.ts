@@ -1,12 +1,13 @@
 import { Component, inject, signal } from '@angular/core';
+import { TranslationKey } from '../core/i18n/en';
 import { I18nService, Locale } from '../core/i18n/i18n';
-import { ThemeMode, ThemeService } from '../core/theme';
+import { THEME_PALETTES, ThemeMode, ThemePalette, ThemeService } from '../core/theme';
 import { SocialStore } from '../social/social-store';
 import { accountError } from './account-api';
 import { ProfilePage } from './profile-page';
 import { SessionsPage } from './sessions-page';
 
-type SettingsTab = 'profile' | 'privacy' | 'sessions';
+type SettingsTab = 'profile' | 'privacy' | 'appearance' | 'sessions';
 
 @Component({
   imports: [ProfilePage, SessionsPage],
@@ -39,6 +40,15 @@ type SettingsTab = 'profile' | 'privacy' | 'sessions';
           (click)="tab.set('privacy')"
         >
           {{ i18n.t('settings.tabPrivacy') }}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          [attr.aria-selected]="tab() === 'appearance'"
+          [class]="tabClass('appearance')"
+          (click)="tab.set('appearance')"
+        >
+          {{ i18n.t('settings.tabAppearance') }}
         </button>
         <button
           type="button"
@@ -149,6 +159,45 @@ type SettingsTab = 'profile' | 'privacy' | 'sessions';
             } @else {
               <p class="text-sm text-on-surface-variant">{{ i18n.t('settings.loadingPrivacy') }}</p>
             }
+          </section>
+        }
+        @case ('appearance') {
+          <section class="m3-card veil-enter flex flex-col gap-6">
+            <div>
+              <h2 class="text-lg font-semibold">{{ i18n.t('settings.paletteTitle') }}</h2>
+              <p class="mt-1 text-sm text-on-surface-variant">
+                {{ i18n.t('settings.paletteSubtitle') }}
+              </p>
+              <div
+                class="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3"
+                role="radiogroup"
+                [attr.aria-label]="i18n.t('settings.paletteTitle')"
+              >
+                @for (option of palettes; track option.id) {
+                  <button
+                    type="button"
+                    role="radio"
+                    [attr.aria-checked]="theme.palette() === option.id"
+                    [class]="
+                      'flex cursor-pointer items-center gap-3 rounded-2xl border p-3 text-left text-sm font-medium transition duration-150 motion-safe:active:scale-[0.98] ' +
+                      (theme.palette() === option.id
+                        ? 'border-primary bg-secondary-container text-on-secondary-container'
+                        : 'border-outline-variant/60 bg-surface-low text-on-surface hover:border-outline')
+                    "
+                    (click)="theme.setPalette(option.id)"
+                  >
+                    <span
+                      class="size-6 shrink-0 rounded-full border border-outline-variant/60"
+                      [style.background-color]="
+                        theme.resolved() === 'dark' ? option.swatchDark : option.swatchLight
+                      "
+                      aria-hidden="true"
+                    ></span>
+                    <span class="truncate">{{ paletteLabel(option.id) }}</span>
+                  </button>
+                }
+              </div>
+            </div>
 
             <div class="border-t border-outline-variant/60 pt-5">
               <h2 class="text-lg font-semibold">{{ i18n.t('settings.appearanceTitle') }}</h2>
@@ -209,8 +258,11 @@ export class SettingsPage {
   protected readonly busy = signal(false);
   protected readonly error = signal('');
 
+  protected readonly palettes = THEME_PALETTES;
+
   protected readonly themeOptions: { value: ThemeMode }[] = [
     { value: 'system' },
+    { value: 'schedule' },
     { value: 'light' },
     { value: 'dark' },
   ];
@@ -223,7 +275,12 @@ export class SettingsPage {
   protected themeLabel(mode: ThemeMode): string {
     if (mode === 'light') return this.i18n.t('settings.themeLight');
     if (mode === 'dark') return this.i18n.t('settings.themeDark');
+    if (mode === 'schedule') return this.i18n.t('settings.themeSchedule');
     return this.i18n.t('settings.themeSystem');
+  }
+
+  protected paletteLabel(id: ThemePalette): string {
+    return this.i18n.t(`settings.palette.${id}` as TranslationKey);
   }
 
   protected tabClass(target: SettingsTab): string {

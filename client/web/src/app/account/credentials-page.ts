@@ -12,11 +12,7 @@ import { accountDestination, Auth } from './auth';
     <div class="mx-auto flex min-h-full max-w-md flex-col justify-center px-4 py-12">
       <section class="m3-card veil-enter flex flex-col gap-5">
         <div class="flex flex-col items-start gap-3">
-          <div
-            class="flex size-11 items-center justify-center rounded-2xl bg-primary-container text-on-primary-container"
-          >
-            <app-veil-logo size="md" />
-          </div>
+          <app-veil-logo size="lg" class="text-primary" />
           <div class="flex flex-col gap-1">
             <h1 class="text-2xl font-bold tracking-tight">
               {{ registration ? i18n.t('auth.registerTitle') : i18n.t('auth.signInTitle') }}

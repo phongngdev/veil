@@ -9,9 +9,18 @@
     <script>
       try {
         var s = localStorage.getItem('veil-color-scheme');
-        if (s === 'light' || s === 'dark') {
-          document.querySelector('meta[name="color-scheme"]').content = s;
+        var meta = document.querySelector('meta[name="color-scheme"]');
+        if (meta) {
+          if (s === 'light' || s === 'dark') {
+            meta.content = s;
+          } else if (s === 'schedule') {
+            var h = new Date().getHours();
+            meta.content = h >= 6 && h < 18 ? 'light' : 'dark';
+          }
         }
+        var p = localStorage.getItem('veil-palette');
+        var allowed = { graphite: 1, ocean: 1, sage: 1, sand: 1, rose: 1, indigo: 1 };
+        document.documentElement.dataset.palette = p && allowed[p] ? p : 'graphite';
       } catch (e) {}
     </script>
     <link rel="icon" type="image/x-icon" href="favicon.ico" />

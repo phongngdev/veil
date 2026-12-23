@@ -85,9 +85,7 @@ interface Pillar {
               <div
                 class="col-span-2 hidden flex-col items-center gap-3 border-r border-outline-variant/50 bg-surface-container/60 py-4 sm:flex"
               >
-                <div
-                  class="flex size-8 items-center justify-center rounded-xl bg-primary-container text-on-primary-container"
-                >
+                <div class="flex size-8 items-center justify-center text-primary">
                   <app-veil-logo size="sm" />
                 </div>
                 <div
