@@ -47,9 +47,11 @@ All paths use the `/api/v1` prefix and require `Authorization: Bearer <accessTok
 ## Electron and Flutter integration conventions
 
 - **Native authentication**: Desktop (Electron) and mobile (Flutter) clients use `/api/v1/auth/native/{login,refresh,logout}` and store refresh tokens in OS-protected credential storage (`safeStorage` on Electron, platform keychain/keystore on Flutter).
-- **Web-to-Electron notification bridge**: The Angular client checks for an optional `window.veilDesktop` preload interface before falling back to the standard Web `Notification` API:
+- **Web-to-Electron desktop bridge (`client/desktop/preload.cjs`)**: The Angular client checks for an optional `window.veilDesktop` preload interface before falling back to browser APIs:
   ```ts
   interface VeilDesktopBridge {
+    isDesktop?: boolean;
+    platform?: string;
     notify(opts: {
       title: string;
       body: string;
@@ -58,7 +60,15 @@ All paths use the `/api/v1` prefix and require `Authorization: Bearer <accessTok
       route?: string;
     }): void;
     dismissNotification?(tag: string): void;
+    setBadgeCount?(count: number): void;
+    onNavigate?(listener: (route: string) => void): () => void;
+    auth?: {
+      getRefreshToken(): Promise<string | null>;
+      setRefreshToken(token: string): Promise<void>;
+      clearRefreshToken(): Promise<void>;
+    };
   }
   ```
+- **Desktop standalone proxy**: When `VEIL_DESKTOP_URL` is empty, `client/desktop/static-proxy.cjs` serves `client/web/dist/web/browser` on `127.0.0.1` and proxies `/api` HTTP and `/api/v1/ws` WebSocket upgrades to `VEIL_SERVER_URL` (default `http://localhost:8080`), stripping the `Origin` header so native auth and WebSocket tickets work identically to native clients.
 - **Tag conventions**: `conv:<conversationId>` for messages, `fr:<requestId>` for friend requests, and `call:<callId>` for incoming/missed calls.
 - **Mobile push notifications**: Deferred to the Flutter phase so push provider credentials are introduced only when the mobile client consumes them.

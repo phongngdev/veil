@@ -14,9 +14,20 @@ export interface VeilDesktopNotificationOptions {
   route?: string;
 }
 
+export interface VeilDesktopAuthBridge {
+  getRefreshToken(): Promise<string | null>;
+  setRefreshToken(token: string): Promise<void>;
+  clearRefreshToken(): Promise<void>;
+}
+
 export interface VeilDesktopBridge {
+  isDesktop?: boolean;
+  platform?: string;
   notify(opts: VeilDesktopNotificationOptions): void;
   dismissNotification?(tag: string): void;
+  setBadgeCount?(count: number): void;
+  onNavigate?(listener: (route: string) => void): () => void;
+  auth?: VeilDesktopAuthBridge;
 }
 
 declare global {

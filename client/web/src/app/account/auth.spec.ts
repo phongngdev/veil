@@ -3,9 +3,13 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRouteSnapshot, Router, RouterStateSnapshot, UrlTree } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import '../core/notification-service';
 import { accountDestination, Auth, authInterceptor, guestGuard } from './auth';
 
 describe('account authentication', () => {
+  afterEach(() => {
+    delete window.veilDesktop;
+  });
   it('only accepts known account destinations after login', () => {
     expect(accountDestination('/sessions')).toBe('/sessions');
     expect(accountDestination('/friends')).toBe('/friends');
@@ -83,5 +87,84 @@ describe('account authentication', () => {
     const signedInResult = await TestBed.runInInjectionContext(() => guestGuard(route, state));
     expect(signedInResult).toBeInstanceOf(UrlTree);
     expect(TestBed.inject(Router).serializeUrl(signedInResult as UrlTree)).toBe('/chats');
+
+    status = 'signedOut';
+    window.veilDesktop = { isDesktop: true, notify: vi.fn() };
+    const desktopGuestResult = await TestBed.runInInjectionContext(() => guestGuard(route, state));
+    expect(desktopGuestResult).toBeInstanceOf(UrlTree);
+    expect(TestBed.inject(Router).serializeUrl(desktopGuestResult as UrlTree)).toBe('/login');
+  });
+
+  it('uses native auth endpoints and rotates stored refresh tokens on desktop', async () => {
+    let storedToken: string | null = null;
+    const authBridge = {
+      getRefreshToken: vi.fn(async () => storedToken),
+      setRefreshToken: vi.fn(async (token: string) => {
+        storedToken = token;
+      }),
+      clearRefreshToken: vi.fn(async () => {
+        storedToken = null;
+      }),
+    };
+    window.veilDesktop = {
+      isDesktop: true,
+      notify: vi.fn(),
+      auth: authBridge,
+    };
+
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    const auth = TestBed.inject(Auth);
+    const http = TestBed.inject(HttpTestingController);
+
+    // Initial restore finds no stored token and transitions cleanly to signedOut
+    await auth.ready;
+    expect(auth.state()).toBe('signedOut');
+    expect(authBridge.getRefreshToken).toHaveBeenCalledTimes(1);
+
+    // Login uses /api/v1/auth/native/login and saves refreshToken
+    const loginPromise = auth.login({ username: 'alice', password: 'a long passphrase' });
+    await Promise.resolve();
+    const loginReq = http.expectOne('/api/v1/auth/native/login');
+    expect(loginReq.request.method).toBe('POST');
+    loginReq.flush({
+      accessToken: 'access-1',
+      expiresIn: 600,
+      sessionId: 'sess-1',
+      refreshToken: 'refresh-1',
+    });
+    await loginPromise;
+    expect(storedToken).toBe('refresh-1');
+    expect(auth.state()).toBe('signedIn');
+    expect(auth.access()?.accessToken).toBe('access-1');
+
+    // Refresh sends stored token and rotates to the new refreshToken
+    const refreshPromise = auth.refresh();
+    await Promise.resolve();
+    await Promise.resolve();
+    const refreshReq = http.expectOne('/api/v1/auth/native/refresh');
+    expect(refreshReq.request.body).toEqual({ refreshToken: 'refresh-1' });
+    refreshReq.flush({
+      accessToken: 'access-2',
+      expiresIn: 600,
+      sessionId: 'sess-1',
+      refreshToken: 'refresh-2',
+    });
+    await refreshPromise;
+    expect(storedToken).toBe('refresh-2');
+    expect(auth.access()?.accessToken).toBe('access-2');
+
+    // Logout posts the latest token to native logout and clears storage
+    const logoutPromise = auth.logout();
+    await Promise.resolve();
+    await Promise.resolve();
+    const logoutReq = http.expectOne('/api/v1/auth/native/logout');
+    expect(logoutReq.request.body).toEqual({ refreshToken: 'refresh-2' });
+    logoutReq.flush(null, { status: 204, statusText: 'No Content' });
+    await logoutPromise;
+    expect(storedToken).toBeNull();
+    expect(auth.state()).toBe('signedOut');
+    http.verify();
   });
 });

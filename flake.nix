@@ -12,10 +12,12 @@
     in
     {
       devShells.${system}.default = pkgs.mkShell {
+        ELECTRON_SKIP_BINARY_DOWNLOAD = "1";
         packages =
           (with pkgs; [
             nodejs_24
             pnpm
+            electron
             curl
             wget
             maven

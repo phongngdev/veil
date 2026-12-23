@@ -68,12 +68,28 @@ export class App {
       }
     });
 
+    effect(() => {
+      const count = this.auth.state() === 'signedIn' ? this.chat.totalUnreadCount() : 0;
+      if (typeof window !== 'undefined') {
+        window.veilDesktop?.setBadgeCount?.(count);
+      }
+    });
+
     const sub = this.ws.events$.subscribe((event) => {
       if (event.type === 'profile.updated' && this.auth.state() === 'signedIn') {
         void this.account.profile().catch(() => {});
       }
     });
-    inject(DestroyRef).onDestroy(() => sub.unsubscribe());
+    const unsubscribeDesktopNav =
+      typeof window !== 'undefined'
+        ? window.veilDesktop?.onNavigate?.((route) => {
+            void this.router.navigateByUrl(route);
+          })
+        : undefined;
+    inject(DestroyRef).onDestroy(() => {
+      sub.unsubscribe();
+      unsubscribeDesktopNav?.();
+    });
   }
 
   protected toggleMenu(event: MouseEvent): void {
