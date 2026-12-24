@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
+import '../core/e2ee_service.dart';
 import '../core/notification_service.dart';
 import '../core/secure_store.dart';
 import '../core/veil_api_client.dart';
@@ -41,6 +42,7 @@ class VeilController extends ChangeNotifier {
       fetchIceServers: _api.getIceServers,
       sendWs: _ws.send,
     );
+    e2ee = E2eeService(store: _store, api: _api);
     if (autoRestore) {
       unawaited(restore());
     } else {
@@ -53,6 +55,7 @@ class VeilController extends ChangeNotifier {
   late final VeilApiClient _api;
   late final WsClient _ws;
   late final CallController call;
+  late final E2eeService e2ee;
   late final StreamSubscription<WsEnvelope> _wsSub;
   final _uuid = const Uuid();
 
@@ -62,6 +65,7 @@ class VeilController extends ChangeNotifier {
   PrivacyPreferences? privacy;
   NotificationPreferences notificationPrefs = NotificationPreferences.defaults;
   List<SessionInfo> sessions = [];
+  String? lastRealtimeError;
 
   List<ConversationView> conversations = [];
   Map<String, List<MessageView>> messagesByConversation = {};
@@ -322,6 +326,10 @@ class VeilController extends ChangeNotifier {
         allowFriendRequests: patch['allowFriendRequests'] as bool?,
         showOnlineStatus: patch['showOnlineStatus'] as bool?,
         showReadReceipts: patch['showReadReceipts'] as bool?,
+        showTypingIndicators: patch['showTypingIndicators'] as bool?,
+        avatarVisibility: patch['avatarVisibility'] as String?,
+        callPermission: patch['callPermission'] as String?,
+        groupInvitePermission: patch['groupInvitePermission'] as String?,
       );
       notifyListeners();
     }
@@ -372,6 +380,27 @@ class VeilController extends ChangeNotifier {
   Future<void> revokeSession(String sessionId) async {
     await _api.revokeSession(sessionId);
     await refreshSessions();
+  }
+
+  Future<int> revokeOtherSessions() async {
+    final count = await _api.revokeOtherSessions();
+    await refreshSessions();
+    return count;
+  }
+
+  Future<void> changePassword(
+    String currentPassword,
+    String newPassword,
+  ) async {
+    await _api.changePassword(currentPassword, newPassword);
+    await refreshSessions();
+  }
+
+  void clearRealtimeError() {
+    if (lastRealtimeError != null) {
+      lastRealtimeError = null;
+      notifyListeners();
+    }
   }
 
   Future<void> loadConversations() async {
@@ -434,7 +463,8 @@ class VeilController extends ChangeNotifier {
     notifyListeners();
     try {
       final page = await _api.messages(conversationId, limit: 50);
-      _mergeMessages(conversationId, page.messages);
+      final decrypted = await _decryptBatch(conversationId, page.messages);
+      _mergeMessages(conversationId, decrypted);
       hasMoreByConversation[conversationId] = page.hasMore;
       if (page.messages.isNotEmpty && page.messages.last.seq != null) {
         markRead(conversationId, page.messages.last.seq!);
@@ -463,7 +493,8 @@ class VeilController extends ChangeNotifier {
         beforeSeq: firstSeq,
         limit: 50,
       );
-      _mergeMessages(conversationId, page.messages);
+      final decrypted = await _decryptBatch(conversationId, page.messages);
+      _mergeMessages(conversationId, decrypted);
       hasMoreByConversation[conversationId] = page.hasMore;
     } finally {
       loadingMessages = false;
@@ -502,6 +533,45 @@ class VeilController extends ChangeNotifier {
     _mergeMessages(conversationId, [optimistic]);
     notifyListeners();
 
+    final conv = conversations
+        .where((c) => c.id == conversationId)
+        .firstOrNull;
+    final myId = profile?.id;
+    if (conv != null &&
+        conv.kind == 'direct' &&
+        conv.e2eeEnabled &&
+        conv.peer != null &&
+        myId != null &&
+        body.isNotEmpty) {
+      unawaited(
+        e2ee
+            .encryptForDirect(
+              userId: myId,
+              conversationId: conversationId,
+              peerUserId: conv.peer!.id,
+              clientMessageId: clientMessageId,
+              plaintext: body,
+            )
+            .then((envelope) {
+              final sent = _ws.send('message.send', {
+                'conversationId': conversationId,
+                'clientMessageId': clientMessageId,
+                'body': '',
+                'attachmentIds': attachments.map((a) => a.id).toList(),
+                'replyToMessageId': replyTo?.id,
+                ...envelope.toJson(),
+              });
+              if (!sent) {
+                _updateMessageStatus(conversationId, clientMessageId, 'failed');
+              }
+            })
+            .catchError((_) {
+              _updateMessageStatus(conversationId, clientMessageId, 'failed');
+            }),
+      );
+      return;
+    }
+
     final sent = _ws.send('message.send', {
       'conversationId': conversationId,
       'clientMessageId': clientMessageId,
@@ -523,9 +593,107 @@ class VeilController extends ChangeNotifier {
     String messageId,
     String body,
   ) async {
+    final conv = conversations
+        .where((c) => c.id == conversationId)
+        .firstOrNull;
+    final existing = (messagesByConversation[conversationId] ?? [])
+        .where((m) => m.id == messageId)
+        .firstOrNull;
+    final myId = profile?.id;
+    if (conv != null &&
+        conv.kind == 'direct' &&
+        conv.e2eeEnabled &&
+        conv.peer != null &&
+        existing != null &&
+        myId != null) {
+      final envelope = await e2ee.encryptForDirect(
+        userId: myId,
+        conversationId: conversationId,
+        peerUserId: conv.peer!.id,
+        clientMessageId: existing.clientMessageId,
+        plaintext: body,
+      );
+      final updated = await _api.editMessage(
+        conversationId,
+        messageId,
+        '',
+        envelope: envelope,
+      );
+      _reconcileMessage(
+        updated.copyWith(body: body, decryptionFailed: false),
+        bumpConversation: false,
+      );
+      notifyListeners();
+      return;
+    }
     final updated = await _api.editMessage(conversationId, messageId, body);
     _reconcileMessage(updated, bumpConversation: false);
     notifyListeners();
+  }
+
+  Future<bool> toggleConversationE2ee(String conversationId) async {
+    final conv = conversations
+        .where((c) => c.id == conversationId)
+        .firstOrNull;
+    final next = !(conv?.e2eeEnabled ?? false);
+    final myId = profile?.id;
+    if (next && myId != null) {
+      await e2ee.ensureRegistered(myId);
+    }
+    final enabled = await _api.setConversationE2ee(conversationId, next);
+    conversations = conversations
+        .map(
+          (c) =>
+              c.id == conversationId ? c.copyWith(e2eeEnabled: enabled) : c,
+        )
+        .toList();
+    notifyListeners();
+    return enabled;
+  }
+
+  Future<String?> safetyNumberFor(String peerUserId) async {
+    final myId = profile?.id;
+    if (myId == null) return null;
+    return e2ee.safetyNumberFor(myId, peerUserId);
+  }
+
+  Future<List<MessageView>> _decryptBatch(
+    String conversationId,
+    List<MessageView> items,
+  ) async {
+    final conv = conversations
+        .where((c) => c.id == conversationId)
+        .firstOrNull;
+    final peerId = conv?.peer?.id;
+    if (peerId == null) return items;
+    return Future.wait(
+      items.map((m) => m.encryptionVersion == 1 ? _decryptView(m, peerId) : Future.value(m)),
+    );
+  }
+
+  Future<MessageView> _decryptView(MessageView msg, String peerUserId) async {
+    final myId = profile?.id;
+    if (myId == null ||
+        msg.encryptionVersion != 1 ||
+        msg.ciphertext == null ||
+        msg.nonce == null ||
+        msg.deletedAt != null) {
+      return msg;
+    }
+    final plaintext = await e2ee.decryptEnvelope(
+      userId: myId,
+      conversationId: msg.conversationId,
+      peerUserId: peerUserId,
+      clientMessageId: msg.clientMessageId,
+      ciphertext: msg.ciphertext!,
+      nonce: msg.nonce!,
+      senderKeyId: msg.senderKeyId,
+      recipientKeyId: msg.recipientKeyId,
+    );
+    if (plaintext == null) {
+      return msg.copyWith(body: '', decryptionFailed: true);
+    }
+    return msg.copyWith(body: plaintext, decryptionFailed: false);
   }
 
   Future<void> deleteMessage(String conversationId, String messageId) async {
@@ -694,6 +862,15 @@ class VeilController extends ChangeNotifier {
     switch (event.type) {
       case 'hello':
         final helloTs = event.ts ?? DateTime.now().toUtc().toIso8601String();
+        if (profile?.id != null) {
+          unawaited(
+            e2ee.ensureRegistered(profile!.id).catchError((_) => const StoredE2eeKey(
+              seedB64: '',
+              publicKeyB64: '',
+              fingerprint: '',
+            )),
+          );
+        }
         if (_initialHelloSeen) {
           unawaited(_syncAfterReconnect(helloTs));
         } else {
@@ -713,7 +890,17 @@ class VeilController extends ChangeNotifier {
           final msg = MessageView.fromJson(
             payload['message'] as Map<String, dynamic>,
           );
-          _reconcileMessage(msg, bumpConversation: true);
+          final conv = _findConversation(msg.conversationId);
+          if (msg.encryptionVersion == 1 && conv?.peer != null) {
+            unawaited(
+              _decryptView(msg, conv!.peer!.id).then((decrypted) {
+                _reconcileMessage(decrypted, bumpConversation: true);
+                notifyListeners();
+              }),
+            );
+          } else {
+            _reconcileMessage(msg, bumpConversation: true);
+          }
           if (msg.senderId != profile?.id && msg.seq != null) {
             _ws.send('receipt.delivered', {
               'conversationId': msg.conversationId,
@@ -747,8 +934,18 @@ class VeilController extends ChangeNotifier {
           final msg = MessageView.fromJson(
             payload['message'] as Map<String, dynamic>,
           );
-          _reconcileMessage(msg, bumpConversation: false);
-          notifyListeners();
+          final conv = _findConversation(msg.conversationId);
+          if (msg.encryptionVersion == 1 && conv?.peer != null) {
+            unawaited(
+              _decryptView(msg, conv!.peer!.id).then((decrypted) {
+                _reconcileMessage(decrypted, bumpConversation: false);
+                notifyListeners();
+              }),
+            );
+          } else {
+            _reconcileMessage(msg, bumpConversation: false);
+            notifyListeners();
+          }
         }
       case 'message.deleted':
         if (payload is Map<String, dynamic>) {
@@ -859,6 +1056,19 @@ class VeilController extends ChangeNotifier {
       case 'group.member.role_updated':
       case 'group.dissolved':
         unawaited(loadConversations());
+      case 'conversation.e2ee.updated':
+        if (payload is Map<String, dynamic>) {
+          final convId = payload['conversationId'] as String?;
+          final enabled = payload['e2eeEnabled'] as bool?;
+          if (convId != null && enabled != null) {
+            conversations = conversations
+                .map(
+                  (c) => c.id == convId ? c.copyWith(e2eeEnabled: enabled) : c,
+                )
+                .toList();
+            notifyListeners();
+          }
+        }
       case 'conversation.notification.updated':
         if (payload is Map<String, dynamic>) {
           final convId = payload['conversationId'] as String?;
@@ -943,6 +1153,18 @@ class VeilController extends ChangeNotifier {
       case 'social.friend_request.rejected':
       case 'social.friend_request.cancelled':
       case 'social.friend.removed':
+        unawaited(refreshSocial());
+        unawaited(loadConversations());
+      case 'error':
+        if (payload is Map<String, dynamic>) {
+          final code = payload['code'] as String?;
+          final detail = payload['detail'] as String?;
+          if (code == 'rate_limited' || detail != null) {
+            lastRealtimeError =
+                detail ?? 'Too many requests. Please slow down.';
+            notifyListeners();
+          }
+        }
       case 'social.relationship.updated':
         unawaited(refreshSocial());
         unawaited(loadConversations());

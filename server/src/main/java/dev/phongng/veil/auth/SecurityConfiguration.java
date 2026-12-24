@@ -13,8 +13,10 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.annotation.web.configurers.HeadersConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.DelegatingPasswordEncoder;
@@ -24,6 +26,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 @Configuration
@@ -47,6 +50,14 @@ class SecurityConfiguration {
 		var csrf = CookieCsrfTokenRepository.withHttpOnlyFalse();
 		csrf.setCookieCustomizer(cookie -> cookie.secure(secureCookies).sameSite("Strict").path("/"));
 		return http
+				.headers(headers -> headers
+						.contentTypeOptions(Customizer.withDefaults())
+						.frameOptions(HeadersConfigurer.FrameOptionsConfig::deny)
+						.referrerPolicy(referrer -> referrer
+								.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER))
+						.permissionsPolicyHeader(permissions -> permissions
+								.policy("camera=(), microphone=(), geolocation=()"))
+						.cacheControl(Customizer.withDefaults()))
 				.sessionManagement(config -> config.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				.formLogin(AbstractHttpConfigurer::disable)
 				.httpBasic(AbstractHttpConfigurer::disable)

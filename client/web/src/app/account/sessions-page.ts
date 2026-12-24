@@ -22,15 +22,25 @@ import { Auth } from './auth';
         <ul class="space-y-3">
           @for (session of entries; track session.id) {
             <li class="m3-surface-card space-y-2">
-              <h3 class="font-semibold">
-                {{
-                  session.current
-                    ? i18n.t('sessions.thisSession')
-                    : session.clientType === 'web'
-                      ? i18n.t('sessions.webSession')
-                      : i18n.t('sessions.appSession')
-                }}
-              </h3>
+              <div class="flex flex-wrap items-center gap-2">
+                <h3 class="font-semibold">
+                  {{ sessionLabel(session) }}
+                </h3>
+                @if (session.platform && session.platform !== 'unknown') {
+                  <span
+                    class="rounded-full bg-secondary-container px-2.5 py-0.5 text-xs font-medium text-on-secondary-container uppercase"
+                  >
+                    {{ session.platform }}
+                  </span>
+                }
+                @if (session.current) {
+                  <span
+                    class="rounded-full bg-primary-container px-2.5 py-0.5 text-xs font-medium text-on-primary-container"
+                  >
+                    {{ i18n.t('sessions.thisSession') }}
+                  </span>
+                }
+              </div>
               <p class="text-sm text-on-surface-variant">
                 {{
                   i18n.t('sessions.signedInAt', {
@@ -41,10 +51,15 @@ import { Auth } from './auth';
               <p class="text-sm text-on-surface-variant">
                 {{
                   i18n.t('sessions.lastRefreshedAt', {
-                    date: (session.lastRefreshedAt | date: 'medium') ?? '',
+                    date: ((session.lastSeenAt ?? session.lastRefreshedAt) | date: 'medium') ?? '',
                   })
                 }}
               </p>
+              @if (session.ipAddress) {
+                <p class="text-xs text-on-surface-variant">
+                  {{ i18n.t('sessions.ipAddress', { ip: session.ipAddress }) }}
+                </p>
+              }
               @if (session.current) {
                 <button
                   type="button"
@@ -70,9 +85,42 @@ import { Auth } from './auth';
           }
         </ul>
       }
-      <button type="button" class="m3-btn-tonal self-start" [disabled]="busy()" (click)="load()">
-        {{ i18n.t('sessions.refreshSessions') }}
-      </button>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" class="m3-btn-tonal" [disabled]="busy()" (click)="load()">
+          {{ i18n.t('sessions.refreshSessions') }}
+        </button>
+        @if ((sessions()?.length ?? 0) > 1) {
+          <button
+            type="button"
+            class="m3-btn-outlined"
+            [disabled]="busy()"
+            (click)="confirmOthers.showModal()"
+          >
+            {{ i18n.t('sessions.revokeOthers') }}
+          </button>
+        }
+      </div>
+      <dialog
+        #confirmOthers
+        closedby="any"
+        aria-labelledby="revoke-others-heading"
+        aria-describedby="revoke-others-description"
+        class="m3-dialog"
+        (click)="onBackdropClick($event, confirmOthers)"
+      >
+        <h3 id="revoke-others-heading" class="text-lg font-semibold">
+          {{ i18n.t('sessions.revokeOthersConfirmTitle') }}
+        </h3>
+        <p id="revoke-others-description" class="my-3 text-sm text-on-surface-variant">
+          {{ i18n.t('sessions.revokeOthersConfirmBody') }}
+        </p>
+        <form method="dialog" class="mt-4 flex flex-wrap justify-end gap-2">
+          <button class="m3-btn-text" type="submit" autofocus>{{ i18n.t('common.cancel') }}</button>
+          <button type="button" class="m3-btn-danger" (click)="revokeOthers(confirmOthers)">
+            {{ i18n.t('sessions.revokeOthers') }}
+          </button>
+        </form>
+      </dialog>
       <dialog
         #confirmation
         closedby="any"
@@ -132,6 +180,23 @@ export class SessionsPage {
         (entries) => entries?.filter((entry) => entry.id !== session.id) ?? null,
       );
       this.status.set(this.i18n.t('sessions.revoked'));
+    });
+  }
+
+  protected sessionLabel(session: Session): string {
+    if (session.deviceName) return session.deviceName;
+    if (session.current) return this.i18n.t('sessions.thisSession');
+    return session.clientType === 'web'
+      ? this.i18n.t('sessions.webSession')
+      : this.i18n.t('sessions.appSession');
+  }
+
+  protected revokeOthers(dialog: HTMLDialogElement) {
+    dialog.close();
+    return this.work('Could not revoke other sessions.', async () => {
+      await this.api.revokeOtherSessions();
+      this.sessions.update((entries) => entries?.filter((entry) => entry.current) ?? null);
+      this.status.set(this.i18n.t('sessions.revokedOthers'));
     });
   }
 

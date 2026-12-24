@@ -4,6 +4,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Subject } from 'rxjs';
 import { Auth } from '../account/auth';
+import { E2eeService } from '../core/e2ee-service';
 import { NotificationApi } from '../core/notification-api';
 import { NotificationService } from '../core/notification-service';
 import { WsClient, WsEnvelope } from '../core/ws-client';
@@ -42,6 +43,13 @@ describe('ChatStore', () => {
         { provide: Auth, useValue: { state: authState.asReadonly() } },
         { provide: WsClient, useValue: { events$: events$.asObservable(), send } },
         { provide: NotificationService, useValue: notifStub },
+        {
+          provide: E2eeService,
+          useValue: {
+            ensureRegistered: vi.fn(async () => null),
+            decryptEnvelope: vi.fn(async () => null),
+          },
+        },
         {
           provide: NotificationApi,
           useValue: {
@@ -245,6 +253,13 @@ describe('ChatStore', () => {
         { provide: Auth, useValue: { state: authState.asReadonly() } },
         { provide: WsClient, useValue: { events$: events$.asObservable(), send } },
         { provide: NotificationService, useValue: notifStub },
+        {
+          provide: E2eeService,
+          useValue: {
+            ensureRegistered: vi.fn(async () => null),
+            decryptEnvelope: vi.fn(async () => null),
+          },
+        },
       ],
     });
 

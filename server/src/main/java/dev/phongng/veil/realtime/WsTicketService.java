@@ -13,27 +13,22 @@ import java.util.UUID;
 
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import dev.phongng.veil.api.ApiProblem;
 import dev.phongng.veil.auth.Sessions;
+import dev.phongng.veil.security.RateLimitProperties;
+import dev.phongng.veil.security.RateLimiter;
 
 @Service
 public class WsTicketService {
 	private static final Duration REDIS_TIMEOUT = Duration.ofSeconds(2);
 	private static final Duration TICKET_TTL = Duration.ofSeconds(30);
-	private static final int TICKET_LIMIT_PER_MIN = 60;
+	private static final Duration LIMIT_WINDOW = Duration.ofMinutes(1);
 	private static final String KEY_PREFIX = "veil:ws:ticket:";
 	private static final String LIMIT_PREFIX = "veil:ws:ticket:limit:";
 	private static final SecureRandom RANDOM = new SecureRandom();
-	private static final RedisScript<Long> INCREMENT = RedisScript.of("""
-			local count = redis.call('INCR', KEYS[1])
-			if count == 1 then redis.call('EXPIRE', KEYS[1], 60) end
-			if count > tonumber(ARGV[1]) then return redis.call('TTL', KEYS[1]) end
-			return -1
-			""", Long.class);
 	private static final RedisScript<String> GET_AND_DELETE = RedisScript.of("""
 			local val = redis.call('GET', KEYS[1])
 			if val then redis.call('DEL', KEYS[1]) end
@@ -42,10 +37,15 @@ public class WsTicketService {
 
 	private final ReactiveStringRedisTemplate redis;
 	private final Sessions sessions;
+	private final RateLimiter rateLimiter;
+	private final RateLimitProperties rateLimitProperties;
 
-	public WsTicketService(ReactiveStringRedisTemplate redis, Sessions sessions) {
+	public WsTicketService(ReactiveStringRedisTemplate redis, Sessions sessions,
+			RateLimiter rateLimiter, RateLimitProperties rateLimitProperties) {
 		this.redis = redis;
 		this.sessions = sessions;
+		this.rateLimiter = rateLimiter;
+		this.rateLimitProperties = rateLimitProperties;
 	}
 
 	public record TicketView(String ticket, long expiresIn) {}
@@ -104,20 +104,15 @@ public class WsTicketService {
 	}
 
 	private void enforceLimit(UUID userId) {
-		Long ttl;
-		try {
-			ttl = redis.execute(INCREMENT, List.of(LIMIT_PREFIX + userId),
-					List.of(Integer.toString(TICKET_LIMIT_PER_MIN)))
-					.single().timeout(REDIS_TIMEOUT).block();
-		}
-		catch (RuntimeException ex) {
-			throw unavailable();
-		}
-		if (ttl != null && ttl >= 0) {
-			var error = new ApiProblem(HttpStatus.TOO_MANY_REQUESTS, "rate_limited", "Try again shortly.");
-			error.getHeaders().set(HttpHeaders.RETRY_AFTER, Long.toString(Math.max(1, ttl)));
-			throw error;
-		}
+		rateLimiter.enforceHttp(
+				LIMIT_PREFIX + userId,
+				rateLimitProperties.getWsTicket(),
+				LIMIT_WINDOW,
+				rateLimitProperties.isFailClosed(),
+				"ws_ticket",
+				userId.toString(),
+				"realtime_unavailable",
+				"Real-time service is temporarily unavailable.");
 	}
 
 	private static ApiProblem unavailable() {

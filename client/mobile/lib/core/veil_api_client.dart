@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../models/veil_models.dart';
+import 'e2ee_service.dart';
 
 class ApiException implements Exception {
   const ApiException({
@@ -200,10 +201,29 @@ class VeilApiClient {
   }
 
   Future<NativeAuthTokens> loginNative(String username, String password) async {
+    final platform = kIsWeb
+        ? 'web'
+        : Platform.isAndroid
+        ? 'android'
+        : Platform.isIOS
+        ? 'ios'
+        : 'unknown';
+    final deviceName = kIsWeb
+        ? 'Web browser'
+        : Platform.isAndroid
+        ? 'Android app'
+        : Platform.isIOS
+        ? 'iOS app'
+        : 'Veil app';
     final res = await _http.post(
       _uri('/api/v1/auth/native/login'),
       headers: _headers(jsonBody: true),
-      body: jsonEncode({'username': username, 'password': password}),
+      body: jsonEncode({
+        'username': username,
+        'password': password,
+        'platform': platform,
+        'deviceName': deviceName,
+      }),
     );
     final data = await _decodeJsonOrThrow(res) as Map<String, dynamic>;
     return NativeAuthTokens.fromJson(data);
@@ -242,6 +262,34 @@ class VeilApiClient {
       (token) => _http.delete(
         _uri('/api/v1/auth/sessions/$sessionId'),
         headers: _headers(bearer: token),
+      ),
+    );
+    await _decodeJsonOrThrow(res);
+  }
+
+  Future<int> revokeOtherSessions() async {
+    final res = await _sendAuthorized(
+      (token) => _http.delete(
+        _uri('/api/v1/auth/sessions'),
+        headers: _headers(bearer: token),
+      ),
+    );
+    final data = await _decodeJsonOrThrow(res) as Map<String, dynamic>?;
+    return (data?['revokedCount'] as num?)?.toInt() ?? 0;
+  }
+
+  Future<void> changePassword(
+    String currentPassword,
+    String newPassword,
+  ) async {
+    final res = await _sendAuthorized(
+      (token) => _http.post(
+        _uri('/api/v1/auth/password'),
+        headers: _headers(jsonBody: true, bearer: token),
+        body: jsonEncode({
+          'currentPassword': currentPassword,
+          'newPassword': newPassword,
+        }),
       ),
     );
     await _decodeJsonOrThrow(res);
@@ -560,18 +608,58 @@ class VeilApiClient {
   Future<MessageView> editMessage(
     String conversationId,
     String messageId,
-    String body,
-  ) async {
+    String body, {
+    EncryptedEnvelopePayload? envelope,
+  }) async {
     final res = await _sendAuthorized(
       (token) => _http.patch(
         _uri('/api/v1/conversations/$conversationId/messages/$messageId'),
         headers: _headers(jsonBody: true, bearer: token),
-        body: jsonEncode({'body': body}),
+        body: jsonEncode(
+          envelope != null ? {'body': '', ...envelope.toJson()} : {'body': body},
+        ),
       ),
     );
     return MessageView.fromJson(
       await _decodeJsonOrThrow(res) as Map<String, dynamic>,
     );
+  }
+
+  Future<PeerE2eeKeyView> registerE2eeKey(String publicKey) async {
+    final res = await _sendAuthorized(
+      (token) => _http.put(
+        _uri('/api/v1/e2ee/keys'),
+        headers: _headers(jsonBody: true, bearer: token),
+        body: jsonEncode({'publicKey': publicKey}),
+      ),
+    );
+    return PeerE2eeKeyView.fromJson(
+      await _decodeJsonOrThrow(res) as Map<String, dynamic>,
+    );
+  }
+
+  Future<PeerE2eeKeyView> getPeerE2eeKey(String peerUserId) async {
+    final res = await _sendAuthorized(
+      (token) => _http.get(
+        _uri('/api/v1/e2ee/users/$peerUserId/key'),
+        headers: _headers(bearer: token),
+      ),
+    );
+    return PeerE2eeKeyView.fromJson(
+      await _decodeJsonOrThrow(res) as Map<String, dynamic>,
+    );
+  }
+
+  Future<bool> setConversationE2ee(String conversationId, bool enabled) async {
+    final res = await _sendAuthorized(
+      (token) => _http.patch(
+        _uri('/api/v1/conversations/$conversationId/e2ee'),
+        headers: _headers(jsonBody: true, bearer: token),
+        body: jsonEncode({'enabled': enabled}),
+      ),
+    );
+    final data = await _decodeJsonOrThrow(res) as Map<String, dynamic>;
+    return data['e2eeEnabled'] as bool? ?? enabled;
   }
 
   Future<void> deleteMessage(String conversationId, String messageId) async {

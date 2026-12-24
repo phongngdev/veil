@@ -89,6 +89,10 @@ public class GroupService {
 					throw new ApiProblem(HttpStatus.FORBIDDEN, "cannot_invite_user",
 							"You can only add friends directly to a group.");
 				}
+				if (!privacy.allowsGroupInvites(memberId)) {
+					throw new ApiProblem(HttpStatus.FORBIDDEN, "cannot_add_to_group",
+							"This user does not allow group invitations.");
+				}
 			}
 
 			UUID newId = UUID.randomUUID();
@@ -223,6 +227,10 @@ public class GroupService {
 			if (!social.canSendDirectMessage(actorId, targetUserId)) {
 				throw new ApiProblem(HttpStatus.FORBIDDEN, "cannot_invite_user",
 						"You can only add friends directly to this group.");
+			}
+			if (!privacy.allowsGroupInvites(targetUserId)) {
+				throw new ApiProblem(HttpStatus.FORBIDDEN, "cannot_add_to_group",
+						"This user does not allow group invitations.");
 			}
 			int count = memberCount(conversationId);
 			if (count >= MAX_GROUP_MEMBERS) {
@@ -473,6 +481,15 @@ public class GroupService {
 			}
 
 			validateInviteUsable(invite, true);
+			UUID ownerId = db.sql("""
+					SELECT user_id FROM conversation_members
+					WHERE conversation_id = ? AND role = 'owner'
+					LIMIT 1
+					""").param(invite.conversationId()).query(UUID.class).optional().orElse(null);
+			if (ownerId != null && social.isBlockedEitherWay(userId, ownerId)) {
+				throw new ApiProblem(HttpStatus.FORBIDDEN, "cannot_join_group",
+						"You cannot join this group.");
+			}
 			int count = memberCount(invite.conversationId());
 			if (count >= MAX_GROUP_MEMBERS) {
 				throw new ApiProblem(HttpStatus.CONFLICT, "group_full", "This group has reached the member limit.");

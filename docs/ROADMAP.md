@@ -104,13 +104,14 @@ See [M6 cross-platform experience](M6-CROSS-PLATFORM.md) for the v0.7.0 contract
 - [x] Cross-platform compatibility testing.
 
 ### M7 — Privacy and Security Enhancement
+See [M7 privacy and security](M7-PRIVACY-SECURITY.md) and [M7 E2EE evaluation](M7-E2EE-EVALUATION.md) for the v0.8.0 contract.
 
-- [ ] Device and session management.
-- [ ] Granular privacy settings.
-- [ ] Abuse prevention and rate limiting.
-- [ ] Security testing.
-- [ ] Evaluate end-to-end encryption protocols.
-- [ ] Implement end-to-end encryption if feasible.
+- [x] Device and session management.
+- [x] Granular privacy settings.
+- [x] Abuse prevention and rate limiting.
+- [x] Security testing.
+- [x] Evaluate end-to-end encryption protocols.
+- [x] Implement end-to-end encryption if feasible.
 
 ### M8 — AI Integration
 

@@ -1,6 +1,7 @@
 import { computed, DestroyRef, effect, inject, Service, signal } from '@angular/core';
 import { Auth } from '../account/auth';
 import { CallSummaryView } from '../call/call-api';
+import { E2eeService } from '../core/e2ee-service';
 import { NotificationApi } from '../core/notification-api';
 import { NotificationService } from '../core/notification-service';
 import { WsClient, WsEnvelope } from '../core/ws-client';
@@ -41,12 +42,19 @@ export interface ChatMessageItem {
   call?: CallSummaryView | null;
   replyTo?: ReplyPreviewView | null;
   reactions?: ReactionSummaryView[];
+  encryptionVersion?: number;
+  ciphertext?: string | null;
+  nonce?: string | null;
+  senderKeyId?: string | null;
+  recipientKeyId?: string | null;
+  decryptionFailed?: boolean;
   status: 'sending' | 'sent' | 'failed';
 }
 
 @Service()
 export class ChatStore {
   private readonly api = inject(ChatApi);
+  private readonly e2ee = inject(E2eeService);
   private readonly notificationApi = inject(NotificationApi);
   private readonly notifications = inject(NotificationService);
   private readonly auth = inject(Auth);
@@ -150,7 +158,21 @@ export class ChatStore {
     this.loadingConversations.set(true);
     try {
       const list = await this.api.conversations();
-      this.conversations.set(list);
+      const hasEncrypted = list.some((c) => c.lastMessage?.encryptionVersion === 1 && c.peer);
+      if (hasEncrypted) {
+        const hydrated = await Promise.all(
+          list.map(async (conv) => {
+            if (conv.lastMessage?.encryptionVersion === 1 && conv.peer) {
+              const decrypted = await this.decryptView(conv.lastMessage, conv.peer.id);
+              return { ...conv, lastMessage: decrypted };
+            }
+            return conv;
+          }),
+        );
+        this.conversations.set(hydrated);
+      } else {
+        this.conversations.set(list);
+      }
       this.error.set('');
     } catch {
       this.error.set('Could not load conversations.');
@@ -209,7 +231,11 @@ export class ChatStore {
     this.loadingMessages.set(true);
     try {
       const page = await this.api.messages(conversationId, { limit: 50 });
-      this.mergeMessages(conversationId, page.messages);
+      if (page.messages.some((m) => m.encryptionVersion === 1)) {
+        this.mergeMessages(conversationId, await this.decryptBatch(conversationId, page.messages));
+      } else {
+        this.mergeMessages(conversationId, page.messages);
+      }
       this.hasMoreByConversation.update((map) => ({ ...map, [conversationId]: page.hasMore }));
       const last = page.messages.at(-1);
       if (last) {
@@ -227,7 +253,11 @@ export class ChatStore {
     this.loadingMessages.set(true);
     try {
       const page = await this.api.messages(conversationId, { beforeSeq: firstSeq, limit: 50 });
-      this.mergeMessages(conversationId, page.messages);
+      if (page.messages.some((m) => m.encryptionVersion === 1)) {
+        this.mergeMessages(conversationId, await this.decryptBatch(conversationId, page.messages));
+      } else {
+        this.mergeMessages(conversationId, page.messages);
+      }
       this.hasMoreByConversation.update((map) => ({ ...map, [conversationId]: page.hasMore }));
     } finally {
       this.loadingMessages.set(false);
@@ -270,6 +300,35 @@ export class ChatStore {
 
     const attachmentIds = attachments.map((a) => a.id);
     this.pendingByRequest.set(requestId, { conversationId, clientMessageId });
+    const myId = this.myUserId();
+    if (conv?.kind === 'direct' && conv.e2eeEnabled && conv.peer && myId && body) {
+      void this.e2ee
+        .encryptForDirect(myId, conversationId, conv.peer.id, clientMessageId, body)
+        .then((envelope) => {
+          const sent = this.ws.send(
+            'message.send',
+            {
+              conversationId,
+              clientMessageId,
+              body: '',
+              attachmentIds,
+              replyToMessageId: replyTo?.id ?? null,
+              ...envelope,
+            },
+            requestId,
+          );
+          if (!sent) {
+            this.pendingByRequest.delete(requestId);
+            this.updateMessageStatus(conversationId, clientMessageId, 'failed');
+          }
+        })
+        .catch(() => {
+          this.pendingByRequest.delete(requestId);
+          this.updateMessageStatus(conversationId, clientMessageId, 'failed');
+          this.error.set('Could not encrypt message.');
+        });
+      return;
+    }
     const sent = this.ws.send(
       'message.send',
       {
@@ -354,8 +413,44 @@ export class ChatStore {
   }
 
   async editMessage(conversationId: string, messageId: string, body: string): Promise<void> {
+    const conv = this.conversations().find((c) => c.id === conversationId);
+    const existing = (this.messagesByConversation()[conversationId] ?? []).find(
+      (m) => m.id === messageId,
+    );
+    const myId = this.myUserId();
+    if (conv?.kind === 'direct' && conv.e2eeEnabled && conv.peer && existing && myId) {
+      const envelope = await this.e2ee.encryptForDirect(
+        myId,
+        conversationId,
+        conv.peer.id,
+        existing.clientMessageId,
+        body,
+      );
+      const updated = await this.api.editMessage(conversationId, messageId, '', envelope);
+      this.reconcileServerMessage({ ...updated, body, decryptionFailed: false }, false);
+      return;
+    }
     const updated = await this.api.editMessage(conversationId, messageId, body);
     this.reconcileServerMessage(updated, false);
+  }
+
+  async toggleConversationE2ee(conversationId: string): Promise<boolean> {
+    const conv = this.conversations().find((c) => c.id === conversationId);
+    const next = !(conv?.e2eeEnabled ?? false);
+    if (next && this.myUserId()) {
+      await this.e2ee.ensureRegistered(this.myUserId()!);
+    }
+    const res = await this.api.setConversationE2ee(conversationId, next);
+    this.conversations.update((list) =>
+      list.map((c) => (c.id === res.conversationId ? { ...c, e2eeEnabled: res.e2eeEnabled } : c)),
+    );
+    return res.e2eeEnabled;
+  }
+
+  async safetyNumberFor(peerUserId: string): Promise<string | null> {
+    const myId = this.myUserId();
+    if (!myId) return null;
+    return this.e2ee.safetyNumberFor(myId, peerUserId);
   }
 
   async deleteMessage(conversationId: string, messageId: string): Promise<void> {
@@ -415,7 +510,10 @@ export class ChatStore {
     switch (event.type) {
       case 'hello': {
         const payload = event.payload as { userId?: string };
-        if (payload?.userId) this.myUserId.set(payload.userId);
+        if (payload?.userId) {
+          this.myUserId.set(payload.userId);
+          void this.e2ee.ensureRegistered(payload.userId).catch(() => {});
+        }
         const helloTs = event.ts ?? new Date().toISOString();
         if (this.initialHelloSeen) {
           void this.syncAfterReconnect(helloTs);
@@ -456,7 +554,22 @@ export class ChatStore {
       case 'message.updated': {
         const payload = event.payload as { message?: MessageView };
         if (payload?.message) {
-          this.reconcileServerMessage(payload.message, false);
+          if (payload.message.encryptionVersion === 1) {
+            void this.decryptAndReconcile(payload.message, false);
+          } else {
+            this.reconcileServerMessage(payload.message, false);
+          }
+        }
+        break;
+      }
+      case 'conversation.e2ee.updated': {
+        const payload = event.payload as { conversationId?: string; e2eeEnabled?: boolean };
+        if (payload?.conversationId && typeof payload.e2eeEnabled === 'boolean') {
+          this.conversations.update((list) =>
+            list.map((c) =>
+              c.id === payload.conversationId ? { ...c, e2eeEnabled: payload.e2eeEnabled } : c,
+            ),
+          );
         }
         break;
       }
@@ -574,12 +687,14 @@ export class ChatStore {
         void this.loadConversations();
         break;
       case 'error': {
+        const payload = event.payload as { code?: string; detail?: string };
         if (event.requestId && this.pendingByRequest.has(event.requestId)) {
           const pending = this.pendingByRequest.get(event.requestId)!;
           this.pendingByRequest.delete(event.requestId);
           this.updateMessageStatus(pending.conversationId, pending.clientMessageId, 'failed');
-          const payload = event.payload as { detail?: string };
           this.error.set(payload?.detail ?? 'Could not deliver message.');
+        } else if (payload?.code === 'rate_limited') {
+          this.error.set(payload.detail ?? 'Too many requests. Please slow down.');
         }
         break;
       }
@@ -671,6 +786,62 @@ export class ChatStore {
   }
 
   private handleIncomingMessage(message: MessageView): void {
+    if (message.encryptionVersion === 1) {
+      void this.handleIncomingEncrypted(message);
+      return;
+    }
+    this.finishIncomingMessage(message);
+  }
+
+  private async handleIncomingEncrypted(message: MessageView): Promise<void> {
+    const conv = this.conversations().find((c) => c.id === message.conversationId);
+    const decrypted = conv?.peer ? await this.decryptView(message, conv.peer.id) : message;
+    this.finishIncomingMessage(decrypted);
+  }
+
+  private async decryptAndReconcile(message: MessageView, bump: boolean): Promise<void> {
+    const conv = this.conversations().find((c) => c.id === message.conversationId);
+    const decrypted = conv?.peer ? await this.decryptView(message, conv.peer.id) : message;
+    this.reconcileServerMessage(decrypted, bump);
+  }
+
+  private async decryptBatch(conversationId: string, messages: MessageView[]): Promise<MessageView[]> {
+    const conv = this.conversations().find((c) => c.id === conversationId);
+    const peerId = conv?.peer?.id;
+    if (!peerId) return messages;
+    return Promise.all(
+      messages.map((m) => (m.encryptionVersion === 1 ? this.decryptView(m, peerId) : m)),
+    );
+  }
+
+  private async decryptView(message: MessageView, peerUserId: string): Promise<MessageView> {
+    const myId = this.myUserId();
+    if (
+      !myId ||
+      message.encryptionVersion !== 1 ||
+      !message.ciphertext ||
+      !message.nonce ||
+      message.deletedAt
+    ) {
+      return message;
+    }
+    const plaintext = await this.e2ee.decryptEnvelope(
+      myId,
+      message.conversationId,
+      peerUserId,
+      message.clientMessageId,
+      message.ciphertext,
+      message.nonce,
+      message.senderKeyId,
+      message.recipientKeyId,
+    );
+    if (plaintext === null) {
+      return { ...message, body: '', decryptionFailed: true };
+    }
+    return { ...message, body: plaintext, decryptionFailed: false };
+  }
+
+  private finishIncomingMessage(message: MessageView): void {
     const convId = message.conversationId;
     const isMine = message.senderId === this.myUserId();
     this.setTyping(convId, message.senderId, false);
@@ -725,8 +896,10 @@ export class ChatStore {
         ? message.call?.mediaType === 'video'
           ? 'Video call'
           : 'Voice call'
-        : message.body.trim() ||
-          ((message.attachments?.length ?? 0) > 1 ? 'Sent attachments' : 'Sent an attachment');
+        : message.decryptionFailed
+          ? 'Encrypted message'
+          : message.body.trim() ||
+            ((message.attachments?.length ?? 0) > 1 ? 'Sent attachments' : 'Sent an attachment');
 
     if (this.toastTimer !== undefined) {
       clearTimeout(this.toastTimer);

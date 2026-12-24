@@ -30,7 +30,8 @@ class ConversationsController {
 	record OpenDirect(UUID peerUserId) {}
 	record MarkRead(long lastReadSeq) {}
 	record ReadState(UUID conversationId, long lastReadSeq, long deliveredSeq) {}
-	record EditMessage(String body) {}
+	record EditMessage(String body, Integer encryptionVersion, String ciphertext, String nonce,
+			UUID senderKeyId, UUID recipientKeyId) {}
 	record UpdateNotifications(Boolean muted) {}
 	record ToggleReaction(String emoji) {}
 	record ReactionsState(UUID conversationId, UUID messageId,
@@ -77,7 +78,12 @@ class ConversationsController {
 			@PathVariable UUID conversationId,
 			@PathVariable UUID messageId,
 			@RequestBody EditMessage body) {
-		return messaging.editMessage(principal.userId(), conversationId, messageId, body.body());
+		MessagingService.EncryptedEnvelope envelope =
+				(body.encryptionVersion() != null && body.encryptionVersion() == 1)
+						? new MessagingService.EncryptedEnvelope(1, body.ciphertext(), body.nonce(),
+								body.senderKeyId(), body.recipientKeyId())
+						: null;
+		return messaging.editMessage(principal.userId(), conversationId, messageId, body.body(), envelope);
 	}
 
 	@DeleteMapping("/{conversationId}/messages/{messageId}")

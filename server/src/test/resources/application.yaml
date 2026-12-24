@@ -37,3 +37,18 @@ veil:
     login-limit: 1000
     refresh-limit: 1000
     username-limit: 1000
+  rate-limit:
+    password-change: 1000
+    user-search: 1000
+    friend-request: 1000
+    attachment-upload: 1000
+    group-create: 1000
+    invite-lookup: 1000
+    ice-servers: 1000
+    ws-ticket: 1000
+    ws-message: 1000
+    ws-reaction: 1000
+    ws-typing: 1000
+    ws-call-invite: 1000
+    ws-call-signal: 1000
+    ws-max-connections-per-user: 50
