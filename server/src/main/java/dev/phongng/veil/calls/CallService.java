@@ -21,11 +21,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 import dev.phongng.veil.api.ApiProblem;
 import dev.phongng.veil.messaging.MessagingService;
 import dev.phongng.veil.social.SocialService;
+import dev.phongng.veil.users.PrivacyService;
 
 @Service
 public class CallService {
 	private static final int MAX_SDP_LENGTH = 65_536;
 	private static final int MAX_ICE_CANDIDATE_LENGTH = 4_096;
+	private static final int MAX_SDP_MID_LENGTH = 64;
 
 	private enum Phase {
 		RINGING, ACTIVE
@@ -68,6 +70,7 @@ public class CallService {
 	private final JdbcClient db;
 	private final TransactionTemplate transaction;
 	private final SocialService social;
+	private final PrivacyService privacy;
 	private final MessagingService messaging;
 	private final ApplicationEventPublisher events;
 	private final Clock clock;
@@ -82,6 +85,7 @@ public class CallService {
 			JdbcClient db,
 			TransactionTemplate transaction,
 			SocialService social,
+			PrivacyService privacy,
 			MessagingService messaging,
 			ApplicationEventPublisher events,
 			Clock clock,
@@ -90,6 +94,7 @@ public class CallService {
 		this.db = db;
 		this.transaction = transaction;
 		this.social = social;
+		this.privacy = privacy;
 		this.messaging = messaging;
 		this.events = events;
 		this.clock = clock;
@@ -130,6 +135,10 @@ public class CallService {
 		if (!social.canSendDirectMessage(callerId, calleeId)) {
 			throw new ApiProblem(HttpStatus.FORBIDDEN, "cannot_call_user",
 					"You cannot call this user.");
+		}
+		if (!privacy.allowsCalls(calleeId)) {
+			throw new ApiProblem(HttpStatus.FORBIDDEN, "call_not_allowed",
+					"This user does not accept calls.");
 		}
 
 		SocialService.UserSummary callerSummary = social.findUserSummary(callerId)
@@ -308,6 +317,9 @@ public class CallService {
 			String sdpMid, Integer sdpMLineIndex) {
 		if (candidate == null || candidate.length() > MAX_ICE_CANDIDATE_LENGTH) {
 			throw ApiProblem.field("candidate", "Invalid ICE candidate.");
+		}
+		if (sdpMid != null && sdpMid.length() > MAX_SDP_MID_LENGTH) {
+			throw ApiProblem.field("sdpMid", "Invalid SDP mid value.");
 		}
 		CallEvent event;
 		synchronized (callLock) {

@@ -72,9 +72,14 @@ export class Auth {
   async login(credentials: Credentials): Promise<void> {
     await this.lock(async () => {
       const desktop = this.desktopAuth();
+      const loginPayload = {
+        ...credentials,
+        platform: this.clientPlatform(),
+        deviceName: this.clientDeviceName(),
+      };
       if (desktop) {
         const access = await firstValueFrom(
-          this.http.post<NativeAccess>(nativeAuth + '/login', credentials, { timeout: 10_000 }),
+          this.http.post<NativeAccess>(nativeAuth + '/login', loginPayload, { timeout: 10_000 }),
         );
         await desktop.setRefreshToken(access.refreshToken);
         this.generation++;
@@ -87,7 +92,7 @@ export class Auth {
       }
       await this.csrf();
       const access = await firstValueFrom(
-        this.http.post<Access>(webAuth + '/login', credentials, { timeout: 10_000 }),
+        this.http.post<Access>(webAuth + '/login', loginPayload, { timeout: 10_000 }),
       );
       this.generation++;
       this.setAccess(access);
@@ -222,6 +227,19 @@ export class Auth {
     return typeof window !== 'undefined' ? window.veilDesktop?.auth : undefined;
   }
 
+  private clientPlatform(): 'desktop' | 'web' {
+    return typeof window !== 'undefined' && window.veilDesktop?.isDesktop ? 'desktop' : 'web';
+  }
+
+  private clientDeviceName(): string | undefined {
+    if (typeof window === 'undefined') return undefined;
+    if (window.veilDesktop?.isDesktop) {
+      const os = window.veilDesktop.platform || 'Desktop';
+      return `Veil Desktop (${os})`;
+    }
+    return undefined;
+  }
+
   private csrf(): Promise<void> {
     return firstValueFrom(this.http.get<void>(webAuth + '/csrf', { timeout: 10_000 }));
   }
@@ -290,7 +308,7 @@ export const guestGuard: CanActivateFn = async () => {
 
 export const authInterceptor: HttpInterceptorFn = (request, next) => {
   if (
-    !/^\/api\/v1\/(users|auth\/sessions|friends|blocks|conversations|attachments|invites|ws\/ticket|rtc|calls)(\/|\?|$)/.test(
+    !/^\/api\/v1\/(users|auth\/(sessions|password)|friends|blocks|conversations|attachments|invites|ws\/ticket|rtc|calls|e2ee)(\/|\?|$)/.test(
       request.url,
     )
   ) {

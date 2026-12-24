@@ -1,5 +1,6 @@
 package dev.phongng.veil.social;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 
@@ -16,14 +17,20 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import dev.phongng.veil.auth.Sessions;
+import dev.phongng.veil.security.RateLimitProperties;
+import dev.phongng.veil.security.RateLimiter;
 
 @RestController
 @RequestMapping("/api/v1/friends")
 class FriendsController {
 	private final SocialService social;
+	private final RateLimiter rateLimiter;
+	private final RateLimitProperties rateLimitProperties;
 
-	FriendsController(SocialService social) {
+	FriendsController(SocialService social, RateLimiter rateLimiter, RateLimitProperties rateLimitProperties) {
 		this.social = social;
+		this.rateLimiter = rateLimiter;
+		this.rateLimitProperties = rateLimitProperties;
 	}
 
 	record SendRequest(UUID targetUserId) {}
@@ -47,6 +54,13 @@ class FriendsController {
 	@PostMapping(path = "/requests", consumes = "application/json")
 	ResponseEntity<SocialService.FriendRequestResult> send(@AuthenticationPrincipal Sessions.Principal principal,
 			@RequestBody SendRequest body) {
+		rateLimiter.enforceHttp(
+				"veil:rl:friend_req:user:" + principal.userId(),
+				rateLimitProperties.getFriendRequest(),
+				Duration.ofMinutes(1),
+				false,
+				"friend_request",
+				principal.userId().toString());
 		var result = social.sendRequest(principal.userId(), body.targetUserId());
 		HttpStatus status = "accepted".equals(result.status()) ? HttpStatus.OK : HttpStatus.CREATED;
 		return ResponseEntity.status(status).body(result);

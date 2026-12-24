@@ -1,6 +1,7 @@
 package dev.phongng.veil.attachments;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.UUID;
 
 import org.springframework.core.io.Resource;
@@ -20,14 +21,21 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import dev.phongng.veil.auth.Sessions;
+import dev.phongng.veil.security.RateLimitProperties;
+import dev.phongng.veil.security.RateLimiter;
 
 @RestController
 @RequestMapping("/api/v1")
 class AttachmentsController {
 	private final AttachmentService attachments;
+	private final RateLimiter rateLimiter;
+	private final RateLimitProperties rateLimitProperties;
 
-	AttachmentsController(AttachmentService attachments) {
+	AttachmentsController(AttachmentService attachments, RateLimiter rateLimiter,
+			RateLimitProperties rateLimitProperties) {
 		this.attachments = attachments;
+		this.rateLimiter = rateLimiter;
+		this.rateLimitProperties = rateLimitProperties;
 	}
 
 	@PostMapping(path = "/conversations/{conversationId}/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -36,6 +44,13 @@ class AttachmentsController {
 			@AuthenticationPrincipal Sessions.Principal principal,
 			@PathVariable UUID conversationId,
 			@RequestParam("file") MultipartFile file) {
+		rateLimiter.enforceHttp(
+				"veil:rl:attachment:user:" + principal.userId(),
+				rateLimitProperties.getAttachmentUpload(),
+				Duration.ofMinutes(1),
+				false,
+				"attachment_upload",
+				principal.userId().toString());
 		return attachments.upload(principal.userId(), conversationId, file);
 	}
 

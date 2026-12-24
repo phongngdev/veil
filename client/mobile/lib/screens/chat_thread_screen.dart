@@ -184,6 +184,66 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
     }
   }
 
+  Future<void> _openE2eeDialog(ConversationView conv, VeilStrings s) async {
+    String? safety;
+    if (conv.peer != null) {
+      safety = await widget.controller.safetyNumberFor(conv.peer!.id);
+    }
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Row(
+          children: [
+            Icon(
+              conv.e2eeEnabled ? Icons.lock_rounded : Icons.lock_open_rounded,
+              size: 20,
+            ),
+            const SizedBox(width: 8),
+            Expanded(child: Text(s.e2eeTitle)),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(conv.e2eeEnabled ? s.e2eeEnabled : s.e2eeDisabled),
+            const SizedBox(height: 8),
+            Text(
+              s.e2eeSafetyNumber,
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 4),
+            SelectableText(
+              safety ?? s.e2eeSafetyUnavailable,
+              style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(s.cancel),
+          ),
+          FilledButton(
+            onPressed: () async {
+              Navigator.pop(ctx);
+              try {
+                await widget.controller.toggleConversationE2ee(conv.id);
+              } catch (e) {
+                if (mounted) {
+                  ScaffoldMessenger.of(context)
+                      .showSnackBar(SnackBar(content: Text('$e')));
+                }
+              }
+            },
+            child: Text(conv.e2eeEnabled ? s.e2eeDisable : s.e2eeEnable),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _openGroupDetails(ConversationView conv) {
     showModalBottomSheet<void>(
       context: context,
@@ -449,6 +509,16 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
             ),
             actions: [
               if (!isGroup && conv.canSend && conv.peer != null) ...[
+                IconButton(
+                  tooltip: s.e2eeTitle,
+                  icon: Icon(
+                    conv.e2eeEnabled
+                        ? Icons.lock_rounded
+                        : Icons.lock_open_rounded,
+                    color: conv.e2eeEnabled ? scheme.primary : null,
+                  ),
+                  onPressed: () => _openE2eeDialog(conv, s),
+                ),
                 IconButton(
                   tooltip: s.voiceCall,
                   icon: const Icon(Icons.call_outlined),
@@ -772,7 +842,31 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                         ),
                       for (final att in msg.attachments)
                         _buildAttachment(att, mine, scheme),
-                      if (msg.body.isNotEmpty)
+                      if (msg.decryptionFailed)
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.lock_outline_rounded,
+                              size: 14,
+                              color: mine ? scheme.onPrimary : scheme.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                s.decryptionFailed,
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontStyle: FontStyle.italic,
+                                  color: mine
+                                      ? scheme.onPrimary.withValues(alpha: 0.85)
+                                      : scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          ],
+                        )
+                      else if (msg.body.isNotEmpty)
                         Text(
                           msg.body,
                           style: TextStyle(

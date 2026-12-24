@@ -16,6 +16,60 @@ class SettingsTab extends StatefulWidget {
 }
 
 class _SettingsTabState extends State<SettingsTab> {
+  Future<void> _changePassword(VeilStrings s) async {
+    final currentCtrl = TextEditingController();
+    final nextCtrl = TextEditingController();
+    final save = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(s.changePassword),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: currentCtrl,
+              obscureText: true,
+              decoration: InputDecoration(labelText: s.currentPassword),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: nextCtrl,
+              obscureText: true,
+              decoration: InputDecoration(
+                labelText: s.newPassword,
+                helperText: s.passwordHint,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(s.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(s.save),
+          ),
+        ],
+      ),
+    );
+    if (save == true && mounted) {
+      final messenger = ScaffoldMessenger.of(context);
+      try {
+        await widget.controller.changePassword(
+          currentCtrl.text,
+          nextCtrl.text,
+        );
+        messenger.showSnackBar(SnackBar(content: Text(s.passwordUpdated)));
+      } catch (e) {
+        messenger.showSnackBar(SnackBar(content: Text('$e')));
+      }
+    }
+    currentCtrl.dispose();
+    nextCtrl.dispose();
+  }
+
   Future<void> _editProfile(VeilStrings s) async {
     final profile = widget.controller.profile;
     if (profile == null) return;
@@ -400,6 +454,86 @@ class _SettingsTabState extends State<SettingsTab> {
                     value: privacy.showReadReceipts,
                     onChanged: (v) => c.updatePrivacy({'showReadReceipts': v}),
                   ),
+                  const Divider(indent: 16, endIndent: 16),
+                  SwitchListTile(
+                    title: Text(s.privTyping),
+                    value: privacy.showTypingIndicators,
+                    onChanged: (v) =>
+                        c.updatePrivacy({'showTypingIndicators': v}),
+                  ),
+                  const Divider(indent: 16, endIndent: 16),
+                  ListTile(
+                    title: Text(s.privAvatar),
+                    trailing: DropdownButton<String>(
+                      value: privacy.avatarVisibility,
+                      underline: const SizedBox.shrink(),
+                      items: [
+                        DropdownMenuItem(
+                          value: 'everyone',
+                          child: Text(s.optionEveryone),
+                        ),
+                        DropdownMenuItem(
+                          value: 'friends',
+                          child: Text(s.optionFriends),
+                        ),
+                        DropdownMenuItem(
+                          value: 'nobody',
+                          child: Text(s.optionNobody),
+                        ),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) {
+                          c.updatePrivacy({'avatarVisibility': v});
+                        }
+                      },
+                    ),
+                  ),
+                  const Divider(indent: 16, endIndent: 16),
+                  ListTile(
+                    title: Text(s.privCalls),
+                    trailing: DropdownButton<String>(
+                      value: privacy.callPermission,
+                      underline: const SizedBox.shrink(),
+                      items: [
+                        DropdownMenuItem(
+                          value: 'friends',
+                          child: Text(s.optionFriends),
+                        ),
+                        DropdownMenuItem(
+                          value: 'nobody',
+                          child: Text(s.optionNobody),
+                        ),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) {
+                          c.updatePrivacy({'callPermission': v});
+                        }
+                      },
+                    ),
+                  ),
+                  const Divider(indent: 16, endIndent: 16),
+                  ListTile(
+                    title: Text(s.privGroupInvites),
+                    trailing: DropdownButton<String>(
+                      value: privacy.groupInvitePermission,
+                      underline: const SizedBox.shrink(),
+                      items: [
+                        DropdownMenuItem(
+                          value: 'friends',
+                          child: Text(s.optionFriends),
+                        ),
+                        DropdownMenuItem(
+                          value: 'nobody',
+                          child: Text(s.optionNobody),
+                        ),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) {
+                          c.updatePrivacy({'groupInvitePermission': v});
+                        }
+                      },
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -441,10 +575,19 @@ class _SettingsTabState extends State<SettingsTab> {
                               : Icons.devices_rounded,
                         ),
                         title: Text(
-                          '${session.clientType == 'web' ? 'Web session' : 'App session'}${session.current ? ' (This device)' : ''}',
+                          '${session.deviceName ?? (session.clientType == 'web' ? 'Web session' : 'App session')}${session.current ? ' (This device)' : ''}',
                           style: const TextStyle(fontWeight: FontWeight.w600),
                         ),
-                        subtitle: Text('ID: ${session.id.substring(0, 8)}'),
+                        subtitle: Text(
+                          [
+                            if (session.platform != 'unknown')
+                              session.platform.toUpperCase(),
+                            if (session.ipAddress != null &&
+                                session.ipAddress!.isNotEmpty)
+                              session.ipAddress!,
+                            'ID: ${session.id.substring(0, 8)}',
+                          ].join(' · '),
+                        ),
                         trailing: session.current
                             ? null
                             : TextButton(
@@ -458,7 +601,41 @@ class _SettingsTabState extends State<SettingsTab> {
               ],
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 12),
+          if (c.sessions.length > 1)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(44),
+                ),
+                onPressed: () async {
+                  final messenger = ScaffoldMessenger.of(context);
+                  try {
+                    await c.revokeOtherSessions();
+                    messenger.showSnackBar(
+                      SnackBar(content: Text(s.revokedOthers)),
+                    );
+                  } catch (e) {
+                    messenger.showSnackBar(SnackBar(content: Text('$e')));
+                  }
+                },
+                icon: const Icon(Icons.devices_other_rounded),
+                label: Text(s.revokeOthers),
+              ),
+            ),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(44),
+              ),
+              onPressed: () => _changePassword(s),
+              icon: const Icon(Icons.lock_reset_rounded),
+              label: Text(s.changePassword),
+            ),
+          ),
+          const SizedBox(height: 8),
           OutlinedButton.icon(
             style: OutlinedButton.styleFrom(
               foregroundColor: scheme.error,

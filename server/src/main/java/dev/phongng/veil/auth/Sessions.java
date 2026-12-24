@@ -9,7 +9,9 @@ import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.Base64;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import org.slf4j.Logger;
@@ -47,16 +49,113 @@ public class Sessions {
 		this.absoluteLifetime = absoluteLifetime;
 	}
 
+	private static final Set<String> PLATFORMS = Set.of("web", "desktop", "android", "ios", "unknown");
+
 	public record Principal(UUID userId, UUID sessionId) {}
 	public record SessionRevoked(UUID sessionId) {}
 	public record Tokens(String accessToken, long expiresIn, UUID sessionId, String refreshToken,
 			OffsetDateTime refreshExpiresAt) {}
+	public record SessionMetadata(String deviceName, String platform, String userAgent, String ipAddress) {
+		public static SessionMetadata empty(String clientType) {
+			return new SessionMetadata(null, "web".equals(clientType) ? "web" : "unknown", null, null);
+		}
+
+		public static SessionMetadata sanitize(String deviceName, String platform, String userAgent,
+				String ipAddress, String clientType) {
+			String normalizedPlatform = normalizePlatform(platform, clientType);
+			String cleanAgent = clean(userAgent, 255);
+			String cleanDevice = clean(deviceName, 120);
+			if (cleanDevice == null) {
+				cleanDevice = inferDeviceName(cleanAgent, normalizedPlatform, clientType);
+			}
+			String cleanIp = clean(ipAddress, 64);
+			return new SessionMetadata(cleanDevice, normalizedPlatform, cleanAgent, cleanIp);
+		}
+
+		private static String normalizePlatform(String raw, String clientType) {
+			if (raw != null) {
+				String candidate = raw.strip().toLowerCase(Locale.ROOT);
+				if (PLATFORMS.contains(candidate)) {
+					return candidate;
+				}
+			}
+			return "web".equals(clientType) ? "web" : "unknown";
+		}
+
+		private static String inferDeviceName(String userAgent, String platform, String clientType) {
+			if (userAgent != null) {
+				String lower = userAgent.toLowerCase(Locale.ROOT);
+				String browser = null;
+				if (lower.contains("edg/")) {
+					browser = "Edge";
+				}
+				else if (lower.contains("firefox/")) {
+					browser = "Firefox";
+				}
+				else if (lower.contains("chrome/")) {
+					browser = "Chrome";
+				}
+				else if (lower.contains("safari/")) {
+					browser = "Safari";
+				}
+				String os = null;
+				if (lower.contains("windows")) {
+					os = "Windows";
+				}
+				else if (lower.contains("android")) {
+					os = "Android";
+				}
+				else if (lower.contains("iphone") || lower.contains("ipad") || lower.contains("ios")) {
+					os = "iOS";
+				}
+				else if (lower.contains("mac os") || lower.contains("macintosh")) {
+					os = "macOS";
+				}
+				else if (lower.contains("linux")) {
+					os = "Linux";
+				}
+				if (browser != null && os != null) {
+					return browser + " on " + os;
+				}
+				if (browser != null) {
+					return browser;
+				}
+				if (os != null) {
+					return "desktop".equals(platform) ? "Veil Desktop (" + os + ")" : os;
+				}
+			}
+			return switch (platform) {
+				case "desktop" -> "Veil Desktop";
+				case "android" -> "Android app";
+				case "ios" -> "iOS app";
+				case "web" -> "Web browser";
+				default -> "web".equals(clientType) ? "Web browser" : "Veil app";
+			};
+		}
+
+		private static String clean(String value, int maxLen) {
+			if (value == null) {
+				return null;
+			}
+			String cleaned = value.replaceAll("[\\p{Cntrl}]+", " ").strip();
+			if (cleaned.isEmpty()) {
+				return null;
+			}
+			return cleaned.length() > maxLen ? cleaned.substring(0, maxLen) : cleaned;
+		}
+	}
 	public record SessionView(UUID id, String clientType, OffsetDateTime createdAt,
-			OffsetDateTime lastRefreshedAt, OffsetDateTime expiresAt, boolean current) {}
+			OffsetDateTime lastRefreshedAt, OffsetDateTime expiresAt, boolean current,
+			String deviceName, String platform, String ipAddress, OffsetDateTime lastSeenAt) {}
 	private record Refresh(UUID sessionId, OffsetDateTime usedAt, OffsetDateTime idleExpiry,
 			OffsetDateTime absoluteExpiry, OffsetDateTime revokedAt) {}
 
 	public Tokens login(UUID user, String client, String previousRefresh) {
+		return login(user, client, previousRefresh, SessionMetadata.empty(client));
+	}
+
+	public Tokens login(UUID user, String client, String previousRefresh, SessionMetadata metadata) {
+		SessionMetadata safeMeta = metadata == null ? SessionMetadata.empty(client) : metadata;
 		UUID[] revoked = new UUID[1];
 		Tokens tokens = transaction.execute(status -> {
 			revoked[0] = logoutLocked(previousRefresh, client);
@@ -66,10 +165,13 @@ public class Sessions {
 			UUID id = UUID.randomUUID();
 			db.sql("""
 					INSERT INTO auth_sessions
-					(id, user_id, client_type, created_at, last_refreshed_at, idle_expires_at, expires_at)
-					VALUES (?, ?, ?, ?, ?, ?, ?)
-					""").params(id, user, client, now, now, idle, deadline).update();
-			LOG.info("Session created id={} client={}", id, client);
+					(id, user_id, client_type, created_at, last_refreshed_at, idle_expires_at, expires_at,
+					 device_name, platform, user_agent, ip_address, last_seen_at)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+					""").params(id, user, client, now, now, idle, deadline,
+					safeMeta.deviceName(), safeMeta.platform(), safeMeta.userAgent(), safeMeta.ipAddress(), now)
+					.update();
+			LOG.info("Session created id={} client={} platform={}", id, client, safeMeta.platform());
 			return issue(id, now, idle);
 		});
 		if (revoked[0] != null) {
@@ -79,6 +181,12 @@ public class Sessions {
 	}
 
 	public Tokens refresh(String token, String client) {
+		return refresh(token, client, null, null);
+	}
+
+	public Tokens refresh(String token, String client, String userAgent, String ipAddress) {
+		String cleanAgent = SessionMetadata.clean(userAgent, 255);
+		String cleanIp = SessionMetadata.clean(ipAddress, 64);
 		UUID[] revoked = new UUID[1];
 		Tokens tokens = transaction.execute(status -> {
 			var candidate = lockRefresh(token, client);
@@ -99,8 +207,13 @@ public class Sessions {
 			var idle = earlier(now.plus(idleLifetime), refresh.absoluteExpiry());
 			db.sql("UPDATE refresh_tokens SET used_at = ? WHERE digest = ?")
 					.params(now, digest(token)).update();
-			db.sql("UPDATE auth_sessions SET last_refreshed_at = ?, idle_expires_at = ? WHERE id = ?")
-					.params(now, idle, refresh.sessionId()).update();
+			db.sql("""
+					UPDATE auth_sessions
+					SET last_refreshed_at = ?, last_seen_at = ?, idle_expires_at = ?,
+					    user_agent = COALESCE(?, user_agent),
+					    ip_address = COALESCE(?, ip_address)
+					WHERE id = ?
+					""").params(now, now, idle, cleanAgent, cleanIp, refresh.sessionId()).update();
 			return issue(refresh.sessionId(), now, idle);
 		});
 		if (revoked[0] != null) {
@@ -127,25 +240,33 @@ public class Sessions {
 			return Optional.empty();
 		}
 		var now = now();
-		return db.sql("""
+		var principal = db.sql("""
 				SELECT s.user_id, s.id FROM access_tokens a
 				JOIN auth_sessions s ON s.id = a.session_id
 				WHERE a.digest = ? AND a.expires_at > ? AND s.idle_expires_at > ? AND s.revoked_at IS NULL
 				""").params(digest(token), now, now)
 				.query((rs, row) -> new Principal(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class)))
 				.optional();
+		principal.ifPresent(p -> db.sql("""
+				UPDATE auth_sessions SET last_seen_at = ?
+				WHERE id = ? AND (last_seen_at IS NULL OR last_seen_at < ?)
+				""").params(now, p.sessionId(), now.minusSeconds(60)).update());
+		return principal;
 	}
 
 	public List<SessionView> list(Principal principal) {
 		return db.sql("""
-				SELECT id, client_type, created_at, last_refreshed_at, idle_expires_at
+				SELECT id, client_type, created_at, last_refreshed_at, idle_expires_at,
+				       device_name, platform, ip_address, last_seen_at
 				FROM auth_sessions WHERE user_id = ? AND revoked_at IS NULL AND idle_expires_at > ?
 				ORDER BY created_at DESC, id
 				""").params(principal.userId(), now()).query((rs, row) -> {
 			var id = rs.getObject(1, UUID.class);
 			return new SessionView(id, rs.getString(2), rs.getObject(3, OffsetDateTime.class),
 					rs.getObject(4, OffsetDateTime.class), rs.getObject(5, OffsetDateTime.class),
-					id.equals(principal.sessionId()));
+					id.equals(principal.sessionId()),
+					rs.getString(6), rs.getString(7), rs.getString(8),
+					rs.getObject(9, OffsetDateTime.class));
 		}).list();
 	}
 
@@ -158,6 +279,23 @@ public class Sessions {
 		}
 		LOG.info("Session revoked id={}", id);
 		events.publishEvent(new SessionRevoked(id));
+	}
+
+	public int revokeOtherSessions(UUID userId, UUID currentSessionId) {
+		var now = now();
+		List<UUID> revokedIds = transaction.execute(status -> db.sql("""
+				UPDATE auth_sessions SET revoked_at = ?
+				WHERE user_id = ? AND id <> ? AND revoked_at IS NULL
+				RETURNING id
+				""").params(now, userId, currentSessionId).query(UUID.class).list());
+		if (revokedIds != null) {
+			for (UUID id : revokedIds) {
+				LOG.info("Session revoked (revoke-others) id={}", id);
+				events.publishEvent(new SessionRevoked(id));
+			}
+			return revokedIds.size();
+		}
+		return 0;
 	}
 
 	public void logout(String token, String client, UUID expectedSession) {
@@ -217,14 +355,17 @@ public class Sessions {
 	@Scheduled(fixedDelayString = "${veil.auth.cleanup-delay:PT1M}")
 	void cleanup() {
 		var now = now();
+		var revokedCutoff = now.minusHours(24);
 		db.sql("""
 				DELETE FROM access_tokens WHERE digest IN
 				(SELECT digest FROM access_tokens WHERE expires_at <= ? ORDER BY expires_at LIMIT 500 FOR UPDATE SKIP LOCKED)
 				""").param(now).update();
 		db.sql("""
 				DELETE FROM auth_sessions WHERE id IN
-				(SELECT id FROM auth_sessions WHERE expires_at <= ? ORDER BY expires_at LIMIT 500 FOR UPDATE SKIP LOCKED)
-				""").param(now).update();
+				(SELECT id FROM auth_sessions
+				 WHERE expires_at <= ? OR idle_expires_at <= ? OR (revoked_at IS NOT NULL AND revoked_at <= ?)
+				 ORDER BY expires_at LIMIT 500 FOR UPDATE SKIP LOCKED)
+				""").params(now, now, revokedCutoff).update();
 	}
 
 	private OffsetDateTime now() {

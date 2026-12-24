@@ -4,8 +4,9 @@ import { I18nService, Locale } from '../core/i18n/i18n';
 import { NotificationPreferences } from '../core/notification-api';
 import { NotificationService } from '../core/notification-service';
 import { THEME_PALETTES, ThemeMode, ThemePalette, ThemeService } from '../core/theme';
+import { AvatarVisibility, ContactPermission } from '../social/social-api';
 import { SocialStore } from '../social/social-store';
-import { accountError } from './account-api';
+import { AccountApi, accountError } from './account-api';
 import { ProfilePage } from './profile-page';
 import { SessionsPage } from './sessions-page';
 
@@ -161,6 +162,83 @@ type SettingsTab = 'profile' | 'privacy' | 'notifications' | 'appearance' | 'ses
                     [checked]="prefs.showReadReceipts"
                     (change)="togglePref('showReadReceipts', $any($event.target).checked)"
                   />
+                </label>
+
+                <label
+                  class="m3-surface-card flex cursor-pointer items-center justify-between gap-4"
+                >
+                  <span>
+                    <span class="block font-medium">{{
+                      i18n.t('settings.showTypingIndicators')
+                    }}</span>
+                    <span class="block text-xs text-on-surface-variant">
+                      {{ i18n.t('settings.showTypingIndicatorsHint') }}
+                    </span>
+                  </span>
+                  <input
+                    type="checkbox"
+                    class="size-5 accent-primary"
+                    [checked]="prefs.showTypingIndicators"
+                    (change)="togglePref('showTypingIndicators', $any($event.target).checked)"
+                  />
+                </label>
+
+                <label class="m3-surface-card flex flex-wrap items-center justify-between gap-4">
+                  <span>
+                    <span class="block font-medium">{{ i18n.t('settings.avatarVisibility') }}</span>
+                    <span class="block text-xs text-on-surface-variant">
+                      {{ i18n.t('settings.avatarVisibilityHint') }}
+                    </span>
+                  </span>
+                  <select
+                    class="m3-input w-auto min-w-36"
+                    [value]="prefs.avatarVisibility"
+                    (change)="
+                      setAvatarVisibility($any($event.target).value)
+                    "
+                  >
+                    <option value="everyone">{{ i18n.t('settings.optionEveryone') }}</option>
+                    <option value="friends">{{ i18n.t('settings.optionFriends') }}</option>
+                    <option value="nobody">{{ i18n.t('settings.optionNobody') }}</option>
+                  </select>
+                </label>
+
+                <label class="m3-surface-card flex flex-wrap items-center justify-between gap-4">
+                  <span>
+                    <span class="block font-medium">{{ i18n.t('settings.callPermission') }}</span>
+                    <span class="block text-xs text-on-surface-variant">
+                      {{ i18n.t('settings.callPermissionHint') }}
+                    </span>
+                  </span>
+                  <select
+                    class="m3-input w-auto min-w-36"
+                    [value]="prefs.callPermission"
+                    (change)="setContactPermission('callPermission', $any($event.target).value)"
+                  >
+                    <option value="friends">{{ i18n.t('settings.optionFriends') }}</option>
+                    <option value="nobody">{{ i18n.t('settings.optionNobody') }}</option>
+                  </select>
+                </label>
+
+                <label class="m3-surface-card flex flex-wrap items-center justify-between gap-4">
+                  <span>
+                    <span class="block font-medium">{{
+                      i18n.t('settings.groupInvitePermission')
+                    }}</span>
+                    <span class="block text-xs text-on-surface-variant">
+                      {{ i18n.t('settings.groupInvitePermissionHint') }}
+                    </span>
+                  </span>
+                  <select
+                    class="m3-input w-auto min-w-36"
+                    [value]="prefs.groupInvitePermission"
+                    (change)="
+                      setContactPermission('groupInvitePermission', $any($event.target).value)
+                    "
+                  >
+                    <option value="friends">{{ i18n.t('settings.optionFriends') }}</option>
+                    <option value="nobody">{{ i18n.t('settings.optionNobody') }}</option>
+                  </select>
                 </label>
               </div>
             } @else {
@@ -381,8 +459,60 @@ type SettingsTab = 'profile' | 'privacy' | 'notifications' | 'appearance' | 'ses
           </section>
         }
         @case ('sessions') {
-          <div class="veil-enter">
+          <div class="veil-enter flex flex-col gap-5">
             <app-sessions-panel />
+            <section class="m3-card flex flex-col gap-4">
+              <div>
+                <h2 class="text-lg font-semibold">{{ i18n.t('settings.passwordTitle') }}</h2>
+                <p class="mt-1 text-sm text-on-surface-variant">
+                  {{ i18n.t('settings.passwordSubtitle') }}
+                </p>
+              </div>
+              @if (passwordError()) {
+                <p role="alert" class="m3-error-banner">{{ passwordError() }}</p>
+              }
+              @if (passwordStatus()) {
+                <p role="status" class="m3-status-banner">{{ passwordStatus() }}</p>
+              }
+              <form class="flex flex-col gap-3" (submit)="submitPassword($event)">
+                <label class="flex flex-col gap-1">
+                  <span class="text-sm font-medium">{{ i18n.t('settings.currentPassword') }}</span>
+                  <input
+                    type="password"
+                    name="currentPassword"
+                    autocomplete="current-password"
+                    class="m3-input"
+                    [value]="currentPassword()"
+                    (input)="currentPassword.set($any($event.target).value)"
+                    required
+                  />
+                </label>
+                <label class="flex flex-col gap-1">
+                  <span class="text-sm font-medium">{{ i18n.t('settings.newPassword') }}</span>
+                  <input
+                    type="password"
+                    name="newPassword"
+                    autocomplete="new-password"
+                    class="m3-input"
+                    minlength="15"
+                    maxlength="128"
+                    [value]="newPassword()"
+                    (input)="newPassword.set($any($event.target).value)"
+                    required
+                  />
+                  <span class="text-xs text-on-surface-variant">
+                    {{ i18n.t('settings.newPasswordHint') }}
+                  </span>
+                </label>
+                <button
+                  type="submit"
+                  class="m3-btn-filled self-start"
+                  [disabled]="passwordBusy() || !currentPassword() || newPassword().length < 15"
+                >
+                  {{ i18n.t('settings.updatePassword') }}
+                </button>
+              </form>
+            </section>
           </div>
         }
       }
@@ -394,10 +524,16 @@ export class SettingsPage {
   protected readonly notifications = inject(NotificationService);
   protected readonly theme = inject(ThemeService);
   protected readonly i18n = inject(I18nService);
+  private readonly accountApi = inject(AccountApi);
 
   protected readonly tab = signal<SettingsTab>('profile');
   protected readonly error = signal('');
   protected readonly notifError = signal('');
+  protected readonly currentPassword = signal('');
+  protected readonly newPassword = signal('');
+  protected readonly passwordBusy = signal(false);
+  protected readonly passwordError = signal('');
+  protected readonly passwordStatus = signal('');
 
   protected readonly palettes = THEME_PALETTES;
 
@@ -434,7 +570,12 @@ export class SettingsPage {
   }
 
   protected async togglePref(
-    key: 'discoverable' | 'allowFriendRequests' | 'showOnlineStatus' | 'showReadReceipts',
+    key:
+      | 'discoverable'
+      | 'allowFriendRequests'
+      | 'showOnlineStatus'
+      | 'showReadReceipts'
+      | 'showTypingIndicators',
     value: boolean,
   ): Promise<void> {
     this.error.set('');
@@ -442,6 +583,45 @@ export class SettingsPage {
       await this.social.updatePrivacy({ [key]: value });
     } catch (err: unknown) {
       this.error.set(accountError(err, 'Could not update privacy preference.'));
+    }
+  }
+
+  protected async setAvatarVisibility(value: AvatarVisibility): Promise<void> {
+    this.error.set('');
+    try {
+      await this.social.updatePrivacy({ avatarVisibility: value });
+    } catch (err: unknown) {
+      this.error.set(accountError(err, 'Could not update privacy preference.'));
+    }
+  }
+
+  protected async setContactPermission(
+    key: 'callPermission' | 'groupInvitePermission',
+    value: ContactPermission,
+  ): Promise<void> {
+    this.error.set('');
+    try {
+      await this.social.updatePrivacy({ [key]: value });
+    } catch (err: unknown) {
+      this.error.set(accountError(err, 'Could not update privacy preference.'));
+    }
+  }
+
+  protected async submitPassword(event: SubmitEvent): Promise<void> {
+    event.preventDefault();
+    if (this.passwordBusy()) return;
+    this.passwordBusy.set(true);
+    this.passwordError.set('');
+    this.passwordStatus.set('');
+    try {
+      await this.accountApi.changePassword(this.currentPassword(), this.newPassword());
+      this.currentPassword.set('');
+      this.newPassword.set('');
+      this.passwordStatus.set(this.i18n.t('settings.passwordUpdated'));
+    } catch (err: unknown) {
+      this.passwordError.set(accountError(err, 'Could not update password.'));
+    } finally {
+      this.passwordBusy.set(false);
     }
   }
 

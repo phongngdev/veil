@@ -1,5 +1,6 @@
 package dev.phongng.veil.messaging;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 
@@ -16,14 +17,20 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import dev.phongng.veil.auth.Sessions;
+import dev.phongng.veil.security.RateLimitProperties;
+import dev.phongng.veil.security.RateLimiter;
 
 @RestController
 @RequestMapping("/api/v1")
 class GroupsController {
 	private final GroupService groups;
+	private final RateLimiter rateLimiter;
+	private final RateLimitProperties rateLimitProperties;
 
-	GroupsController(GroupService groups) {
+	GroupsController(GroupService groups, RateLimiter rateLimiter, RateLimitProperties rateLimitProperties) {
 		this.groups = groups;
+		this.rateLimiter = rateLimiter;
+		this.rateLimitProperties = rateLimitProperties;
 	}
 
 	record CreateGroup(String title, List<UUID> memberIds, Boolean allowMemberInvite, Boolean inviteLinksEnabled) {}
@@ -39,6 +46,13 @@ class GroupsController {
 	MessagingService.ConversationView createGroup(
 			@AuthenticationPrincipal Sessions.Principal principal,
 			@RequestBody CreateGroup body) {
+		rateLimiter.enforceHttp(
+				"veil:rl:group_create:user:" + principal.userId(),
+				rateLimitProperties.getGroupCreate(),
+				Duration.ofMinutes(1),
+				false,
+				"group_create",
+				principal.userId().toString());
 		return groups.createGroup(principal.userId(), body.title(), body.memberIds(),
 				body.allowMemberInvite(), body.inviteLinksEnabled());
 	}
@@ -137,6 +151,13 @@ class GroupsController {
 	GroupService.InvitePreviewView previewInvite(
 			@AuthenticationPrincipal Sessions.Principal principal,
 			@PathVariable String code) {
+		rateLimiter.enforceHttp(
+				"veil:rl:invite:user:" + principal.userId(),
+				rateLimitProperties.getInviteLookup(),
+				Duration.ofMinutes(1),
+				false,
+				"invite_lookup",
+				principal.userId().toString());
 		return groups.previewInvite(principal.userId(), code);
 	}
 
@@ -144,6 +165,13 @@ class GroupsController {
 	MessagingService.ConversationView joinInvite(
 			@AuthenticationPrincipal Sessions.Principal principal,
 			@PathVariable String code) {
+		rateLimiter.enforceHttp(
+				"veil:rl:invite:user:" + principal.userId(),
+				rateLimitProperties.getInviteLookup(),
+				Duration.ofMinutes(1),
+				false,
+				"invite_join",
+				principal.userId().toString());
 		return groups.joinByInvite(principal.userId(), code);
 	}
 }

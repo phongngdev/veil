@@ -48,6 +48,10 @@ class SessionInfo {
     required this.lastRefreshedAt,
     required this.expiresAt,
     required this.current,
+    this.deviceName,
+    this.platform = 'unknown',
+    this.ipAddress,
+    this.lastSeenAt,
   });
 
   final String id;
@@ -56,6 +60,10 @@ class SessionInfo {
   final String lastRefreshedAt;
   final String expiresAt;
   final bool current;
+  final String? deviceName;
+  final String platform;
+  final String? ipAddress;
+  final String? lastSeenAt;
 
   factory SessionInfo.fromJson(Map<String, dynamic> json) => SessionInfo(
     id: json['id'] as String,
@@ -64,6 +72,10 @@ class SessionInfo {
     lastRefreshedAt: json['lastRefreshedAt'] as String? ?? '',
     expiresAt: json['expiresAt'] as String? ?? '',
     current: json['current'] as bool? ?? false,
+    deviceName: json['deviceName'] as String?,
+    platform: json['platform'] as String? ?? 'unknown',
+    ipAddress: json['ipAddress'] as String?,
+    lastSeenAt: json['lastSeenAt'] as String?,
   );
 }
 
@@ -73,12 +85,20 @@ class PrivacyPreferences {
     required this.allowFriendRequests,
     required this.showOnlineStatus,
     required this.showReadReceipts,
+    this.showTypingIndicators = true,
+    this.avatarVisibility = 'friends',
+    this.callPermission = 'friends',
+    this.groupInvitePermission = 'friends',
   });
 
   final bool discoverable;
   final bool allowFriendRequests;
   final bool showOnlineStatus;
   final bool showReadReceipts;
+  final bool showTypingIndicators;
+  final String avatarVisibility;
+  final String callPermission;
+  final String groupInvitePermission;
 
   factory PrivacyPreferences.fromJson(Map<String, dynamic> json) =>
       PrivacyPreferences(
@@ -86,6 +106,11 @@ class PrivacyPreferences {
         allowFriendRequests: json['allowFriendRequests'] as bool? ?? true,
         showOnlineStatus: json['showOnlineStatus'] as bool? ?? true,
         showReadReceipts: json['showReadReceipts'] as bool? ?? true,
+        showTypingIndicators: json['showTypingIndicators'] as bool? ?? true,
+        avatarVisibility: json['avatarVisibility'] as String? ?? 'friends',
+        callPermission: json['callPermission'] as String? ?? 'friends',
+        groupInvitePermission:
+            json['groupInvitePermission'] as String? ?? 'friends',
       );
 
   PrivacyPreferences copyWith({
@@ -93,11 +118,19 @@ class PrivacyPreferences {
     bool? allowFriendRequests,
     bool? showOnlineStatus,
     bool? showReadReceipts,
+    bool? showTypingIndicators,
+    String? avatarVisibility,
+    String? callPermission,
+    String? groupInvitePermission,
   }) => PrivacyPreferences(
     discoverable: discoverable ?? this.discoverable,
     allowFriendRequests: allowFriendRequests ?? this.allowFriendRequests,
     showOnlineStatus: showOnlineStatus ?? this.showOnlineStatus,
     showReadReceipts: showReadReceipts ?? this.showReadReceipts,
+    showTypingIndicators: showTypingIndicators ?? this.showTypingIndicators,
+    avatarVisibility: avatarVisibility ?? this.avatarVisibility,
+    callPermission: callPermission ?? this.callPermission,
+    groupInvitePermission: groupInvitePermission ?? this.groupInvitePermission,
   );
 }
 
@@ -334,6 +367,7 @@ class ReplyPreviewView {
     this.deletedAt,
     this.hasAttachments = false,
     this.kind = 'text',
+    this.encryptionVersion = 0,
   });
 
   final String id;
@@ -344,6 +378,7 @@ class ReplyPreviewView {
   final String? deletedAt;
   final bool hasAttachments;
   final String kind;
+  final int encryptionVersion;
 
   factory ReplyPreviewView.fromJson(Map<String, dynamic> json) =>
       ReplyPreviewView(
@@ -355,6 +390,7 @@ class ReplyPreviewView {
         deletedAt: json['deletedAt'] as String?,
         hasAttachments: json['hasAttachments'] as bool? ?? false,
         kind: json['kind'] as String? ?? 'text',
+        encryptionVersion: (json['encryptionVersion'] as num?)?.toInt() ?? 0,
       );
 }
 
@@ -391,6 +427,12 @@ class MessageView {
     this.call,
     this.replyTo,
     this.reactions = const [],
+    this.encryptionVersion = 0,
+    this.ciphertext,
+    this.nonce,
+    this.senderKeyId,
+    this.recipientKeyId,
+    this.decryptionFailed = false,
     this.status = 'sent',
   });
 
@@ -410,6 +452,12 @@ class MessageView {
   final CallSummaryView? call;
   final ReplyPreviewView? replyTo;
   final List<ReactionSummaryView> reactions;
+  final int encryptionVersion;
+  final String? ciphertext;
+  final String? nonce;
+  final String? senderKeyId;
+  final String? recipientKeyId;
+  final bool decryptionFailed;
   final String status;
 
   factory MessageView.fromJson(Map<String, dynamic> json) => MessageView(
@@ -437,6 +485,11 @@ class MessageView {
     reactions: (json['reactions'] as List<dynamic>? ?? [])
         .map((e) => ReactionSummaryView.fromJson(e as Map<String, dynamic>))
         .toList(),
+    encryptionVersion: (json['encryptionVersion'] as num?)?.toInt() ?? 0,
+    ciphertext: json['ciphertext'] as String?,
+    nonce: json['nonce'] as String?,
+    senderKeyId: json['senderKeyId'] as String?,
+    recipientKeyId: json['recipientKeyId'] as String?,
     status: 'sent',
   );
 
@@ -446,6 +499,7 @@ class MessageView {
     String? deletedAt,
     List<AttachmentView>? attachments,
     List<ReactionSummaryView>? reactions,
+    bool? decryptionFailed,
     String? status,
   }) => MessageView(
     id: id,
@@ -464,6 +518,12 @@ class MessageView {
     call: call,
     replyTo: replyTo,
     reactions: reactions ?? this.reactions,
+    encryptionVersion: encryptionVersion,
+    ciphertext: ciphertext,
+    nonce: nonce,
+    senderKeyId: senderKeyId,
+    recipientKeyId: recipientKeyId,
+    decryptionFailed: decryptionFailed ?? this.decryptionFailed,
     status: status ?? this.status,
   );
 }
@@ -484,6 +544,7 @@ class ConversationView {
     required this.peerLastDeliveredSeq,
     required this.peerLastReadSeq,
     required this.muted,
+    this.e2eeEnabled = false,
     required this.updatedAt,
   });
 
@@ -501,6 +562,7 @@ class ConversationView {
   final int peerLastDeliveredSeq;
   final int peerLastReadSeq;
   final bool muted;
+  final bool e2eeEnabled;
   final String updatedAt;
 
   String get displayTitle =>
@@ -527,6 +589,7 @@ class ConversationView {
             (json['peerLastDeliveredSeq'] as num?)?.toInt() ?? 0,
         peerLastReadSeq: (json['peerLastReadSeq'] as num?)?.toInt() ?? 0,
         muted: json['muted'] as bool? ?? false,
+        e2eeEnabled: json['e2eeEnabled'] as bool? ?? false,
         updatedAt: json['updatedAt'] as String? ?? '',
       );
 
@@ -539,6 +602,7 @@ class ConversationView {
     int? peerLastDeliveredSeq,
     int? peerLastReadSeq,
     bool? muted,
+    bool? e2eeEnabled,
     String? updatedAt,
   }) => ConversationView(
     id: id,
@@ -555,6 +619,7 @@ class ConversationView {
     peerLastDeliveredSeq: peerLastDeliveredSeq ?? this.peerLastDeliveredSeq,
     peerLastReadSeq: peerLastReadSeq ?? this.peerLastReadSeq,
     muted: muted ?? this.muted,
+    e2eeEnabled: e2eeEnabled ?? this.e2eeEnabled,
     updatedAt: updatedAt ?? this.updatedAt,
   );
 }

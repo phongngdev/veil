@@ -30,6 +30,7 @@ export interface ReplyPreviewView {
   deletedAt?: string | null;
   hasAttachments?: boolean;
   kind?: 'text' | 'call';
+  encryptionVersion?: number;
 }
 
 export interface ReactionSummaryView {
@@ -54,6 +55,12 @@ export interface MessageView {
   call?: CallSummaryView | null;
   replyTo?: ReplyPreviewView | null;
   reactions?: ReactionSummaryView[];
+  encryptionVersion?: number;
+  ciphertext?: string | null;
+  nonce?: string | null;
+  senderKeyId?: string | null;
+  recipientKeyId?: string | null;
+  decryptionFailed?: boolean;
 }
 
 export interface ConversationView {
@@ -74,6 +81,7 @@ export interface ConversationView {
   peerLastDeliveredSeq: number;
   peerLastReadSeq: number;
   muted: boolean;
+  e2eeEnabled?: boolean;
   updatedAt: string;
 }
 
@@ -264,11 +272,31 @@ export class ChatApi {
     );
   }
 
-  editMessage(conversationId: string, messageId: string, body: string) {
+  editMessage(
+    conversationId: string,
+    messageId: string,
+    body: string,
+    envelope?: {
+      encryptionVersion: 1;
+      ciphertext: string;
+      nonce: string;
+      senderKeyId: string;
+      recipientKeyId: string;
+    },
+  ) {
     return firstValueFrom(
       this.http.patch<MessageView>(
         `/api/v1/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}`,
-        { body },
+        envelope ? { body: '', ...envelope } : { body },
+      ),
+    );
+  }
+
+  setConversationE2ee(conversationId: string, enabled: boolean) {
+    return firstValueFrom(
+      this.http.patch<{ conversationId: string; e2eeEnabled: boolean }>(
+        `/api/v1/conversations/${encodeURIComponent(conversationId)}/e2ee`,
+        { enabled },
       ),
     );
   }

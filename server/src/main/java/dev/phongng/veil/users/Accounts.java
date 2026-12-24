@@ -40,11 +40,7 @@ public class Accounts {
 	public Profile register(String username, String password, String displayName) {
 		String validUser = validUsername(username);
 		String validDisplay = validDisplayName(displayName);
-		if (password == null || password.length() > 256
-				|| password.codePointCount(0, password.length()) < 15
-				|| password.codePointCount(0, password.length()) > 128) {
-			throw ApiProblem.field("password", "Use 15 to 128 characters.");
-		}
+		validPassword(password, "password");
 		UUID id = UUID.randomUUID();
 		String hash = passwords.encode(password);
 		try {
@@ -96,6 +92,34 @@ public class Accounts {
 		}
 		events.publishEvent(new ProfileUpdated(id));
 		return profile(id);
+	}
+
+	public void changePassword(UUID userId, String currentPassword, String newPassword) {
+		if (currentPassword == null || currentPassword.isEmpty() || currentPassword.length() > 256) {
+			throw new ApiProblem(org.springframework.http.HttpStatus.UNAUTHORIZED,
+					"invalid_credentials", "Current password is incorrect.");
+		}
+		validPassword(newPassword, "newPassword");
+		String existingHash = db.sql("SELECT password_hash FROM users WHERE id = ?")
+				.param(userId).query(String.class).optional()
+				.orElseThrow(ApiProblem::unauthorized);
+		if (!passwords.matches(currentPassword, existingHash)) {
+			throw new ApiProblem(org.springframework.http.HttpStatus.UNAUTHORIZED,
+					"invalid_credentials", "Current password is incorrect.");
+		}
+		if (newPassword.equals(currentPassword)) {
+			throw ApiProblem.field("newPassword", "Choose a different password from your current one.");
+		}
+		String newHash = passwords.encode(newPassword);
+		db.sql("UPDATE users SET password_hash = ? WHERE id = ?").params(newHash, userId).update();
+	}
+
+	private static void validPassword(String password, String fieldName) {
+		if (password == null || password.length() > 256
+				|| password.codePointCount(0, password.length()) < 15
+				|| password.codePointCount(0, password.length()) > 128) {
+			throw ApiProblem.field(fieldName, "Use 15 to 128 characters.");
+		}
 	}
 
 	private static String validUsername(String input) {

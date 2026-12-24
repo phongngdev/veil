@@ -3,6 +3,7 @@ package dev.phongng.veil.messaging;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -22,6 +23,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import dev.phongng.veil.api.ApiProblem;
 import dev.phongng.veil.attachments.AttachmentService;
 import dev.phongng.veil.calls.CallSummaryView;
+import dev.phongng.veil.e2ee.E2eeService;
 import dev.phongng.veil.realtime.PresenceService;
 import dev.phongng.veil.social.SocialService;
 import dev.phongng.veil.users.PrivacyService;
@@ -29,6 +31,8 @@ import dev.phongng.veil.users.PrivacyService;
 @Service
 public class MessagingService {
 	private static final int MAX_BODY_CODE_POINTS = 4000;
+	private static final int MAX_CIPHERTEXT_LENGTH = 16_384;
+	private static final int NONCE_BYTES = 12;
 
 	private final JdbcClient db;
 	private final TransactionTemplate transaction;
@@ -36,27 +40,33 @@ public class MessagingService {
 	private final PrivacyService privacy;
 	private final PresenceService presence;
 	private final AttachmentService attachments;
+	private final E2eeService e2ee;
 	private final ApplicationEventPublisher events;
 	private final Clock clock;
 
 	public MessagingService(JdbcClient db, TransactionTemplate transaction, SocialService social,
 			PrivacyService privacy, PresenceService presence, AttachmentService attachments,
-			ApplicationEventPublisher events, Clock clock) {
+			E2eeService e2ee, ApplicationEventPublisher events, Clock clock) {
 		this.db = db;
 		this.transaction = transaction;
 		this.social = social;
 		this.privacy = privacy;
 		this.presence = presence;
 		this.attachments = attachments;
+		this.e2ee = e2ee;
 		this.events = events;
 		this.clock = clock;
 	}
+
+	public record EncryptedEnvelope(int version, String ciphertext, String nonce,
+			UUID senderKeyId, UUID recipientKeyId) {}
 
 	public record ConversationPeer(UUID id, String username, String displayName, boolean hasAvatar,
 			boolean online, String presenceStatus) {}
 
 	public record ReplyPreviewView(UUID id, UUID senderId, String senderUsername, String senderDisplayName,
-			String body, OffsetDateTime deletedAt, boolean hasAttachments, String kind) {}
+			String body, OffsetDateTime deletedAt, boolean hasAttachments, String kind,
+			int encryptionVersion) {}
 
 	public record ReactionSummaryView(String emoji, List<UUID> userIds) {}
 
@@ -64,13 +74,15 @@ public class MessagingService {
 			String senderUsername, String senderDisplayName, UUID clientMessageId, String body,
 			OffsetDateTime createdAt, OffsetDateTime editedAt, OffsetDateTime deletedAt,
 			List<AttachmentService.AttachmentView> attachments, String kind, CallSummaryView call,
-			ReplyPreviewView replyTo, List<ReactionSummaryView> reactions) {}
+			ReplyPreviewView replyTo, List<ReactionSummaryView> reactions,
+			int encryptionVersion, String ciphertext, String nonce,
+			UUID senderKeyId, UUID recipientKeyId) {}
 
 	public record ConversationView(UUID id, String kind, ConversationPeer peer, String title,
 			String myRole, int memberCount, boolean allowMemberInvite, boolean inviteLinksEnabled,
 			OffsetDateTime dissolvedAt, boolean canSend, MessageView lastMessage, long unreadCount,
 			long lastSeq, long myLastReadSeq, long peerLastDeliveredSeq, long peerLastReadSeq,
-			boolean muted, OffsetDateTime updatedAt) {}
+			boolean muted, boolean e2eeEnabled, OffsetDateTime updatedAt) {}
 
 	public record MessagePage(List<MessageView> messages, boolean hasMore) {}
 
@@ -176,7 +188,8 @@ public class MessagingService {
 			rows = db.sql("""
 					SELECT m.id, m.conversation_id, m.seq, m.sender_id, u.username, u.display_name,
 						m.client_message_id, m.body, m.created_at, m.edited_at, m.deleted_at,
-						m.kind, m.call_id, m.reply_to_message_id
+						m.kind, m.call_id, m.reply_to_message_id,
+						m.encryption_version, m.ciphertext, m.nonce, m.sender_key_id, m.recipient_key_id
 					FROM messages m
 					JOIN users u ON u.id = m.sender_id
 					WHERE m.conversation_id = ? AND m.updated_at > ?
@@ -192,7 +205,8 @@ public class MessagingService {
 			rows = db.sql("""
 					SELECT m.id, m.conversation_id, m.seq, m.sender_id, u.username, u.display_name,
 						m.client_message_id, m.body, m.created_at, m.edited_at, m.deleted_at,
-						m.kind, m.call_id, m.reply_to_message_id
+						m.kind, m.call_id, m.reply_to_message_id,
+						m.encryption_version, m.ciphertext, m.nonce, m.sender_key_id, m.recipient_key_id
 					FROM messages m
 					JOIN users u ON u.id = m.sender_id
 					WHERE m.conversation_id = ? AND m.seq > ?
@@ -208,7 +222,8 @@ public class MessagingService {
 			rows = db.sql("""
 					SELECT m.id, m.conversation_id, m.seq, m.sender_id, u.username, u.display_name,
 						m.client_message_id, m.body, m.created_at, m.edited_at, m.deleted_at,
-						m.kind, m.call_id, m.reply_to_message_id
+						m.kind, m.call_id, m.reply_to_message_id,
+						m.encryption_version, m.ciphertext, m.nonce, m.sender_key_id, m.recipient_key_id
 					FROM messages m
 					JOIN users u ON u.id = m.sender_id
 					WHERE m.conversation_id = ? AND m.seq < ?
@@ -221,7 +236,8 @@ public class MessagingService {
 			rows = db.sql("""
 					SELECT m.id, m.conversation_id, m.seq, m.sender_id, u.username, u.display_name,
 						m.client_message_id, m.body, m.created_at, m.edited_at, m.deleted_at,
-						m.kind, m.call_id, m.reply_to_message_id
+						m.kind, m.call_id, m.reply_to_message_id,
+						m.encryption_version, m.ciphertext, m.nonce, m.sender_key_id, m.recipient_key_id
 					FROM messages m
 					JOIN users u ON u.id = m.sender_id
 					WHERE m.conversation_id = ?
@@ -247,16 +263,25 @@ public class MessagingService {
 
 	public SendResult sendMessage(UUID senderId, UUID conversationId, UUID clientMessageId, String rawBody,
 			List<UUID> attachmentIds, UUID replyToMessageId) {
+		return sendMessage(senderId, conversationId, clientMessageId, rawBody, attachmentIds, replyToMessageId, null);
+	}
+
+	public SendResult sendMessage(UUID senderId, UUID conversationId, UUID clientMessageId, String rawBody,
+			List<UUID> attachmentIds, UUID replyToMessageId, EncryptedEnvelope envelope) {
 		if (conversationId == null) {
 			throw ApiProblem.field("conversationId", "Conversation ID is required.");
 		}
 		if (clientMessageId == null) {
 			throw ApiProblem.field("clientMessageId", "Client message ID is required.");
 		}
-		String body = rawBody == null ? "" : rawBody.strip();
+		boolean encrypted = envelope != null && envelope.version() == 1;
+		String body = encrypted ? "" : (rawBody == null ? "" : rawBody.strip());
 		int len = body.codePointCount(0, body.length());
 		boolean hasAttachments = attachmentIds != null && !attachmentIds.isEmpty();
-		if (body.indexOf(0) >= 0 || len > MAX_BODY_CODE_POINTS || (!hasAttachments && len < 1)) {
+		if (encrypted) {
+			validateEncryptedEnvelopeShape(envelope);
+		}
+		else if (body.indexOf(0) >= 0 || len > MAX_BODY_CODE_POINTS || (!hasAttachments && len < 1)) {
 			throw ApiProblem.field("body", "Message must be between 1 and 4000 characters.");
 		}
 		if (hasAttachments && attachmentIds.size() > AttachmentService.MAX_ATTACHMENTS_PER_MESSAGE) {
@@ -286,9 +311,16 @@ public class MessagingService {
 					throw new ApiProblem(HttpStatus.FORBIDDEN, "cannot_send_message",
 							"You cannot send messages in this conversation.");
 				}
+				if (encrypted) {
+					validateEncryptedKeyOwnership(envelope, senderId, peerId);
+				}
 				recipients = List.of(peerId);
 			}
 			else {
+				if (encrypted) {
+					throw new ApiProblem(HttpStatus.BAD_REQUEST, "e2ee_unsupported",
+							"End-to-end encryption is only supported for direct conversations.");
+				}
 				requireMembership(senderId, conversationId);
 				if (conv.dissolvedAt() != null) {
 					throw new ApiProblem(HttpStatus.FORBIDDEN, "group_dissolved",
@@ -300,7 +332,8 @@ public class MessagingService {
 			Optional<MessageRow> existing = db.sql("""
 					SELECT m.id, m.conversation_id, m.seq, m.sender_id, u.username, u.display_name,
 						m.client_message_id, m.body, m.created_at, m.edited_at, m.deleted_at,
-						m.kind, m.call_id, m.reply_to_message_id
+						m.kind, m.call_id, m.reply_to_message_id,
+						m.encryption_version, m.ciphertext, m.nonce, m.sender_key_id, m.recipient_key_id
 					FROM messages m
 					JOIN users u ON u.id = m.sender_id
 					WHERE m.conversation_id = ? AND m.sender_id = ? AND m.client_message_id = ?
@@ -322,15 +355,23 @@ public class MessagingService {
 			long nextSeq = conv.lastSeq() + 1;
 			var now = now();
 			UUID messageId = UUID.randomUUID();
+			int encVersion = encrypted ? 1 : 0;
+			String ciphertext = encrypted ? envelope.ciphertext() : null;
+			String nonce = encrypted ? envelope.nonce() : null;
+			UUID senderKeyId = encrypted ? envelope.senderKeyId() : null;
+			UUID recipientKeyId = encrypted ? envelope.recipientKeyId() : null;
+
 			db.sql("UPDATE conversations SET last_seq = ?, updated_at = ? WHERE id = ?")
 					.params(nextSeq, now, conversationId).update();
 			db.sql("""
 					INSERT INTO messages (
 						id, conversation_id, seq, sender_id, client_message_id, body,
-						reply_to_message_id, created_at, updated_at
-					) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+						reply_to_message_id, encryption_version, ciphertext, nonce,
+						sender_key_id, recipient_key_id, created_at, updated_at
+					) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 					""").params(messageId, conversationId, nextSeq, senderId, clientMessageId, body,
-					replyToMessageId, now, now).update();
+					replyToMessageId, encVersion, ciphertext, nonce,
+					senderKeyId, recipientKeyId, now, now).update();
 
 			List<AttachmentService.AttachmentView> attached = attachments.attachToMessage(
 					senderId, conversationId, messageId, attachmentIds);
@@ -347,7 +388,8 @@ public class MessagingService {
 					: loadReplyPreviews(Set.of(replyToMessageId)).get(replyToMessageId);
 			var view = new MessageView(messageId, conversationId, nextSeq, senderId,
 					sender.username(), sender.displayName(), clientMessageId, body, now, null, null,
-					attached, "text", null, replyTo, List.of());
+					attached, "text", null, replyTo, List.of(),
+					encVersion, ciphertext, nonce, senderKeyId, recipientKeyId);
 			return new SendResult(view, recipients, false);
 		});
 	}
@@ -373,7 +415,8 @@ public class MessagingService {
 			Optional<MessageRow> existing = db.sql("""
 					SELECT m.id, m.conversation_id, m.seq, m.sender_id, u.username, u.display_name,
 						m.client_message_id, m.body, m.created_at, m.edited_at, m.deleted_at,
-						m.kind, m.call_id, m.reply_to_message_id
+						m.kind, m.call_id, m.reply_to_message_id,
+						m.encryption_version, m.ciphertext, m.nonce, m.sender_key_id, m.recipient_key_id
 					FROM messages m
 					JOIN users u ON u.id = m.sender_id
 					WHERE m.conversation_id = ? AND m.sender_id = ? AND m.client_message_id = ?
@@ -404,18 +447,28 @@ public class MessagingService {
 			SocialService.UserSummary sender = social.findUserSummary(callerId).orElseThrow(ApiProblem::missing);
 			var view = new MessageView(messageId, conversationId, nextSeq, callerId,
 					sender.username(), sender.displayName(), call.id(), "", now, null, null,
-					List.of(), "call", call, null, List.of());
+					List.of(), "call", call, null, List.of(),
+					0, null, null, null, null);
 			return new SendResult(view, recipients, false);
 		});
 	}
 
 	public MessageView editMessage(UUID actorId, UUID conversationId, UUID messageId, String rawBody) {
+		return editMessage(actorId, conversationId, messageId, rawBody, null);
+	}
+
+	public MessageView editMessage(UUID actorId, UUID conversationId, UUID messageId, String rawBody,
+			EncryptedEnvelope envelope) {
 		if (conversationId == null || messageId == null) {
 			throw ApiProblem.missing();
 		}
-		String body = rawBody == null ? "" : rawBody.strip();
+		boolean encrypted = envelope != null && envelope.version() == 1;
+		String body = encrypted ? "" : (rawBody == null ? "" : rawBody.strip());
 		int len = body.codePointCount(0, body.length());
-		if (len < 1 || len > MAX_BODY_CODE_POINTS || body.indexOf(0) >= 0) {
+		if (encrypted) {
+			validateEncryptedEnvelopeShape(envelope);
+		}
+		else if (len < 1 || len > MAX_BODY_CODE_POINTS || body.indexOf(0) >= 0) {
 			throw ApiProblem.field("body", "Message must be between 1 and 4000 characters.");
 		}
 
@@ -436,12 +489,31 @@ public class MessagingService {
 			if (msg.deletedAt() != null) {
 				throw new ApiProblem(HttpStatus.CONFLICT, "message_deleted", "Deleted messages cannot be edited.");
 			}
+			if (encrypted) {
+				if (!"direct".equals(access.kind())) {
+					throw new ApiProblem(HttpStatus.BAD_REQUEST, "e2ee_unsupported",
+							"End-to-end encryption is only supported for direct conversations.");
+				}
+				UUID peerId = access.peerId();
+				validateEncryptedKeyOwnership(envelope, actorId, peerId);
+			}
 			var now = now();
-			db.sql("UPDATE messages SET body = ?, edited_at = ?, updated_at = ? WHERE id = ?")
-					.params(body, now, now, messageId).update();
+			int encVersion = encrypted ? 1 : 0;
+			String ciphertext = encrypted ? envelope.ciphertext() : null;
+			String nonce = encrypted ? envelope.nonce() : null;
+			UUID senderKeyId = encrypted ? envelope.senderKeyId() : null;
+			UUID recipientKeyId = encrypted ? envelope.recipientKeyId() : null;
+			db.sql("""
+					UPDATE messages
+					SET body = ?, encryption_version = ?, ciphertext = ?, nonce = ?,
+						sender_key_id = ?, recipient_key_id = ?, edited_at = ?, updated_at = ?
+					WHERE id = ?
+					""").params(body, encVersion, ciphertext, nonce,
+					senderKeyId, recipientKeyId, now, now, messageId).update();
 			MessageRow updated = new MessageRow(msg.id(), msg.conversationId(), msg.seq(), msg.senderId(),
 					msg.senderUsername(), msg.senderDisplayName(), msg.clientMessageId(), body,
-					msg.createdAt(), now, null, msg.kind(), msg.callId(), msg.replyToMessageId());
+					msg.createdAt(), now, null, msg.kind(), msg.callId(), msg.replyToMessageId(),
+					encVersion, ciphertext, nonce, senderKeyId, recipientKeyId);
 			MessageView view = hydrateMessages(List.of(updated)).getFirst();
 			return new MessageUpdatedEvent(view, allMemberIds(conversationId));
 		});
@@ -489,8 +561,13 @@ public class MessagingService {
 			}
 
 			var now = now();
-			db.sql("UPDATE messages SET body = '', deleted_at = ?, deleted_by = ?, updated_at = ? WHERE id = ?")
-					.params(now, actorId, now, messageId).update();
+			db.sql("""
+					UPDATE messages
+					SET body = '', encryption_version = 0, ciphertext = NULL, nonce = NULL,
+						sender_key_id = NULL, recipient_key_id = NULL,
+						deleted_at = ?, deleted_by = ?, updated_at = ?
+					WHERE id = ?
+					""").params(now, actorId, now, messageId).update();
 			attachments.markDeletedForMessage(messageId);
 			var result = new DeleteResult(conversationId, messageId, now, actorId);
 			var event = new MessageDeletedEvent(conversationId, messageId, now, actorId,
@@ -574,7 +651,7 @@ public class MessagingService {
 	}
 
 	public List<UUID> recipientsForTyping(UUID userId, UUID conversationId) {
-		if (conversationId == null) {
+		if (conversationId == null || !privacy.showsTypingIndicators(userId)) {
 			return List.of();
 		}
 		record ConvInfo(String kind, UUID low, UUID high, OffsetDateTime dissolvedAt) {}
@@ -664,10 +741,13 @@ public class MessagingService {
 	private List<ConversationView> loadConversations(UUID userId, UUID onlyConversationId) {
 		record BaseRow(UUID convId, String kind, String title, boolean allowMemberInvite,
 				boolean inviteLinksEnabled, OffsetDateTime dissolvedAt, long lastSeq, OffsetDateTime updatedAt,
-				String myRole, long myLastReadSeq, boolean muted, int memberCount, UUID low, UUID high,
+				String myRole, long myLastReadSeq, boolean muted, boolean e2eeEnabled, int memberCount,
+				UUID low, UUID high,
 				UUID msgId, Long msgSeq, UUID msgSenderId, String msgSenderUsername, String msgSenderDisplayName,
 				UUID msgClientId, String msgBody, OffsetDateTime msgCreatedAt,
-				OffsetDateTime msgEditedAt, OffsetDateTime msgDeletedAt, String msgKind, UUID msgCallId) {}
+				OffsetDateTime msgEditedAt, OffsetDateTime msgDeletedAt, String msgKind, UUID msgCallId,
+				int msgEncVersion, String msgCiphertext, String msgNonce,
+				UUID msgSenderKeyId, UUID msgRecipientKeyId) {}
 
 		String filterClause = onlyConversationId != null ? " AND c.id = ? " : "";
 		List<Object> params = new ArrayList<>();
@@ -678,11 +758,12 @@ public class MessagingService {
 
 		List<BaseRow> rows = db.sql("""
 				SELECT c.id, c.kind, c.title, c.allow_member_invite, c.invite_links_enabled, c.dissolved_at,
-					c.last_seq, c.updated_at, me.role, me.last_read_seq, me.muted,
+					c.last_seq, c.updated_at, me.role, me.last_read_seq, me.muted, c.e2ee_enabled,
 					(SELECT COUNT(*) FROM conversation_members cm WHERE cm.conversation_id = c.id)::int AS member_count,
 					c.direct_user_low, c.direct_user_high,
 					m.id, m.seq, m.sender_id, mu.username, mu.display_name, m.client_message_id,
-					m.body, m.created_at, m.edited_at, m.deleted_at, m.kind, m.call_id
+					m.body, m.created_at, m.edited_at, m.deleted_at, m.kind, m.call_id,
+					COALESCE(m.encryption_version, 0), m.ciphertext, m.nonce, m.sender_key_id, m.recipient_key_id
 				FROM conversation_members me
 				JOIN conversations c ON c.id = me.conversation_id
 				LEFT JOIN messages m ON m.conversation_id = c.id AND m.seq = c.last_seq
@@ -702,21 +783,27 @@ public class MessagingService {
 				rs.getString(9),
 				rs.getLong(10),
 				rs.getBoolean(11),
-				rs.getInt(12),
-				rs.getObject(13, UUID.class),
+				rs.getBoolean(12),
+				rs.getInt(13),
 				rs.getObject(14, UUID.class),
 				rs.getObject(15, UUID.class),
-				rs.getObject(16, Long.class),
-				rs.getObject(17, UUID.class),
-				rs.getString(18),
+				rs.getObject(16, UUID.class),
+				rs.getObject(17, Long.class),
+				rs.getObject(18, UUID.class),
 				rs.getString(19),
-				rs.getObject(20, UUID.class),
-				rs.getString(21),
-				rs.getObject(22, OffsetDateTime.class),
+				rs.getString(20),
+				rs.getObject(21, UUID.class),
+				rs.getString(22),
 				rs.getObject(23, OffsetDateTime.class),
 				rs.getObject(24, OffsetDateTime.class),
-				rs.getString(25),
-				rs.getObject(26, UUID.class))).list();
+				rs.getObject(25, OffsetDateTime.class),
+				rs.getString(26),
+				rs.getObject(27, UUID.class),
+				rs.getInt(28),
+				rs.getString(29),
+				rs.getString(30),
+				rs.getObject(31, UUID.class),
+				rs.getObject(32, UUID.class))).list();
 
 		if (rows.isEmpty()) {
 			return List.of();
@@ -808,7 +895,12 @@ public class MessagingService {
 						kind,
 						callSummary,
 						null,
-						List.of());
+						List.of(),
+						deleted ? 0 : r.msgEncVersion(),
+						deleted ? null : r.msgCiphertext(),
+						deleted ? null : r.msgNonce(),
+						deleted ? null : r.msgSenderKeyId(),
+						deleted ? null : r.msgRecipientKeyId());
 			}
 			long unread = Math.max(0L, r.lastSeq() - r.myLastReadSeq());
 
@@ -844,6 +936,7 @@ public class MessagingService {
 						peerDelivered,
 						visibleRead,
 						r.muted(),
+						r.e2eeEnabled(),
 						r.updatedAt());
 			}
 
@@ -866,6 +959,7 @@ public class MessagingService {
 					0L,
 					0L,
 					r.muted(),
+					false,
 					r.updatedAt());
 		}).toList();
 	}
@@ -880,7 +974,9 @@ public class MessagingService {
 	private record MessageRow(UUID id, UUID conversationId, long seq, UUID senderId,
 			String senderUsername, String senderDisplayName, UUID clientMessageId, String body,
 			OffsetDateTime createdAt, OffsetDateTime editedAt, OffsetDateTime deletedAt,
-			String kind, UUID callId, UUID replyToMessageId) {}
+			String kind, UUID callId, UUID replyToMessageId,
+			int encryptionVersion, String ciphertext, String nonce,
+			UUID senderKeyId, UUID recipientKeyId) {}
 
 	private static MessageRow readMessageRow(java.sql.ResultSet rs) throws java.sql.SQLException {
 		return new MessageRow(
@@ -897,7 +993,12 @@ public class MessagingService {
 				rs.getObject(11, OffsetDateTime.class),
 				rs.getString(12),
 				rs.getObject(13, UUID.class),
-				rs.getObject(14, UUID.class));
+				rs.getObject(14, UUID.class),
+				rs.getInt(15),
+				rs.getString(16),
+				rs.getString(17),
+				rs.getObject(18, UUID.class),
+				rs.getObject(19, UUID.class));
 	}
 
 	private List<MessageView> hydrateMessages(List<MessageRow> rows) {
@@ -944,7 +1045,12 @@ public class MessagingService {
 					kind,
 					callSummary,
 					replyTo,
-					reactions);
+					reactions,
+					deleted ? 0 : r.encryptionVersion(),
+					deleted ? null : r.ciphertext(),
+					deleted ? null : r.nonce(),
+					deleted ? null : r.senderKeyId(),
+					deleted ? null : r.recipientKeyId());
 		}).toList();
 	}
 
@@ -958,7 +1064,8 @@ public class MessagingService {
 					EXISTS(
 						SELECT 1 FROM attachments a
 						WHERE a.message_id = m.id AND a.deleted_at IS NULL
-					) AS has_attachments
+					) AS has_attachments,
+					m.encryption_version
 				FROM messages m
 				JOIN users u ON u.id = m.sender_id
 				WHERE m.id IN (%s)
@@ -975,7 +1082,8 @@ public class MessagingService {
 							deleted ? "" : rs.getString(5),
 							deletedAt,
 							!deleted && rs.getBoolean(8),
-							rs.getString(7) != null ? rs.getString(7) : "text");
+							rs.getString(7) != null ? rs.getString(7) : "text",
+							deleted ? 0 : rs.getInt(9));
 				})
 				.list();
 		Map<UUID, ReplyPreviewView> map = new HashMap<>(list.size());
@@ -1051,7 +1159,8 @@ public class MessagingService {
 		return db.sql("""
 				SELECT m.id, m.conversation_id, m.seq, m.sender_id, u.username, u.display_name,
 					m.client_message_id, m.body, m.created_at, m.edited_at, m.deleted_at,
-					m.kind, m.call_id, m.reply_to_message_id
+					m.kind, m.call_id, m.reply_to_message_id,
+					m.encryption_version, m.ciphertext, m.nonce, m.sender_key_id, m.recipient_key_id
 				FROM messages m
 				JOIN users u ON u.id = m.sender_id
 				WHERE m.conversation_id = ? AND m.id = ?
@@ -1060,7 +1169,7 @@ public class MessagingService {
 				.optional();
 	}
 
-	private record ConvAccess(String kind, String actorRole, boolean canSend) {}
+	private record ConvAccess(String kind, String actorRole, UUID peerId, boolean canSend) {}
 
 	private ConvAccess requireConversationAccess(UUID userId, UUID conversationId) {
 		record Row(String kind, String role, UUID low, UUID high, OffsetDateTime dissolvedAt) {}
@@ -1080,14 +1189,49 @@ public class MessagingService {
 				.orElseThrow(ApiProblem::missing);
 
 		boolean canSend;
+		UUID peerId = null;
 		if ("direct".equals(row.kind())) {
-			UUID peerId = userId.equals(row.low()) ? row.high() : row.low();
+			peerId = userId.equals(row.low()) ? row.high() : row.low();
 			canSend = social.canSendDirectMessage(userId, peerId);
 		}
 		else {
 			canSend = row.dissolvedAt() == null;
 		}
-		return new ConvAccess(row.kind(), row.role(), canSend);
+		return new ConvAccess(row.kind(), row.role(), peerId, canSend);
+	}
+
+	private void validateEncryptedEnvelopeShape(EncryptedEnvelope envelope) {
+		if (envelope.ciphertext() == null || envelope.ciphertext().isBlank()
+				|| envelope.ciphertext().length() > MAX_CIPHERTEXT_LENGTH) {
+			throw ApiProblem.field("ciphertext", "Encrypted message payload is invalid.");
+		}
+		if (envelope.nonce() == null || envelope.nonce().isBlank()) {
+			throw ApiProblem.field("nonce", "Encryption nonce is required.");
+		}
+		byte[] nonceBytes;
+		try {
+			nonceBytes = Base64.getDecoder().decode(envelope.nonce().strip());
+		}
+		catch (IllegalArgumentException ex) {
+			throw ApiProblem.field("nonce", "Encryption nonce must be valid Base64.");
+		}
+		if (nonceBytes.length != NONCE_BYTES) {
+			throw ApiProblem.field("nonce", "Encryption nonce must be 12 bytes.");
+		}
+		if (envelope.senderKeyId() == null || envelope.recipientKeyId() == null) {
+			throw ApiProblem.field("senderKeyId", "Encryption key identifiers are required.");
+		}
+	}
+
+	private void validateEncryptedKeyOwnership(EncryptedEnvelope envelope, UUID senderId, UUID peerId) {
+		if (!e2ee.keyBelongsToUser(envelope.senderKeyId(), senderId)) {
+			throw new ApiProblem(HttpStatus.FORBIDDEN, "invalid_sender_key",
+					"Sender encryption key does not belong to your account.");
+		}
+		if (!e2ee.keyBelongsToUser(envelope.recipientKeyId(), peerId)) {
+			throw new ApiProblem(HttpStatus.FORBIDDEN, "invalid_recipient_key",
+					"Recipient encryption key does not belong to the peer.");
+		}
 	}
 
 	private void requireMembership(UUID userId, UUID conversationId) {

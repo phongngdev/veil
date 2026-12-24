@@ -15,6 +15,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import dev.phongng.veil.security.RateLimitProperties;
+import dev.phongng.veil.security.RateLimiter;
+import dev.phongng.veil.security.SecurityAuditLogger;
 import dev.phongng.veil.users.Accounts;
 import dev.phongng.veil.api.ApiProblem;
 
@@ -43,6 +46,15 @@ class AuthHttpTests {
 	@MockitoBean
 	AuthLimits limits;
 
+	@MockitoBean
+	RateLimiter rateLimiter;
+
+	@MockitoBean
+	RateLimitProperties rateLimitProperties;
+
+	@MockitoBean
+	SecurityAuditLogger audit;
+
 	@Test
 	void webLoginNeedsCsrfAndTheConfiguredOrigin() throws Exception {
 		var payload = """
@@ -65,7 +77,7 @@ class AuthHttpTests {
 		UUID user = UUID.randomUUID();
 		UUID session = UUID.randomUUID();
 		when(accounts.authenticate("alice", "a long password")).thenReturn(user);
-		when(sessions.login(user, "web", null)).thenReturn(
+		when(sessions.login(eq(user), eq("web"), isNull(), any(Sessions.SessionMetadata.class))).thenReturn(
 				new Sessions.Tokens("access", 600, session, "refresh", OffsetDateTime.now().plusDays(7)));
 
 		mvc.perform(post(WEB + "/login").cookie(csrf).header("X-XSRF-TOKEN", csrf.getValue())
@@ -95,7 +107,7 @@ class AuthHttpTests {
 	@Test
 	void refreshFailureClearsTheWebCookieAndReturnsProblemDetails() throws Exception {
 		Cookie csrf = csrf();
-		when(sessions.refresh("used", "web")).thenThrow(ApiProblem.unauthorized());
+		when(sessions.refresh(eq("used"), eq("web"), any(), any())).thenThrow(ApiProblem.unauthorized());
 		mvc.perform(post(WEB + "/refresh").cookie(csrf, new Cookie("veil_refresh", "used"))
 						.header("X-XSRF-TOKEN", csrf.getValue()).header(HttpHeaders.ORIGIN, ORIGIN))
 				.andExpect(status().isUnauthorized())

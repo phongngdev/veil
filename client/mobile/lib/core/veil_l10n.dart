@@ -117,6 +117,26 @@ class VeilStrings {
   String get leaveConfirm => isVi
       ? 'Bạn sẽ rời khỏi cuộc trò chuyện nhóm này.'
       : 'You will leave this group conversation.';
+  String get encryptedMessage =>
+      isVi ? 'Tin nhắn được mã hoá' : 'Encrypted message';
+  String get decryptionFailed => isVi
+      ? 'Không thể giải mã trên thiết bị này'
+      : 'Unable to decrypt on this device';
+  String get e2eeTitle =>
+      isVi ? 'Mã hoá đầu cuối (E2EE)' : 'End-to-end encryption';
+  String get e2eeEnabled => isVi
+      ? 'Cuộc trò chuyện này đang bật mã hoá đầu cuối.'
+      : 'End-to-end encryption is on for this chat.';
+  String get e2eeDisabled => isVi
+      ? 'Cuộc trò chuyện này chưa bật mã hoá đầu cuối.'
+      : 'End-to-end encryption is off for this chat.';
+  String get e2eeEnable => isVi ? 'Bật E2EE' : 'Enable E2EE';
+  String get e2eeDisable => isVi ? 'Tắt E2EE' : 'Disable E2EE';
+  String get e2eeSafetyNumber =>
+      isVi ? 'Mã xác minh (Safety number)' : 'Safety number';
+  String get e2eeSafetyUnavailable => isVi
+      ? 'Cả hai người cần có khoá mã hoá để hiển thị mã xác minh.'
+      : 'Both users need an active encryption key to show a safety number.';
 
   // Friends
   String get segFriends => isVi ? 'Bạn' : 'Friends';
@@ -173,9 +193,30 @@ class VeilStrings {
   String get privOnline =>
       isVi ? 'Hiện trạng thái hoạt động' : 'Show online status';
   String get privReceipts => isVi ? 'Xác nhận đã xem' : 'Read receipts';
+  String get privTyping =>
+      isVi ? 'Hiện trạng thái đang nhập' : 'Show typing indicators';
+  String get privAvatar =>
+      isVi ? 'Hiển thị ảnh đại diện' : 'Avatar visibility';
+  String get privCalls => isVi ? 'Cuộc gọi đến' : 'Incoming calls';
+  String get privGroupInvites =>
+      isVi ? 'Lời mời vào nhóm' : 'Group invitations';
+  String get optionEveryone => isVi ? 'Mọi người' : 'Everyone';
+  String get optionFriends => isVi ? 'Bạn bè' : 'Friends';
+  String get optionNobody => isVi ? 'Không ai cả' : 'Nobody';
   String get activeSessions =>
       isVi ? 'Phiên đang hoạt động' : 'Active sessions';
   String get revoke => isVi ? 'Thu hồi' : 'Revoke';
+  String get revokeOthers =>
+      isVi ? 'Đăng xuất thiết bị khác' : 'Sign out other devices';
+  String get revokedOthers =>
+      isVi ? 'Đã đăng xuất các thiết bị khác.' : 'Other devices signed out.';
+  String get changePassword => isVi ? 'Đổi mật khẩu' : 'Change password';
+  String get currentPassword => isVi ? 'Mật khẩu hiện tại' : 'Current password';
+  String get newPassword => isVi ? 'Mật khẩu mới' : 'New password';
+  String get passwordHint => isVi ? 'Dùng 15–128 ký tự.' : 'Use 15–128 characters.';
+  String get passwordUpdated => isVi
+      ? 'Đã đổi mật khẩu và đăng xuất các thiết bị khác.'
+      : 'Password updated and other devices signed out.';
   String get signOut => isVi ? 'Đăng xuất' : 'Sign out';
 
   // Calls

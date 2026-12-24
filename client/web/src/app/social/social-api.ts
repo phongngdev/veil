@@ -45,11 +45,18 @@ export interface BlockedUserView extends UserSummary {
   blockedAt: string;
 }
 
+export type AvatarVisibility = 'everyone' | 'friends' | 'nobody';
+export type ContactPermission = 'friends' | 'nobody';
+
 export interface PrivacyPreferences {
   discoverable: boolean;
   allowFriendRequests: boolean;
   showOnlineStatus: boolean;
   showReadReceipts: boolean;
+  showTypingIndicators: boolean;
+  avatarVisibility: AvatarVisibility;
+  callPermission: ContactPermission;
+  groupInvitePermission: ContactPermission;
 }
 
 @Service()

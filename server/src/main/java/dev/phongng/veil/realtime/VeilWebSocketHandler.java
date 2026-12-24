@@ -1,6 +1,7 @@
 package dev.phongng.veil.realtime;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
@@ -19,8 +20,12 @@ import dev.phongng.veil.api.ApiProblem;
 import dev.phongng.veil.auth.Sessions;
 import dev.phongng.veil.calls.CallEvent;
 import dev.phongng.veil.calls.CallService;
+import dev.phongng.veil.e2ee.E2eeService;
 import dev.phongng.veil.messaging.GroupEvent;
 import dev.phongng.veil.messaging.MessagingService;
+import dev.phongng.veil.security.RateLimitProperties;
+import dev.phongng.veil.security.RateLimiter;
+import dev.phongng.veil.security.SecurityAuditLogger;
 import dev.phongng.veil.social.SocialEvent;
 import dev.phongng.veil.social.SocialService;
 import dev.phongng.veil.users.Accounts;
@@ -41,17 +46,25 @@ class VeilWebSocketHandler extends TextWebSocketHandler {
 	private final MessagingService messaging;
 	private final PrivacyService privacy;
 	private final CallService calls;
+	private final RateLimiter rateLimiter;
+	private final RateLimitProperties rateLimitProperties;
+	private final SecurityAuditLogger audit;
 	private final ObjectMapper json;
 	private final Clock clock;
 
 	VeilWebSocketHandler(WsSessionRegistry registry, PresenceService presence, SocialService social,
-			MessagingService messaging, PrivacyService privacy, CallService calls, ObjectMapper json, Clock clock) {
+			MessagingService messaging, PrivacyService privacy, CallService calls,
+			RateLimiter rateLimiter, RateLimitProperties rateLimitProperties,
+			SecurityAuditLogger audit, ObjectMapper json, Clock clock) {
 		this.registry = registry;
 		this.presence = presence;
 		this.social = social;
 		this.messaging = messaging;
 		this.privacy = privacy;
 		this.calls = calls;
+		this.rateLimiter = rateLimiter;
+		this.rateLimitProperties = rateLimitProperties;
+		this.audit = audit;
 		this.json = json;
 		this.clock = clock;
 	}
@@ -60,8 +73,11 @@ class VeilWebSocketHandler extends TextWebSocketHandler {
 	record HelloPayload(UUID connectionId, UUID userId, long heartbeatIntervalMs) {}
 	record ErrorPayload(String code, String detail) {}
 	record SendPayload(UUID conversationId, UUID clientMessageId, String body, List<UUID> attachmentIds,
-			UUID replyToMessageId) {}
-	record EditPayload(UUID conversationId, UUID messageId, String body) {}
+			UUID replyToMessageId, Integer encryptionVersion, String ciphertext, String nonce,
+			UUID senderKeyId, UUID recipientKeyId) {}
+	record EditPayload(UUID conversationId, UUID messageId, String body,
+			Integer encryptionVersion, String ciphertext, String nonce,
+			UUID senderKeyId, UUID recipientKeyId) {}
 	record DeletePayload(UUID conversationId, UUID messageId) {}
 	record ReactPayload(UUID conversationId, UUID messageId, String emoji) {}
 	record MessageAckPayload(UUID clientMessageId, boolean duplicate, MessagingService.MessageView message) {}
@@ -98,7 +114,11 @@ class VeilWebSocketHandler extends TextWebSocketHandler {
 		if (principal == null || connectionId == null) {
 			return;
 		}
-		registry.register(session, principal, connectionId);
+		if (!registry.tryRegister(session, principal, connectionId, rateLimitProperties.getWsMaxConnectionsPerUser())) {
+			audit.wsConnectionLimitExceeded(principal.userId(), registry.countForUser(principal.userId()));
+			registry.closeQuietly(session, WsSessionRegistry.CLOSE_TOO_MANY_CONNECTIONS);
+			return;
+		}
 		registry.sendToConnection(connectionId, envelope("hello", null,
 				new HelloPayload(connectionId, principal.userId(), HEARTBEAT_INTERVAL_MS)));
 		presence.connect(principal.userId(), connectionId).ifPresent(nextStatus -> {
@@ -127,6 +147,9 @@ class VeilWebSocketHandler extends TextWebSocketHandler {
 		}
 		if (frame == null || frame.type() == null) {
 			sendError(connectionId, null, "invalid_frame", "Message type is required.");
+			return;
+		}
+		if (!allowFrame(principal.userId(), connectionId, frame)) {
 			return;
 		}
 		try {
@@ -259,6 +282,13 @@ class VeilWebSocketHandler extends TextWebSocketHandler {
 	}
 
 	@EventListener
+	void onConversationE2eeUpdated(E2eeService.ConversationE2eeUpdatedEvent event) {
+		registry.sendToUsers(event.recipientUserIds(),
+				envelope("conversation.e2ee.updated", null,
+						Map.of("conversationId", event.conversationId(), "e2eeEnabled", event.e2eeEnabled())));
+	}
+
+	@EventListener
 	void onConversationNotificationUpdated(MessagingService.ConversationNotificationUpdatedEvent event) {
 		registry.sendToUser(event.userId(),
 				envelope("conversation.notification.updated", null,
@@ -371,8 +401,14 @@ class VeilWebSocketHandler extends TextWebSocketHandler {
 	private void handleSend(Sessions.Principal principal, UUID connectionId, InboundFrame frame)
 			throws JacksonException {
 		SendPayload payload = decodePayload(frame.payload(), SendPayload.class);
+		MessagingService.EncryptedEnvelope envelope =
+				(payload.encryptionVersion() != null && payload.encryptionVersion() == 1)
+						? new MessagingService.EncryptedEnvelope(1, payload.ciphertext(), payload.nonce(),
+								payload.senderKeyId(), payload.recipientKeyId())
+						: null;
 		var result = messaging.sendMessage(principal.userId(), payload.conversationId(),
-				payload.clientMessageId(), payload.body(), payload.attachmentIds(), payload.replyToMessageId());
+				payload.clientMessageId(), payload.body(), payload.attachmentIds(),
+				payload.replyToMessageId(), envelope);
 		registry.sendToConnection(connectionId, envelope("message.ack", frame.requestId(),
 				new MessageAckPayload(payload.clientMessageId(), result.duplicate(), result.message())));
 		if (!result.duplicate()) {
@@ -384,7 +420,13 @@ class VeilWebSocketHandler extends TextWebSocketHandler {
 
 	private void handleEdit(Sessions.Principal principal, InboundFrame frame) throws JacksonException {
 		EditPayload payload = decodePayload(frame.payload(), EditPayload.class);
-		messaging.editMessage(principal.userId(), payload.conversationId(), payload.messageId(), payload.body());
+		MessagingService.EncryptedEnvelope envelope =
+				(payload.encryptionVersion() != null && payload.encryptionVersion() == 1)
+						? new MessagingService.EncryptedEnvelope(1, payload.ciphertext(), payload.nonce(),
+								payload.senderKeyId(), payload.recipientKeyId())
+						: null;
+		messaging.editMessage(principal.userId(), payload.conversationId(), payload.messageId(),
+				payload.body(), envelope);
 	}
 
 	private void handleDelete(Sessions.Principal principal, InboundFrame frame) throws JacksonException {
@@ -499,6 +541,47 @@ class VeilWebSocketHandler extends TextWebSocketHandler {
 			registry.sendToUsers(friends, envelope("presence.update", null,
 					new PresenceUpdatePayload(userId, online, status)));
 		}
+	}
+
+	private boolean allowFrame(UUID userId, UUID connectionId, InboundFrame frame) {
+		String bucket;
+		long limit;
+		switch (frame.type()) {
+			case "message.send", "message.edit", "message.delete" -> {
+				bucket = "msg";
+				limit = rateLimitProperties.getWsMessage();
+			}
+			case "message.react" -> {
+				bucket = "react";
+				limit = rateLimitProperties.getWsReaction();
+			}
+			case "typing.start", "typing.stop" -> {
+				bucket = "typing";
+				limit = rateLimitProperties.getWsTyping();
+			}
+			case "call.invite" -> {
+				bucket = "call_inv";
+				limit = rateLimitProperties.getWsCallInvite();
+			}
+			case "call.offer", "call.answer", "call.ice" -> {
+				bucket = "call_sig";
+				limit = rateLimitProperties.getWsCallSignal();
+			}
+			default -> {
+				return true;
+			}
+		}
+		RateLimiter.Decision decision = rateLimiter.check(
+				"veil:rl:ws:" + bucket + ":" + userId, limit, Duration.ofMinutes(1), false);
+		if (!decision.allowed()) {
+			audit.rateLimited("ws_" + bucket, userId.toString(), decision.retryAfterSeconds());
+			registry.sendToConnection(connectionId, envelope("error", frame.requestId(), Map.of(
+					"code", "rate_limited",
+					"detail", "Too many requests. Please slow down.",
+					"retryAfterSeconds", decision.retryAfterSeconds())));
+			return false;
+		}
+		return true;
 	}
 
 	private void sendError(UUID connectionId, String requestId, String code, String detail) {

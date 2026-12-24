@@ -30,6 +30,7 @@ class WsSessionRegistry {
 	private static final long HEARTBEAT_TIMEOUT_MS = 65_000;
 	static final CloseStatus CLOSE_SESSION_REVOKED = new CloseStatus(4001, "session_revoked");
 	static final CloseStatus CLOSE_HEARTBEAT_TIMEOUT = new CloseStatus(4002, "heartbeat_timeout");
+	static final CloseStatus CLOSE_TOO_MANY_CONNECTIONS = new CloseStatus(4003, "too_many_connections");
 
 	record ManagedSocket(WebSocketSession raw, WebSocketSession sender,
 			Sessions.Principal principal, UUID connectionId, AtomicLong lastActivityMs) {}
@@ -37,12 +38,29 @@ class WsSessionRegistry {
 	private final Map<UUID, ManagedSocket> byConnection = new ConcurrentHashMap<>();
 	private final Map<UUID, Set<UUID>> byUser = new ConcurrentHashMap<>();
 	private final Map<UUID, Set<UUID>> bySession = new ConcurrentHashMap<>();
+	private final Sessions sessions;
 	private final ObjectMapper json;
 	private final Clock clock;
 
-	WsSessionRegistry(ObjectMapper json, Clock clock) {
+	WsSessionRegistry(Sessions sessions, ObjectMapper json, Clock clock) {
+		this.sessions = sessions;
 		this.json = json;
 		this.clock = clock;
+	}
+
+	int countForUser(UUID userId) {
+		Set<UUID> conns = byUser.get(userId);
+		return conns == null ? 0 : conns.size();
+	}
+
+	boolean tryRegister(WebSocketSession session, Sessions.Principal principal, UUID connectionId, int maxPerUser) {
+		synchronized (this) {
+			if (countForUser(principal.userId()) >= maxPerUser) {
+				return false;
+			}
+			register(session, principal, connectionId);
+			return true;
+		}
 	}
 
 	ManagedSocket register(WebSocketSession session, Sessions.Principal principal, UUID connectionId) {
@@ -155,6 +173,9 @@ class WsSessionRegistry {
 			if (socket.lastActivityMs().get() < cutoff) {
 				closeQuietly(socket.raw(), CLOSE_HEARTBEAT_TIMEOUT);
 			}
+			else if (!sessions.isSessionActive(socket.principal().sessionId())) {
+				closeQuietly(socket.raw(), CLOSE_SESSION_REVOKED);
+			}
 		}
 	}
 
@@ -180,7 +201,7 @@ class WsSessionRegistry {
 		}
 	}
 
-	private static void closeQuietly(WebSocketSession session, CloseStatus status) {
+	void closeQuietly(WebSocketSession session, CloseStatus status) {
 		try {
 			if (session.isOpen()) {
 				session.close(status);

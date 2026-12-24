@@ -18,6 +18,9 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.*;
 
+import dev.phongng.veil.security.RateLimitProperties;
+import dev.phongng.veil.security.RateLimiter;
+import dev.phongng.veil.security.SecurityAuditLogger;
 import dev.phongng.veil.users.Accounts;
 
 @RestController
@@ -28,24 +31,34 @@ class AuthController {
 	private final Accounts accounts;
 	private final Sessions sessions;
 	private final AuthLimits limits;
+	private final RateLimiter rateLimiter;
+	private final RateLimitProperties rateLimitProperties;
+	private final SecurityAuditLogger audit;
 	private final boolean secureCookies;
 	private final String webOrigin;
 	private final Clock clock;
 
-	AuthController(Accounts accounts, Sessions sessions, AuthLimits limits, Clock clock,
+	AuthController(Accounts accounts, Sessions sessions, AuthLimits limits,
+			RateLimiter rateLimiter, RateLimitProperties rateLimitProperties,
+			SecurityAuditLogger audit, Clock clock,
 			@Value("${veil.auth.secure-cookies:true}") boolean secureCookies,
 			@Value("${veil.auth.web-origin:http://localhost:4200}") String webOrigin) {
 		this.accounts = accounts;
 		this.sessions = sessions;
 		this.limits = limits;
+		this.rateLimiter = rateLimiter;
+		this.rateLimitProperties = rateLimitProperties;
+		this.audit = audit;
 		this.clock = clock;
 		this.secureCookies = secureCookies;
 		this.webOrigin = webOrigin;
 	}
 
 	record Registration(String username, String password, String displayName) {}
-	record Login(String username, String password) {}
+	record Login(String username, String password, String deviceName, String platform) {}
 	record Refresh(String refreshToken) {}
+	record ChangePassword(String currentPassword, String newPassword) {}
+	record RevokeOthersResult(int revokedCount) {}
 	record Access(String accessToken, long expiresIn, UUID sessionId) {}
 	record NativeAccess(String accessToken, long expiresIn, UUID sessionId, String refreshToken) {}
 
@@ -67,7 +80,7 @@ class AuthController {
 			HttpServletRequest request, HttpServletResponse response) {
 		verifyOrigin(request);
 		var user = login(body, request);
-		return webTokens(sessions.login(user, "web", previous), response);
+		return webTokens(sessions.login(user, "web", previous, metadata(body, request, "web")), response);
 	}
 
 	@PostMapping("/web/refresh")
@@ -76,7 +89,8 @@ class AuthController {
 		verifyOrigin(request);
 		limits.refresh(request.getRemoteAddr());
 		try {
-			return webTokens(sessions.refresh(token, "web"), response);
+			return webTokens(sessions.refresh(token, "web",
+					request.getHeader(HttpHeaders.USER_AGENT), request.getRemoteAddr()), response);
 		}
 		catch (ApiProblem ex) {
 			if (ex.getStatusCode().value() == 401) {
@@ -98,13 +112,14 @@ class AuthController {
 
 	@PostMapping(path = "/native/login", consumes = "application/json")
 	NativeAccess nativeLogin(@RequestBody Login body, HttpServletRequest request) {
-		return nativeTokens(sessions.login(login(body, request), "native", null));
+		return nativeTokens(sessions.login(login(body, request), "native", null, metadata(body, request, "native")));
 	}
 
 	@PostMapping(path = "/native/refresh", consumes = "application/json")
 	NativeAccess nativeRefresh(@RequestBody Refresh body, HttpServletRequest request) {
 		limits.refresh(request.getRemoteAddr());
-		return nativeTokens(sessions.refresh(body.refreshToken(), "native"));
+		return nativeTokens(sessions.refresh(body.refreshToken(), "native",
+				request.getHeader(HttpHeaders.USER_AGENT), request.getRemoteAddr()));
 	}
 
 	@PostMapping(path = "/native/logout", consumes = "application/json")
@@ -118,19 +133,64 @@ class AuthController {
 		return sessions.list(principal);
 	}
 
+	@DeleteMapping("/sessions")
+	RevokeOthersResult revokeOthers(@AuthenticationPrincipal Sessions.Principal principal) {
+		int revoked = sessions.revokeOtherSessions(principal.userId(), principal.sessionId());
+		audit.sessionsRevokedOthers(principal.userId(), principal.sessionId(), revoked);
+		return new RevokeOthersResult(revoked);
+	}
+
 	@DeleteMapping("/sessions/{id}")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void revoke(@AuthenticationPrincipal Sessions.Principal principal, @PathVariable UUID id) {
 		sessions.revoke(principal, id);
 	}
 
+	@PostMapping(path = "/password", consumes = "application/json")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void changePassword(@AuthenticationPrincipal Sessions.Principal principal,
+			@RequestBody ChangePassword body) {
+		rateLimiter.enforceHttp(
+				"veil:auth:password:user:" + principal.userId(),
+				rateLimitProperties.getPasswordChange(),
+				Duration.ofMinutes(1),
+				true,
+				"password_change",
+				principal.userId().toString(),
+				"rate_limit_unavailable",
+				"Authentication is temporarily unavailable.");
+		accounts.changePassword(principal.userId(), body.currentPassword(), body.newPassword());
+		int revoked = sessions.revokeOtherSessions(principal.userId(), principal.sessionId());
+		audit.passwordChanged(principal.userId(), principal.sessionId(), revoked);
+	}
+
 	private UUID login(Login body, HttpServletRequest request) {
-		limits.login(request.getRemoteAddr(), body.username());
-		return accounts.authenticate(body.username(), body.password());
+		String ip = request.getRemoteAddr();
+		limits.login(ip, body.username());
+		try {
+			return accounts.authenticate(body.username(), body.password());
+		}
+		catch (ApiProblem ex) {
+			if (ex.getStatusCode().value() == 401) {
+				audit.loginFailed(Accounts.normalize(body.username()), ip);
+			}
+			throw ex;
+		}
+	}
+
+	private static Sessions.SessionMetadata metadata(Login body, HttpServletRequest request, String clientType) {
+		return Sessions.SessionMetadata.sanitize(
+				body.deviceName(),
+				body.platform(),
+				request.getHeader(HttpHeaders.USER_AGENT),
+				request.getRemoteAddr(),
+				clientType);
 	}
 
 	private void verifyOrigin(HttpServletRequest request) {
-		if (!webOrigin.equals(request.getHeader(HttpHeaders.ORIGIN))) {
+		String origin = request.getHeader(HttpHeaders.ORIGIN);
+		if (!webOrigin.equals(origin)) {
+			audit.originRejected(request.getRequestURI(), origin);
 			throw new ApiProblem(HttpStatus.FORBIDDEN, "origin_rejected", "Request origin is forbidden.");
 		}
 	}

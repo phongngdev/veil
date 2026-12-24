@@ -191,6 +191,17 @@ class SocialTests {
 
 		mockMvc.perform(get("/api/v1/users/" + bob.id() + "/avatar")
 				.header(HttpHeaders.AUTHORIZATION, "Bearer " + alice.accessToken()))
+				.andExpect(status().isNotFound());
+
+		mockMvc.perform(patch("/api/v1/users/me/privacy")
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + bob.accessToken())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(json.writeValueAsString(Map.of("avatarVisibility", "everyone"))))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.avatarVisibility").value("everyone"));
+
+		mockMvc.perform(get("/api/v1/users/" + bob.id() + "/avatar")
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + alice.accessToken()))
 				.andExpect(status().isOk());
 
 		mockMvc.perform(put("/api/v1/blocks/" + bob.id())

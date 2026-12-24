@@ -287,6 +287,18 @@ import { JoinGroupDialog } from './join-group-dialog';
                 <button
                   type="button"
                   class="m3-icon-btn"
+                  [class.text-primary]="conv.e2eeEnabled"
+                  [attr.aria-label]="i18n.t('chat.e2eeTitle')"
+                  [attr.aria-pressed]="!!conv.e2eeEnabled"
+                  (click)="openE2eeDialog(conv, e2eeDialog)"
+                >
+                  <span class="material-symbols-rounded" aria-hidden="true">
+                    {{ conv.e2eeEnabled ? 'lock' : 'lock_open' }}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  class="m3-icon-btn"
                   [attr.aria-label]="i18n.t('chat.voiceCall')"
                   [disabled]="callStore.inCall()"
                   (click)="callStore.startCall(conv, 'audio')"
@@ -581,7 +593,14 @@ import { JoinGroupDialog } from './join-group-dialog';
                                   }
                                 </div>
                               }
-                              @if (msg.body) {
+                              @if (msg.decryptionFailed) {
+                                <div class="flex items-center gap-1.5 italic opacity-75">
+                                  <span class="material-symbols-rounded text-base" aria-hidden="true"
+                                    >lock</span
+                                  >
+                                  <span>{{ i18n.t('chat.decryptionFailed') }}</span>
+                                </div>
+                              } @else if (msg.body) {
                                 <div class="whitespace-pre-wrap">{{ msg.body }}</div>
                               }
                             }
@@ -1031,6 +1050,51 @@ import { JoinGroupDialog } from './join-group-dialog';
       </dialog>
 
       <dialog
+        #e2eeDialog
+        closedby="any"
+        aria-labelledby="e2ee-title"
+        class="m3-dialog"
+        (click)="onDialogBackdropClick($event, e2eeDialog)"
+      >
+        <h2 id="e2ee-title" class="flex items-center gap-2 text-lg font-semibold">
+          <span class="material-symbols-rounded text-primary" aria-hidden="true">
+            {{ activeConv()?.e2eeEnabled ? 'lock' : 'lock_open' }}
+          </span>
+          {{ i18n.t('chat.e2eeTitle') }}
+        </h2>
+        <p class="mt-2 text-sm">
+          {{ activeConv()?.e2eeEnabled ? i18n.t('chat.e2eeEnabled') : i18n.t('chat.e2eeDisabled') }}
+        </p>
+        <p class="mt-1 text-xs text-on-surface-variant">{{ i18n.t('chat.e2eeHint') }}</p>
+        @if (e2eeError()) {
+          <p role="alert" class="m3-error-banner mt-3">{{ e2eeError() }}</p>
+        }
+        <div class="m3-surface-card mt-4 space-y-1">
+          <div class="text-xs font-medium text-on-surface-variant">
+            {{ i18n.t('chat.e2eeSafetyNumber') }}
+          </div>
+          @if (safetyNumber()) {
+            <p class="font-mono text-sm tracking-wider select-all">{{ safetyNumber() }}</p>
+          } @else {
+            <p class="text-xs text-on-surface-variant">{{ i18n.t('chat.e2eeSafetyUnavailable') }}</p>
+          }
+        </div>
+        <div class="mt-5 flex flex-wrap justify-end gap-2">
+          <button type="button" class="m3-btn-text" autofocus (click)="e2eeDialog.close()">
+            {{ i18n.t('common.close') }}
+          </button>
+          <button
+            type="button"
+            class="m3-btn-filled"
+            [disabled]="e2eeBusy()"
+            (click)="toggleE2ee(e2eeDialog)"
+          >
+            {{ activeConv()?.e2eeEnabled ? i18n.t('chat.e2eeDisable') : i18n.t('chat.e2eeEnable') }}
+          </button>
+        </div>
+      </dialog>
+
+      <dialog
         #deleteMsgDialog
         closedby="any"
         aria-labelledby="delete-msg-title"
@@ -1152,6 +1216,9 @@ export class ChatsPage {
   protected readonly isNearBottom = signal(true);
   protected readonly unseenBelowCount = signal(0);
   protected readonly emojiPickerOpen = signal(false);
+  protected readonly safetyNumber = signal<string | null>(null);
+  protected readonly e2eeBusy = signal(false);
+  protected readonly e2eeError = signal('');
 
   protected readonly contextMenu = signal<{
     x: number;
@@ -1277,6 +1344,9 @@ export class ChatsPage {
         : conv.kind === 'group' && last.senderDisplayName
           ? `${last.senderDisplayName}: `
           : '';
+    if (last.decryptionFailed || (last.encryptionVersion === 1 && !last.body)) {
+      return prefix + this.i18n.t('chat.encryptedMessage');
+    }
     if (last.body) return prefix + last.body;
     const count = last.attachments?.length ?? 0;
     return prefix + (count > 1 ? `${count} attachments` : 'Attachment');
@@ -1429,8 +1499,40 @@ export class ChatsPage {
     return (msg.reactions ?? []).some((r) => r.emoji === emoji && r.userIds.includes(me));
   }
 
+  protected async openE2eeDialog(conv: ConversationView, dialog: HTMLDialogElement): Promise<void> {
+    this.e2eeError.set('');
+    this.safetyNumber.set(null);
+    dialog.showModal();
+    if (conv.peer) {
+      this.safetyNumber.set(await this.chat.safetyNumberFor(conv.peer.id));
+    }
+  }
+
+  protected async toggleE2ee(dialog: HTMLDialogElement): Promise<void> {
+    const conv = this.activeConv();
+    if (!conv || this.e2eeBusy()) return;
+    this.e2eeBusy.set(true);
+    this.e2eeError.set('');
+    try {
+      await this.chat.toggleConversationE2ee(conv.id);
+      if (conv.peer) {
+        this.safetyNumber.set(await this.chat.safetyNumberFor(conv.peer.id));
+      }
+      dialog.close();
+    } catch (err: unknown) {
+      this.e2eeError.set(
+        err instanceof Error ? err.message : 'Could not update encryption setting.',
+      );
+    } finally {
+      this.e2eeBusy.set(false);
+    }
+  }
+
   protected replyPreviewText(reply: ReplyPreviewView): string {
     if (reply.deletedAt) return this.i18n.t('chat.messageDeleted');
+    if (reply.encryptionVersion === 1 && !reply.body.trim()) {
+      return this.i18n.t('chat.encryptedMessage');
+    }
     if (reply.body.trim()) return reply.body;
     return this.i18n.t('chat.attachmentLabel');
   }

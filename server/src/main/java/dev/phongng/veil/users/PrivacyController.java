@@ -19,7 +19,9 @@ class PrivacyController {
 	}
 
 	record Update(Boolean discoverable, Boolean allowFriendRequests,
-			Boolean showOnlineStatus, Boolean showReadReceipts) {}
+			Boolean showOnlineStatus, Boolean showReadReceipts,
+			Boolean showTypingIndicators, String avatarVisibility,
+			String callPermission, String groupInvitePermission) {}
 
 	@GetMapping
 	PrivacyService.PrivacyPreferences get(@AuthenticationPrincipal Sessions.Principal principal) {
@@ -30,6 +32,8 @@ class PrivacyController {
 	PrivacyService.PrivacyPreferences update(@AuthenticationPrincipal Sessions.Principal principal,
 			@RequestBody Update body) {
 		return privacy.update(principal.userId(), body.discoverable(), body.allowFriendRequests(),
-				body.showOnlineStatus(), body.showReadReceipts());
+				body.showOnlineStatus(), body.showReadReceipts(),
+				body.showTypingIndicators(), body.avatarVisibility(),
+				body.callPermission(), body.groupInvitePermission());
 	}
 }

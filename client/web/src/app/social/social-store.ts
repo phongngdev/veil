@@ -218,8 +218,15 @@ export class SocialStore {
       this.privacy.update((current) => {
         if (!prev || !current) return prev;
         const rolledBack = { ...current };
+        const assignKey = <K extends keyof PrivacyPreferences>(
+          target: PrivacyPreferences,
+          source: PrivacyPreferences,
+          key: K,
+        ) => {
+          target[key] = source[key];
+        };
         for (const key of Object.keys(patch) as (keyof PrivacyPreferences)[]) {
-          rolledBack[key] = prev[key];
+          assignKey(rolledBack, prev, key);
         }
         return rolledBack;
       });

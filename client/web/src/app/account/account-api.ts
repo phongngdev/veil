@@ -17,6 +17,14 @@ export interface Session {
   lastRefreshedAt: string;
   expiresAt: string;
   current: boolean;
+  deviceName?: string | null;
+  platform?: 'web' | 'desktop' | 'android' | 'ios' | 'unknown';
+  ipAddress?: string | null;
+  lastSeenAt?: string | null;
+}
+
+export interface RevokeOthersResult {
+  revokedCount: number;
 }
 
 const profileUrl = '/api/v1/users/me';
@@ -75,6 +83,16 @@ export class AccountApi {
 
   revoke(id: string) {
     return firstValueFrom(this.http.delete<void>(sessionsUrl + '/' + encodeURIComponent(id)));
+  }
+
+  revokeOtherSessions() {
+    return firstValueFrom(this.http.delete<RevokeOthersResult>(sessionsUrl));
+  }
+
+  changePassword(currentPassword: string, newPassword: string) {
+    return firstValueFrom(
+      this.http.post<void>('/api/v1/auth/password', { currentPassword, newPassword }),
+    );
   }
 }
 
