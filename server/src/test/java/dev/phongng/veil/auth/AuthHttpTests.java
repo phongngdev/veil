@@ -15,6 +15,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import dev.phongng.veil.mail.EmailVerificationService;
+import dev.phongng.veil.mail.MailService;
 import dev.phongng.veil.security.RateLimitProperties;
 import dev.phongng.veil.security.RateLimiter;
 import dev.phongng.veil.security.SecurityAuditLogger;
@@ -45,6 +47,12 @@ class AuthHttpTests {
 
 	@MockitoBean
 	AuthLimits limits;
+
+	@MockitoBean
+	EmailVerificationService verification;
+
+	@MockitoBean
+	MailService mailService;
 
 	@MockitoBean
 	RateLimiter rateLimiter;

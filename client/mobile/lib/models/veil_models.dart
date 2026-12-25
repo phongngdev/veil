@@ -4,19 +4,128 @@ class UserProfile {
     required this.username,
     required this.displayName,
     required this.hasAvatar,
+    this.email,
+    this.emailVerified = false,
+    this.securityAlertsEnabled = true,
+    this.bio,
+    this.statusText,
+    this.hasBanner = false,
+    this.createdAt,
   });
 
   final String id;
   final String username;
   final String displayName;
   final bool hasAvatar;
+  final String? email;
+  final bool emailVerified;
+  final bool securityAlertsEnabled;
+  final String? bio;
+  final String? statusText;
+  final bool hasBanner;
+  final String? createdAt;
 
   factory UserProfile.fromJson(Map<String, dynamic> json) => UserProfile(
     id: json['id'] as String,
     username: json['username'] as String,
     displayName: json['displayName'] as String? ?? json['username'] as String,
     hasAvatar: json['hasAvatar'] as bool? ?? false,
+    email: json['email'] as String?,
+    emailVerified: json['emailVerified'] as bool? ?? false,
+    securityAlertsEnabled: json['securityAlertsEnabled'] as bool? ?? true,
+    bio: json['bio'] as String?,
+    statusText: json['statusText'] as String?,
+    hasBanner: json['hasBanner'] as bool? ?? false,
+    createdAt: json['createdAt'] as String?,
   );
+}
+
+class MutualGroupSummary {
+  const MutualGroupSummary({
+    required this.id,
+    required this.title,
+    required this.memberCount,
+  });
+
+  final String id;
+  final String title;
+  final int memberCount;
+
+  factory MutualGroupSummary.fromJson(Map<String, dynamic> json) =>
+      MutualGroupSummary(
+        id: json['id'] as String,
+        title: json['title'] as String? ?? 'Group',
+        memberCount: (json['memberCount'] as num?)?.toInt() ?? 0,
+      );
+}
+
+class PublicUserProfile {
+  const PublicUserProfile({
+    required this.id,
+    required this.username,
+    required this.displayName,
+    this.bio,
+    this.statusText,
+    required this.hasAvatar,
+    required this.hasBanner,
+    this.createdAt,
+    required this.self,
+    required this.relationship,
+    this.requestId,
+    this.friendsSince,
+    this.online = false,
+    this.presenceStatus = 'offline',
+    this.mutualFriends = const [],
+    this.mutualFriendCount = 0,
+    this.mutualGroups = const [],
+    this.mutualGroupCount = 0,
+  });
+
+  final String id;
+  final String username;
+  final String displayName;
+  final String? bio;
+  final String? statusText;
+  final bool hasAvatar;
+  final bool hasBanner;
+  final String? createdAt;
+  final bool self;
+  final String relationship;
+  final String? requestId;
+  final String? friendsSince;
+  final bool online;
+  final String presenceStatus;
+  final List<UserSummary> mutualFriends;
+  final int mutualFriendCount;
+  final List<MutualGroupSummary> mutualGroups;
+  final int mutualGroupCount;
+
+  factory PublicUserProfile.fromJson(Map<String, dynamic> json) =>
+      PublicUserProfile(
+        id: json['id'] as String,
+        username: json['username'] as String,
+        displayName:
+            json['displayName'] as String? ?? json['username'] as String,
+        bio: json['bio'] as String?,
+        statusText: json['statusText'] as String?,
+        hasAvatar: json['hasAvatar'] as bool? ?? false,
+        hasBanner: json['hasBanner'] as bool? ?? false,
+        createdAt: json['createdAt'] as String?,
+        self: json['self'] as bool? ?? false,
+        relationship: json['relationship'] as String? ?? 'none',
+        requestId: json['requestId'] as String?,
+        friendsSince: json['friendsSince'] as String?,
+        online: json['online'] as bool? ?? false,
+        presenceStatus: json['presenceStatus'] as String? ?? 'offline',
+        mutualFriends: (json['mutualFriends'] as List<dynamic>? ?? [])
+            .map((e) => UserSummary.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        mutualFriendCount: (json['mutualFriendCount'] as num?)?.toInt() ?? 0,
+        mutualGroups: (json['mutualGroups'] as List<dynamic>? ?? [])
+            .map((e) => MutualGroupSummary.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        mutualGroupCount: (json['mutualGroupCount'] as num?)?.toInt() ?? 0,
+      );
 }
 
 class UserSummary {

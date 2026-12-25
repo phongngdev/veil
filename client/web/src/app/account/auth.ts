@@ -30,6 +30,7 @@ export function accountDestination(returnUrl: string | null): string {
     returnUrl === '/sessions' ||
     returnUrl === '/chats' ||
     returnUrl === '/groups' ||
+    /^\/users\/[a-z0-9_]{3,32}$/i.test(returnUrl) ||
     /^\/(chats|groups)\/[0-9a-f-]+$/i.test(returnUrl) ||
     /^\/invite\/[A-Za-z0-9_-]+$/.test(returnUrl)
   ) {

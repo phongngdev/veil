@@ -1,6 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { accountError } from '../account/account-api';
 import { ChatStore } from '../chat/chat-store';
 import { I18nService } from '../core/i18n/i18n';
@@ -11,7 +11,7 @@ import { SocialStore } from './social-store';
 type FriendsTab = 'friends' | 'requests' | 'search' | 'blocked';
 
 @Component({
-  imports: [DatePipe, UserAvatar],
+  imports: [DatePipe, RouterLink, UserAvatar],
   template: `
     <div class="mx-auto flex h-full w-full max-w-4xl flex-col gap-5 px-4 py-6 sm:px-6">
       <header class="flex flex-wrap items-center justify-between gap-3">
@@ -89,7 +89,10 @@ type FriendsTab = 'friends' | 'requests' | 'search' | 'blocked';
           <section aria-label="Friends list" class="veil-enter flex flex-col gap-3">
             @for (friend of sortedFriends(); track friend.id) {
               <article class="m3-surface-card flex flex-wrap items-center justify-between gap-3">
-                <div class="flex min-w-0 items-center gap-3">
+                <a
+                  [routerLink]="['/users', friend.username]"
+                  class="flex min-w-0 items-center gap-3 text-on-surface no-underline hover:opacity-85"
+                >
                   <app-user-avatar
                     [userId]="friend.id"
                     [name]="friend.displayName"
@@ -105,7 +108,7 @@ type FriendsTab = 'friends' | 'requests' | 'search' | 'blocked';
                       {{ statusLabel(friend.presenceStatus, friend.online) }}
                     </p>
                   </div>
-                </div>
+                </a>
                 <div class="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
@@ -151,7 +154,10 @@ type FriendsTab = 'friends' | 'requests' | 'search' | 'blocked';
               </h2>
               @for (req of store.incomingRequests(); track req.id) {
                 <article class="m3-surface-card flex flex-col gap-3">
-                  <div class="flex items-center gap-3">
+                  <a
+                    [routerLink]="['/users', req.peer.username]"
+                    class="flex items-center gap-3 text-on-surface no-underline hover:opacity-85"
+                  >
                     <app-user-avatar
                       [userId]="req.peer.id"
                       [name]="req.peer.displayName"
@@ -163,7 +169,7 @@ type FriendsTab = 'friends' | 'requests' | 'search' | 'blocked';
                         &#64;{{ req.peer.username }} · {{ req.createdAt | date: 'mediumDate' }}
                       </p>
                     </div>
-                  </div>
+                  </a>
                   <div class="flex flex-wrap gap-2">
                     <button
                       type="button"
@@ -196,7 +202,10 @@ type FriendsTab = 'friends' | 'requests' | 'search' | 'blocked';
               </h2>
               @for (req of store.outgoingRequests(); track req.id) {
                 <article class="m3-surface-card flex items-center justify-between gap-3">
-                  <div class="flex min-w-0 items-center gap-3">
+                  <a
+                    [routerLink]="['/users', req.peer.username]"
+                    class="flex min-w-0 items-center gap-3 text-on-surface no-underline hover:opacity-85"
+                  >
                     <app-user-avatar
                       [userId]="req.peer.id"
                       [name]="req.peer.displayName"
@@ -208,7 +217,7 @@ type FriendsTab = 'friends' | 'requests' | 'search' | 'blocked';
                         &#64;{{ req.peer.username }}
                       </p>
                     </div>
-                  </div>
+                  </a>
                   <button
                     type="button"
                     class="m3-btn-outlined"
@@ -247,7 +256,10 @@ type FriendsTab = 'friends' | 'requests' | 'search' | 'blocked';
 
             @for (user of searchResults(); track user.id) {
               <article class="m3-surface-card flex flex-wrap items-center justify-between gap-3">
-                <div class="flex min-w-0 items-center gap-3">
+                <a
+                  [routerLink]="['/users', user.username]"
+                  class="flex min-w-0 items-center gap-3 text-on-surface no-underline hover:opacity-85"
+                >
                   <app-user-avatar
                     [userId]="user.id"
                     [name]="user.displayName"
@@ -257,7 +269,7 @@ type FriendsTab = 'friends' | 'requests' | 'search' | 'blocked';
                     <p class="truncate font-semibold">{{ user.displayName }}</p>
                     <p class="truncate text-sm text-on-surface-variant">&#64;{{ user.username }}</p>
                   </div>
-                </div>
+                </a>
                 <div class="flex flex-wrap gap-2">
                   @switch (user.relationship) {
                     @case ('friends') {

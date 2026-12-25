@@ -204,34 +204,39 @@ import { JoinGroupDialog } from './join-group-dialog';
                 <span class="material-symbols-rounded" aria-hidden="true">arrow_back</span>
               </a>
               @if (conv.kind === 'direct' && conv.peer) {
-                <app-user-avatar
-                  [userId]="conv.peer.id"
-                  [name]="conv.peer.displayName"
-                  [hasAvatar]="conv.peer.hasAvatar"
-                  [showPresence]="conv.canSend"
-                  [online]="conv.peer.online"
-                  [presenceStatus]="conv.peer.presenceStatus ?? null"
-                />
-                <div class="min-w-0">
-                  <h2 class="truncate text-base font-semibold">{{ conv.peer.displayName }}</h2>
-                  <p class="truncate text-xs text-on-surface-variant">
-                    &#64;{{ conv.peer.username }} ·
-                    @if (!conv.canSend) {
-                      {{ i18n.t('chat.readOnly') }}
-                    } @else if (chat.activePeerTyping()) {
-                      <span class="inline-flex items-center gap-1.5 text-primary">
-                        <span>{{ i18n.t('chat.typing') }}</span>
-                        <span class="veil-typing-dots" aria-hidden="true">
-                          <span></span>
-                          <span></span>
-                          <span></span>
+                <a
+                  [routerLink]="['/users', conv.peer.username]"
+                  class="flex min-w-0 items-center gap-3 text-on-surface no-underline hover:opacity-85"
+                >
+                  <app-user-avatar
+                    [userId]="conv.peer.id"
+                    [name]="conv.peer.displayName"
+                    [hasAvatar]="conv.peer.hasAvatar"
+                    [showPresence]="conv.canSend"
+                    [online]="conv.peer.online"
+                    [presenceStatus]="conv.peer.presenceStatus ?? null"
+                  />
+                  <div class="min-w-0">
+                    <h2 class="truncate text-base font-semibold">{{ conv.peer.displayName }}</h2>
+                    <p class="truncate text-xs text-on-surface-variant">
+                      &#64;{{ conv.peer.username }} ·
+                      @if (!conv.canSend) {
+                        {{ i18n.t('chat.readOnly') }}
+                      } @else if (chat.activePeerTyping()) {
+                        <span class="inline-flex items-center gap-1.5 text-primary">
+                          <span>{{ i18n.t('chat.typing') }}</span>
+                          <span class="veil-typing-dots" aria-hidden="true">
+                            <span></span>
+                            <span></span>
+                            <span></span>
+                          </span>
                         </span>
-                      </span>
-                    } @else {
-                      {{ peerStatusLabel(conv.peer.presenceStatus, conv.peer.online) }}
-                    }
-                  </p>
-                </div>
+                      } @else {
+                        {{ peerStatusLabel(conv.peer.presenceStatus, conv.peer.online) }}
+                      }
+                    </p>
+                  </div>
+                </a>
               } @else {
                 <div
                   class="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary-container text-on-primary-container"

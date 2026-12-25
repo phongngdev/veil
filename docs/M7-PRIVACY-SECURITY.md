@@ -93,10 +93,44 @@ See [M7 E2EE evaluation](M7-E2EE-EVALUATION.md) for protocol rationale, threat m
 
 Encrypted messages use `encryptionVersion = 1`, `body = ""`, `ciphertext` (`Base64(cipherBytes || 16-byte GCM tag)`), 12-byte Base64 `nonce`, `senderKeyId`, and `recipientKeyId`. Deleting an encrypted message clears `ciphertext`, `nonce`, and key references from PostgreSQL.
 
-## 7. Manual Verification Checklist
+## 7. Email Verification, Password Reset & Security Alerts (Gmail SMTP)
+
+Flyway migration `V9__email_and_security_alerts.sql` adds optional `email`, `email_verified_at`, and `security_alerts_enabled` (default `true`) columns to `users`, plus `email_verification_codes` storing SHA-256 hashes of 6-digit OTP codes with a 10-minute TTL and 5-attempt lockout.
+
+### Configuration (`server/.env`)
+
+Copy `server/.env.example` to `server/.env` (gitignored) and fill in a Google App Password (requires 2-Step Verification):
+
+```properties
+VEIL_MAIL_ENABLED=true
+SPRING_MAIL_HOST=smtp.gmail.com
+SPRING_MAIL_PORT=587
+SPRING_MAIL_USERNAME=yourname@gmail.com
+SPRING_MAIL_PASSWORD=<16-char-app-password>
+VEIL_MAIL_FROM="Veil <yourname@gmail.com>"
+```
+
+When `VEIL_MAIL_ENABLED=false` (the default), `SmtpMailTransport` logs emails to the console for local development. Surrounding quotes in `.env` values are stripped automatically before sending.
+
+### HTTP contract additions
+
+| Method and path | Request and result |
+| --- | --- |
+| `POST /api/v1/auth/register` | Accepts optional `email`; if provided, sends a 6-digit verification OTP asynchronously. |
+| `GET /api/v1/users/me` | Also returns `email`, `emailVerified`, and `securityAlertsEnabled`. |
+| `PUT /api/v1/users/me/email` | JSON `{ "email": "..." }`. Rate-limited (`5/min/user`). Resets verification and sends OTP. Returns updated profile. |
+| `DELETE /api/v1/users/me/email` | Clears email and verification status. Returns updated profile. |
+| `POST /api/v1/users/me/email/resend` | Rate-limited (`5/min/user`). Re-issues and sends OTP when unverified. Returns `204`. |
+| `POST /api/v1/users/me/email/verify` | JSON `{ "code": "123456" }`. Rate-limited (`10/min/user`). Verifies OTP and marks `email_verified_at`. Returns updated profile. |
+| `PATCH /api/v1/users/me/email/alerts` | JSON `{ "enabled": true \| false }`. Toggles new-device and password-change alert emails. Returns updated profile. |
+| `POST /api/v1/auth/password/forgot` | Public. JSON `{ "email": "..." }`. Rate-limited by IP (`10/min`) and email (`5/min`). Always returns `204`; sends OTP only for verified emails. |
+| `POST /api/v1/auth/password/reset` | Public. JSON `{ "email": "...", "code": "123456", "newPassword": "..." }`. Validates password before consuming OTP, updates password hash, revokes all active sessions, and sends a confirmation alert if enabled. Returns `204`. |
+
+## 8. Manual Verification Checklist
 
 1. Start `vdev`, sign in on Web and Mobile/second browser profile, open **Settings → Sessions**, and verify device name, platform badge, IP address, and last active timestamp appear.
 2. Click **Sign out all other devices** and confirm the second client disconnects with `4001` and returns to sign-in.
 3. Change your password in Settings; confirm wrong current password is rejected, valid change revokes other sessions, old password fails sign-in, and new password works.
 4. Test `avatarVisibility`, `showTypingIndicators`, `callPermission`, and `groupInvitePermission` between two accounts.
 5. Rapidly spam search or typing events to verify `429` / WS `rate_limited` feedback.
+6. With `server/.env` configured, add your email in **Settings → Profile** (or during registration), verify with the 6-digit OTP received via Gmail, sign in from a new browser/device to confirm the sign-in alert email, and test **Forgot password?** on `/login`.

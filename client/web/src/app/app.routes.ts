@@ -14,6 +14,11 @@ export const routes: Routes = [
     loadComponent: () => import('./account/credentials-page').then((m) => m.CredentialsPage),
   },
   {
+    path: 'forgot-password',
+    title: 'Reset password | Veil',
+    loadComponent: () => import('./account/forgot-password-page').then((m) => m.ForgotPasswordPage),
+  },
+  {
     path: 'chats',
     title: 'Chats | Veil',
     canActivate: [accountGuard],
@@ -58,6 +63,12 @@ export const routes: Routes = [
     title: 'Settings | Veil',
     canActivate: [accountGuard],
     loadComponent: () => import('./account/settings-page').then((m) => m.SettingsPage),
+  },
+  {
+    path: 'users/:username',
+    title: 'Profile | Veil',
+    canActivate: [accountGuard],
+    loadComponent: () => import('./account/user-profile-page').then((m) => m.UserProfilePage),
   },
   {
     path: 'profile',

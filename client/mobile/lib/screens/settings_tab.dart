@@ -5,6 +5,7 @@ import '../core/veil_l10n.dart';
 import '../core/veil_theme.dart';
 import '../state/veil_controller.dart';
 import '../widgets/veil_avatar.dart';
+import 'user_profile_screen.dart';
 
 class SettingsTab extends StatefulWidget {
   const SettingsTab({super.key, required this.controller});
@@ -70,28 +71,144 @@ class _SettingsTabState extends State<SettingsTab> {
     nextCtrl.dispose();
   }
 
+  Future<void> _manageEmail(VeilStrings s) async {
+    final profile = widget.controller.profile;
+    if (profile == null) return;
+    final emailCtrl = TextEditingController(text: profile.email ?? '');
+    final action = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(s.emailAndAlerts),
+        content: TextField(
+          controller: emailCtrl,
+          keyboardType: TextInputType.emailAddress,
+          autocorrect: false,
+          decoration: InputDecoration(
+            labelText: s.email,
+            helperText: s.emailHelper,
+          ),
+        ),
+        actions: [
+          if (profile.email != null)
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, 'remove'),
+              child: Text(
+                s.removeEmail,
+                style: TextStyle(color: Theme.of(ctx).colorScheme.error),
+              ),
+            ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(s.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, 'save'),
+            child: Text(s.save),
+          ),
+        ],
+      ),
+    );
+    if (mounted && action != null) {
+      final messenger = ScaffoldMessenger.of(context);
+      try {
+        if (action == 'remove') {
+          await widget.controller.removeEmail();
+          messenger.showSnackBar(SnackBar(content: Text(s.emailRemoved)));
+        } else if (action == 'save' && emailCtrl.text.trim().isNotEmpty) {
+          await widget.controller.setEmail(emailCtrl.text.trim());
+          messenger.showSnackBar(SnackBar(content: Text(s.emailUpdated)));
+        }
+      } catch (e) {
+        messenger.showSnackBar(SnackBar(content: Text('$e')));
+      }
+    }
+    emailCtrl.dispose();
+  }
+
+  Future<void> _verifyEmail(VeilStrings s) async {
+    final codeCtrl = TextEditingController();
+    final action = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(s.verify),
+        content: TextField(
+          controller: codeCtrl,
+          keyboardType: TextInputType.number,
+          maxLength: 6,
+          decoration: InputDecoration(labelText: s.otpCode),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, 'resend'),
+            child: Text(s.resendCode),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(s.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, 'verify'),
+            child: Text(s.verify),
+          ),
+        ],
+      ),
+    );
+    if (mounted && action != null) {
+      final messenger = ScaffoldMessenger.of(context);
+      try {
+        if (action == 'resend') {
+          await widget.controller.resendEmailCode();
+          messenger.showSnackBar(SnackBar(content: Text(s.codeResent)));
+        } else if (action == 'verify') {
+          await widget.controller.verifyEmail(codeCtrl.text.trim());
+          messenger.showSnackBar(SnackBar(content: Text(s.emailVerifiedMsg)));
+        }
+      } catch (e) {
+        messenger.showSnackBar(SnackBar(content: Text('$e')));
+      }
+    }
+    codeCtrl.dispose();
+  }
+
   Future<void> _editProfile(VeilStrings s) async {
     final profile = widget.controller.profile;
     if (profile == null) return;
     final nameCtrl = TextEditingController(text: profile.displayName);
     final userCtrl = TextEditingController(text: profile.username);
+    final statusCtrl = TextEditingController(text: profile.statusText ?? '');
+    final bioCtrl = TextEditingController(text: profile.bio ?? '');
     final save = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(s.editProfile),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: nameCtrl,
-              decoration: InputDecoration(labelText: s.displayName),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: userCtrl,
-              decoration: InputDecoration(labelText: s.username),
-            ),
-          ],
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: nameCtrl,
+                decoration: InputDecoration(labelText: s.displayName),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: userCtrl,
+                decoration: InputDecoration(labelText: s.username),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: statusCtrl,
+                maxLength: 80,
+                decoration: InputDecoration(labelText: s.customStatus),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: bioCtrl,
+                maxLength: 240,
+                maxLines: 3,
+                decoration: InputDecoration(labelText: s.bio),
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(
@@ -110,12 +227,34 @@ class _SettingsTabState extends State<SettingsTab> {
         await widget.controller.updateProfile(
           displayName: nameCtrl.text.trim(),
           username: userCtrl.text.trim(),
+          statusText: statusCtrl.text,
+          bio: bioCtrl.text,
         );
       } catch (e) {
         if (!mounted) return;
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(e.toString())));
       }
+    }
+    nameCtrl.dispose();
+    userCtrl.dispose();
+    statusCtrl.dispose();
+    bioCtrl.dispose();
+  }
+
+  Future<void> _uploadBanner() async {
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.image,
+      allowMultiple: false,
+    );
+    final file = result?.files.singleOrNull;
+    if (file?.path == null) return;
+    try {
+      await widget.controller.uploadBanner(file!.path!, file.name);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.toString())));
     }
   }
 
@@ -134,6 +273,35 @@ class _SettingsTabState extends State<SettingsTab> {
                 await _uploadAvatar();
               },
             ),
+            ListTile(
+              leading: const Icon(Icons.wallpaper_outlined),
+              title: Text(s.uploadBanner),
+              onTap: () async {
+                Navigator.pop(ctx);
+                await _uploadBanner();
+              },
+            ),
+            if (widget.controller.profile?.hasBanner == true)
+              ListTile(
+                leading: Icon(
+                  Icons.hide_image_outlined,
+                  color: Theme.of(context).colorScheme.error,
+                ),
+                title: Text(
+                  s.removeBanner,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  try {
+                    await widget.controller.deleteBanner();
+                  } catch (e) {
+                    if (!mounted) return;
+                    ScaffoldMessenger.of(context)
+                        .showSnackBar(SnackBar(content: Text(e.toString())));
+                  }
+                },
+              ),
             if (hasAvatar)
               ListTile(
                 leading: Icon(
@@ -209,9 +377,21 @@ class _SettingsTabState extends State<SettingsTab> {
         children: [
           if (profile != null)
             Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Row(
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => UserProfileScreen(
+                      controller: c,
+                      username: profile.username,
+                      onEditSelf: () => _editProfile(s),
+                    ),
+                  ),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
                   children: [
                     GestureDetector(
                       onTap: () => _showAvatarOptions(s, profile.hasAvatar),
@@ -284,8 +464,57 @@ class _SettingsTabState extends State<SettingsTab> {
                     ),
                   ],
                 ),
+                ),
               ),
             ),
+          if (profile != null) ...[
+            _sectionLabel(s.emailAndAlerts, scheme),
+            Card(
+              child: Column(
+                children: [
+                  ListTile(
+                    leading: const Icon(Icons.mail_outline_rounded),
+                    title: Text(profile.email ?? s.notSet),
+                    subtitle: Text(
+                      profile.email == null
+                          ? s.emailHelper
+                          : (profile.emailVerified ? s.verified : s.unverified),
+                    ),
+                    trailing: TextButton(
+                      onPressed: () => _manageEmail(s),
+                      child: Text(profile.email == null ? s.setEmail : s.edit),
+                    ),
+                  ),
+                  if (profile.email != null && !profile.emailVerified) ...[
+                    const Divider(indent: 16, endIndent: 16),
+                    ListTile(
+                      leading: const Icon(Icons.verified_user_outlined),
+                      title: Text(s.verify),
+                      subtitle: Text(s.otpCode),
+                      trailing: FilledButton.tonal(
+                        onPressed: () => _verifyEmail(s),
+                        child: Text(s.verify),
+                      ),
+                    ),
+                  ],
+                  const Divider(indent: 16, endIndent: 16),
+                  SwitchListTile(
+                    title: Text(s.securityAlerts),
+                    subtitle: Text(s.securityAlertsHint),
+                    value: profile.securityAlertsEnabled,
+                    onChanged: (val) async {
+                      final messenger = ScaffoldMessenger.of(context);
+                      try {
+                        await c.setSecurityAlerts(val);
+                      } catch (e) {
+                        messenger.showSnackBar(SnackBar(content: Text('$e')));
+                      }
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ],
           _sectionLabel(s.appearance, scheme),
           Card(
             child: Padding(
