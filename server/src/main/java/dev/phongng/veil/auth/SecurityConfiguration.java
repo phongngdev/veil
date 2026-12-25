@@ -70,6 +70,7 @@ class SecurityConfiguration {
 				.authorizeHttpRequests(config -> config
 						.requestMatchers(HttpMethod.GET, "/api/v1/auth/web/csrf", "/api/v1/ws").permitAll()
 						.requestMatchers(HttpMethod.POST, "/api/v1/auth/register",
+								"/api/v1/auth/password/forgot", "/api/v1/auth/password/reset",
 								"/api/v1/auth/web/login", "/api/v1/auth/web/refresh", "/api/v1/auth/web/logout",
 								"/api/v1/auth/native/login", "/api/v1/auth/native/refresh", "/api/v1/auth/native/logout").permitAll()
 						.anyRequest().authenticated())

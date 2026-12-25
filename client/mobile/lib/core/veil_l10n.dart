@@ -176,6 +176,25 @@ class VeilStrings {
   String get uploadPhoto => isVi ? 'Tải ảnh đại diện' : 'Upload photo';
   String get removePhoto => isVi ? 'Xóa ảnh đại diện' : 'Remove photo';
   String get editProfile => isVi ? 'Sửa hồ sơ' : 'Edit profile';
+  String get viewProfile => isVi ? 'Xem trang hồ sơ' : 'View profile';
+  String get bio => isVi ? 'Giới thiệu (Bio)' : 'Bio';
+  String get customStatus => isVi ? 'Trạng thái tùy chỉnh' : 'Custom status';
+  String get bannerImage => isVi ? 'Ảnh bìa' : 'Banner image';
+  String get uploadBanner => isVi ? 'Tải ảnh bìa lên' : 'Upload banner';
+  String get removeBanner => isVi ? 'Xóa ảnh bìa' : 'Remove banner';
+  String get about => isVi ? 'Giới thiệu' : 'About';
+  String get memberSince => isVi ? 'Tham gia từ' : 'Member since';
+  String get friendsSince => isVi ? 'Là bạn bè từ' : 'Friends since';
+  String get mutualFriends => isVi ? 'Bạn chung' : 'Mutual friends';
+  String get mutualGroups => isVi ? 'Nhóm chung' : 'Mutual groups';
+  String get noMutualFriends =>
+      isVi ? 'Chưa có bạn chung.' : 'No mutual friends yet.';
+  String get noMutualGroups =>
+      isVi ? 'Chưa có nhóm chung.' : 'No mutual groups yet.';
+  String get profileUnavailable =>
+      isVi ? 'Không thể xem hồ sơ này.' : 'This profile is unavailable.';
+  String get addFriend => isVi ? 'Kết bạn' : 'Add friend';
+  String get cancelRequest => isVi ? 'Hủy lời mời' : 'Cancel request';
   String get notifications => isVi ? 'Thông báo' : 'Notifications';
   String get notifMessages =>
       isVi ? 'Thông báo tin nhắn' : 'Message notifications';
@@ -217,6 +236,43 @@ class VeilStrings {
   String get passwordUpdated => isVi
       ? 'Đã đổi mật khẩu và đăng xuất các thiết bị khác.'
       : 'Password updated and other devices signed out.';
+  String get email => isVi ? 'Email' : 'Email';
+  String get emailOptional => isVi ? 'Email (tùy chọn)' : 'Email (optional)';
+  String get emailHelper => isVi
+      ? 'Tùy chọn. Dùng để xác thực, khôi phục mật khẩu và cảnh báo.'
+      : 'Optional. For verification, password recovery, and alerts.';
+  String get forgotPassword => isVi ? 'Quên mật khẩu?' : 'Forgot password?';
+  String get resetPassword => isVi ? 'Đặt lại mật khẩu' : 'Reset password';
+  String get sendResetCode => isVi ? 'Gửi mã đặt lại' : 'Send reset code';
+  String get resetCodeSent => isVi
+      ? 'Nếu có tài khoản đã xác thực khớp email đó, mã 6 số đã được gửi.'
+      : 'If a verified account matches that email, a 6-digit code has been sent.';
+  String get otpCode => isVi ? 'Mã xác thực 6 số' : '6-digit code';
+  String get resendCode => isVi ? 'Gửi lại mã' : 'Resend code';
+  String get verify => isVi ? 'Xác thực' : 'Verify';
+  String get emailAndAlerts =>
+      isVi ? 'Email & cảnh báo bảo mật' : 'Email & security alerts';
+  String get verified => isVi ? 'Đã xác thực' : 'Verified';
+  String get unverified => isVi ? 'Chưa xác thực' : 'Unverified';
+  String get notSet => isVi ? 'Chưa thiết lập' : 'Not set';
+  String get setEmail => isVi ? 'Lưu email' : 'Save email';
+  String get removeEmail => isVi ? 'Gỡ email' : 'Remove email';
+  String get emailUpdated => isVi
+      ? 'Đã lưu email. Nhập mã 6 số đã gửi tới hộp thư của bạn.'
+      : 'Email saved. Enter the 6-digit code sent to your inbox.';
+  String get emailRemoved => isVi ? 'Đã gỡ email.' : 'Email removed.';
+  String get emailVerifiedMsg =>
+      isVi ? 'Đã xác thực email.' : 'Email verified.';
+  String get codeResent =>
+      isVi ? 'Đã gửi lại mã xác thực.' : 'Verification code sent.';
+  String get securityAlerts =>
+      isVi ? 'Email cảnh báo bảo mật' : 'Security alert emails';
+  String get securityAlertsHint => isVi
+      ? 'Thông báo khi đăng nhập thiết bị mới hoặc đổi mật khẩu.'
+      : 'Alert on new-device sign-ins and password changes.';
+  String get passwordResetSuccess => isVi
+      ? 'Đã đặt lại mật khẩu. Hãy đăng nhập lại.'
+      : 'Password reset. Sign in with your new password.';
   String get signOut => isVi ? 'Đăng xuất' : 'Sign out';
 
   // Calls

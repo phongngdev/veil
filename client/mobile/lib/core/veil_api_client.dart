@@ -126,6 +126,16 @@ class VeilApiClient {
     return version != null ? '$base?v=$version' : base;
   }
 
+  String myBannerUrl({int? version}) {
+    final base = '$_serverUrl/api/v1/users/me/banner';
+    return version != null ? '$base?v=$version' : base;
+  }
+
+  String userBannerUrl(String userId, {int? version}) {
+    final base = '$_serverUrl/api/v1/users/$userId/banner';
+    return version != null ? '$base?v=$version' : base;
+  }
+
   String attachmentUrl(String attachmentId) =>
       '$_serverUrl/api/v1/attachments/$attachmentId?download=false';
 
@@ -185,8 +195,10 @@ class VeilApiClient {
   Future<UserProfile> register(
     String username,
     String password,
-    String displayName,
-  ) async {
+    String displayName, {
+    String? email,
+  }) async {
+    final trimmedEmail = email?.trim();
     final res = await _http.post(
       _uri('/api/v1/auth/register'),
       headers: _headers(jsonBody: true),
@@ -194,6 +206,8 @@ class VeilApiClient {
         'username': username,
         'password': password,
         'displayName': displayName,
+        if (trimmedEmail != null && trimmedEmail.isNotEmpty)
+          'email': trimmedEmail,
       }),
     );
     final data = await _decodeJsonOrThrow(res) as Map<String, dynamic>;
@@ -295,6 +309,93 @@ class VeilApiClient {
     await _decodeJsonOrThrow(res);
   }
 
+  Future<void> forgotPassword(String email) async {
+    final res = await _http.post(
+      _uri('/api/v1/auth/password/forgot'),
+      headers: _headers(jsonBody: true),
+      body: jsonEncode({'email': email.trim()}),
+    );
+    await _decodeJsonOrThrow(res);
+  }
+
+  Future<void> resetPassword(
+    String email,
+    String code,
+    String newPassword,
+  ) async {
+    final res = await _http.post(
+      _uri('/api/v1/auth/password/reset'),
+      headers: _headers(jsonBody: true),
+      body: jsonEncode({
+        'email': email.trim(),
+        'code': code.trim(),
+        'newPassword': newPassword,
+      }),
+    );
+    await _decodeJsonOrThrow(res);
+  }
+
+  Future<UserProfile> setEmail(String email) async {
+    final res = await _sendAuthorized(
+      (token) => _http.put(
+        _uri('/api/v1/users/me/email'),
+        headers: _headers(jsonBody: true, bearer: token),
+        body: jsonEncode({'email': email.trim()}),
+      ),
+    );
+    return UserProfile.fromJson(
+      await _decodeJsonOrThrow(res) as Map<String, dynamic>,
+    );
+  }
+
+  Future<UserProfile> removeEmail() async {
+    final res = await _sendAuthorized(
+      (token) => _http.delete(
+        _uri('/api/v1/users/me/email'),
+        headers: _headers(bearer: token),
+      ),
+    );
+    return UserProfile.fromJson(
+      await _decodeJsonOrThrow(res) as Map<String, dynamic>,
+    );
+  }
+
+  Future<void> resendEmailCode() async {
+    final res = await _sendAuthorized(
+      (token) => _http.post(
+        _uri('/api/v1/users/me/email/resend'),
+        headers: _headers(bearer: token),
+      ),
+    );
+    await _decodeJsonOrThrow(res);
+  }
+
+  Future<UserProfile> verifyEmail(String code) async {
+    final res = await _sendAuthorized(
+      (token) => _http.post(
+        _uri('/api/v1/users/me/email/verify'),
+        headers: _headers(jsonBody: true, bearer: token),
+        body: jsonEncode({'code': code.trim()}),
+      ),
+    );
+    return UserProfile.fromJson(
+      await _decodeJsonOrThrow(res) as Map<String, dynamic>,
+    );
+  }
+
+  Future<UserProfile> setSecurityAlerts(bool enabled) async {
+    final res = await _sendAuthorized(
+      (token) => _http.patch(
+        _uri('/api/v1/users/me/email/alerts'),
+        headers: _headers(jsonBody: true, bearer: token),
+        body: jsonEncode({'enabled': enabled}),
+      ),
+    );
+    return UserProfile.fromJson(
+      await _decodeJsonOrThrow(res) as Map<String, dynamic>,
+    );
+  }
+
   // Profile, Privacy & Notifications
   Future<UserProfile> profile() async {
     final res = await _sendAuthorized(
@@ -308,10 +409,14 @@ class VeilApiClient {
   Future<UserProfile> updateProfile({
     String? username,
     String? displayName,
+    String? bio,
+    String? statusText,
   }) async {
     final body = <String, dynamic>{
       'username': ?username,
       'displayName': ?displayName,
+      'bio': ?bio,
+      'statusText': ?statusText,
     };
     final res = await _sendAuthorized(
       (token) => _http.patch(
@@ -323,6 +428,60 @@ class VeilApiClient {
     return UserProfile.fromJson(
       await _decodeJsonOrThrow(res) as Map<String, dynamic>,
     );
+  }
+
+  Future<PublicUserProfile> getUserProfileByUsername(String username) async {
+    final res = await _sendAuthorized(
+      (token) => _http.get(
+        _uri('/api/v1/users/by-username/$username'),
+        headers: _headers(bearer: token),
+      ),
+    );
+    return PublicUserProfile.fromJson(
+      await _decodeJsonOrThrow(res) as Map<String, dynamic>,
+    );
+  }
+
+  Future<PublicUserProfile> getUserProfile(String userId) async {
+    final res = await _sendAuthorized(
+      (token) => _http.get(
+        _uri('/api/v1/users/$userId/profile'),
+        headers: _headers(bearer: token),
+      ),
+    );
+    return PublicUserProfile.fromJson(
+      await _decodeJsonOrThrow(res) as Map<String, dynamic>,
+    );
+  }
+
+  Future<void> uploadBanner(String filePath, String fileName) async {
+    Future<http.Response> send(String? token) async {
+      final request = http.MultipartRequest(
+        'PUT',
+        _uri('/api/v1/users/me/banner'),
+      );
+      if (token != null) {
+        request.headers['Authorization'] = 'Bearer $token';
+      }
+      request.files.add(
+        await http.MultipartFile.fromPath('file', filePath, filename: fileName),
+      );
+      final streamed = await request.send();
+      return http.Response.fromStream(streamed);
+    }
+
+    final res = await _sendAuthorized(send);
+    await _decodeJsonOrThrow(res);
+  }
+
+  Future<void> deleteBanner() async {
+    final res = await _sendAuthorized(
+      (token) => _http.delete(
+        _uri('/api/v1/users/me/banner'),
+        headers: _headers(bearer: token),
+      ),
+    );
+    await _decodeJsonOrThrow(res);
   }
 
   Future<PrivacyPreferences> privacy() async {

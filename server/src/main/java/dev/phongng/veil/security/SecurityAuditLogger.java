@@ -23,6 +23,22 @@ public class SecurityAuditLogger {
 				userId, sessionId, revokedOthers);
 	}
 
+	public void emailUpdated(UUID userId) {
+		AUDIT.info("event=account.email_updated userId={}", userId);
+	}
+
+	public void emailVerified(UUID userId) {
+		AUDIT.info("event=account.email_verified userId={}", userId);
+	}
+
+	public void passwordResetRequested(UUID userId, String ipAddress) {
+		AUDIT.info("event=auth.password_reset_requested userId={} ip={}", userId, safe(ipAddress));
+	}
+
+	public void passwordResetCompleted(UUID userId, int revokedSessions) {
+		AUDIT.info("event=auth.password_reset_completed userId={} revokedSessions={}", userId, revokedSessions);
+	}
+
 	public void sessionsRevokedOthers(UUID userId, UUID sessionId, int revokedCount) {
 		AUDIT.info("event=auth.sessions_revoked_others userId={} sessionId={} revokedCount={}",
 				userId, sessionId, revokedCount);

@@ -8,6 +8,40 @@ export interface Profile {
   username: string;
   displayName: string;
   hasAvatar: boolean;
+  email?: string | null;
+  emailVerified?: boolean;
+  securityAlertsEnabled?: boolean;
+  bio?: string | null;
+  statusText?: string | null;
+  hasBanner?: boolean;
+  createdAt?: string | null;
+}
+
+export interface MutualGroup {
+  id: string;
+  title: string;
+  memberCount: number;
+}
+
+export interface PublicProfile {
+  id: string;
+  username: string;
+  displayName: string;
+  bio?: string | null;
+  statusText?: string | null;
+  hasAvatar: boolean;
+  hasBanner: boolean;
+  createdAt?: string | null;
+  self: boolean;
+  relationship: 'self' | 'friends' | 'incoming_request' | 'outgoing_request' | 'none';
+  requestId: string | null;
+  friendsSince?: string | null;
+  online: boolean;
+  presenceStatus?: 'online' | 'away' | 'offline';
+  mutualFriends: Array<{ id: string; username: string; displayName: string; hasAvatar: boolean }>;
+  mutualFriendCount: number;
+  mutualGroups: MutualGroup[];
+  mutualGroupCount: number;
 }
 
 export interface Session {
@@ -37,7 +71,7 @@ export class AccountApi {
 
   readonly currentProfile = this.profileState.asReadonly();
 
-  register(body: Credentials & { displayName: string }) {
+  register(body: Credentials & { displayName: string; email?: string }) {
     return firstValueFrom(this.http.post<Profile>('/api/v1/auth/register', body));
   }
 
@@ -47,10 +81,47 @@ export class AccountApi {
     return profile;
   }
 
-  async update(body: Pick<Profile, 'username' | 'displayName'>) {
+  async update(body: {
+    username?: string;
+    displayName?: string;
+    bio?: string;
+    statusText?: string;
+  }) {
     const profile = await firstValueFrom(this.http.patch<Profile>(profileUrl, body));
     this.profileState.set(profile);
     return profile;
+  }
+
+  banner() {
+    return firstValueFrom(this.http.get(profileUrl + '/banner', { responseType: 'blob' }));
+  }
+
+  async uploadBanner(file: File) {
+    await firstValueFrom(this.http.put<void>(profileUrl + '/banner', this.avatarForm(file)));
+    this.profileState.update((current) => (current ? { ...current, hasBanner: true } : current));
+  }
+
+  async removeBanner() {
+    await firstValueFrom(this.http.delete<void>(profileUrl + '/banner'));
+    this.profileState.update((current) => (current ? { ...current, hasBanner: false } : current));
+  }
+
+  userProfileByUsername(username: string) {
+    return firstValueFrom(
+      this.http.get<PublicProfile>(`/api/v1/users/by-username/${encodeURIComponent(username)}`),
+    );
+  }
+
+  userProfile(userId: string) {
+    return firstValueFrom(
+      this.http.get<PublicProfile>(`/api/v1/users/${encodeURIComponent(userId)}/profile`),
+    );
+  }
+
+  userBanner(userId: string) {
+    return firstValueFrom(
+      this.http.get(`/api/v1/users/${encodeURIComponent(userId)}/banner`, { responseType: 'blob' }),
+    );
   }
 
   avatar() {
@@ -92,6 +163,48 @@ export class AccountApi {
   changePassword(currentPassword: string, newPassword: string) {
     return firstValueFrom(
       this.http.post<void>('/api/v1/auth/password', { currentPassword, newPassword }),
+    );
+  }
+
+  async setEmail(email: string) {
+    const profile = await firstValueFrom(this.http.put<Profile>(profileUrl + '/email', { email }));
+    this.profileState.set(profile);
+    return profile;
+  }
+
+  async removeEmail() {
+    const profile = await firstValueFrom(this.http.delete<Profile>(profileUrl + '/email'));
+    this.profileState.set(profile);
+    return profile;
+  }
+
+  resendEmailCode() {
+    return firstValueFrom(this.http.post<void>(profileUrl + '/email/resend', null));
+  }
+
+  async verifyEmail(code: string) {
+    const profile = await firstValueFrom(
+      this.http.post<Profile>(profileUrl + '/email/verify', { code }),
+    );
+    this.profileState.set(profile);
+    return profile;
+  }
+
+  async setSecurityAlerts(enabled: boolean) {
+    const profile = await firstValueFrom(
+      this.http.patch<Profile>(profileUrl + '/email/alerts', { enabled }),
+    );
+    this.profileState.set(profile);
+    return profile;
+  }
+
+  forgotPassword(email: string) {
+    return firstValueFrom(this.http.post<void>('/api/v1/auth/password/forgot', { email }));
+  }
+
+  resetPassword(email: string, code: string, newPassword: string) {
+    return firstValueFrom(
+      this.http.post<void>('/api/v1/auth/password/reset', { email, code, newPassword }),
     );
   }
 }

@@ -5,6 +5,7 @@ import '../models/veil_models.dart';
 import '../state/veil_controller.dart';
 import '../widgets/veil_avatar.dart';
 import 'chat_thread_screen.dart';
+import 'user_profile_screen.dart';
 
 class FriendsTab extends StatefulWidget {
   const FriendsTab({super.key, required this.controller});
@@ -198,7 +199,17 @@ class _FriendsTabState extends State<FriendsTab> {
               ),
               trailing: PopupMenuButton<String>(
                 onSelected: (value) async {
-                  if (value == 'message') {
+                  if (value == 'profile') {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => UserProfileScreen(
+                          controller: c,
+                          username: f.username,
+                        ),
+                      ),
+                    );
+                  } else if (value == 'message') {
                     await _openDirect(f.id);
                   } else if (value == 'remove') {
                     await c.removeFriend(f.id);
@@ -207,12 +218,22 @@ class _FriendsTabState extends State<FriendsTab> {
                   }
                 },
                 itemBuilder: (_) => [
+                  PopupMenuItem(
+                    value: 'profile',
+                    child: Text(s.viewProfile),
+                  ),
                   PopupMenuItem(value: 'message', child: Text(s.messageAction)),
                   PopupMenuItem(value: 'remove', child: Text(s.removeFriend)),
                   PopupMenuItem(value: 'block', child: Text(s.block)),
                 ],
               ),
-              onTap: () => _openDirect(f.id),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) =>
+                      UserProfileScreen(controller: c, username: f.username),
+                ),
+              ),
             ),
           );
         },
@@ -361,6 +382,15 @@ class _FriendsTabState extends State<FriendsTab> {
                     return Card(
                       margin: const EdgeInsets.only(bottom: 8),
                       child: ListTile(
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) => UserProfileScreen(
+                              controller: c,
+                              username: user.username,
+                            ),
+                          ),
+                        ),
                         leading: VeilAvatar(
                           controller: c,
                           userId: user.id,

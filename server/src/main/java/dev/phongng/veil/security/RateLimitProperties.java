@@ -8,6 +8,11 @@ import org.springframework.stereotype.Component;
 public class RateLimitProperties {
 	private boolean failClosed = true;
 	private long passwordChange = 5;
+	private long emailSend = 5;
+	private long emailVerify = 10;
+	private long passwordForgotIp = 10;
+	private long passwordForgotEmail = 5;
+	private long passwordReset = 10;
 	private long userSearch = 30;
 	private long friendRequest = 20;
 	private long attachmentUpload = 20;
@@ -36,6 +41,46 @@ public class RateLimitProperties {
 
 	public void setPasswordChange(long passwordChange) {
 		this.passwordChange = passwordChange;
+	}
+
+	public long getEmailSend() {
+		return emailSend;
+	}
+
+	public void setEmailSend(long emailSend) {
+		this.emailSend = emailSend;
+	}
+
+	public long getEmailVerify() {
+		return emailVerify;
+	}
+
+	public void setEmailVerify(long emailVerify) {
+		this.emailVerify = emailVerify;
+	}
+
+	public long getPasswordForgotIp() {
+		return passwordForgotIp;
+	}
+
+	public void setPasswordForgotIp(long passwordForgotIp) {
+		this.passwordForgotIp = passwordForgotIp;
+	}
+
+	public long getPasswordForgotEmail() {
+		return passwordForgotEmail;
+	}
+
+	public void setPasswordForgotEmail(long passwordForgotEmail) {
+		this.passwordForgotEmail = passwordForgotEmail;
+	}
+
+	public long getPasswordReset() {
+		return passwordReset;
+	}
+
+	public void setPasswordReset(long passwordReset) {
+		this.passwordReset = passwordReset;
 	}
 
 	public long getUserSearch() {

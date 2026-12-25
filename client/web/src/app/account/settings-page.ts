@@ -7,13 +7,14 @@ import { THEME_PALETTES, ThemeMode, ThemePalette, ThemeService } from '../core/t
 import { AvatarVisibility, ContactPermission } from '../social/social-api';
 import { SocialStore } from '../social/social-store';
 import { AccountApi, accountError } from './account-api';
+import { EmailSecurityPanel } from './email-security-panel';
 import { ProfilePage } from './profile-page';
 import { SessionsPage } from './sessions-page';
 
 type SettingsTab = 'profile' | 'privacy' | 'notifications' | 'appearance' | 'sessions';
 
 @Component({
-  imports: [ProfilePage, SessionsPage],
+  imports: [ProfilePage, SessionsPage, EmailSecurityPanel],
   template: `
     <div class="mx-auto flex h-full w-full max-w-3xl flex-col gap-5 px-4 py-6 sm:px-6">
       <header>
@@ -460,7 +461,7 @@ type SettingsTab = 'profile' | 'privacy' | 'notifications' | 'appearance' | 'ses
         }
         @case ('sessions') {
           <div class="veil-enter flex flex-col gap-5">
-            <app-sessions-panel />
+            <app-email-security-panel />
             <section class="m3-card flex flex-col gap-4">
               <div>
                 <h2 class="text-lg font-semibold">{{ i18n.t('settings.passwordTitle') }}</h2>
@@ -513,6 +514,7 @@ type SettingsTab = 'profile' | 'privacy' | 'notifications' | 'appearance' | 'ses
                 </button>
               </form>
             </section>
+            <app-sessions-panel />
           </div>
         }
       }

@@ -16,6 +16,7 @@ class AuthScreen extends StatefulWidget {
 class _AuthScreenState extends State<AuthScreen> {
   final _usernameCtrl = TextEditingController();
   final _displayNameCtrl = TextEditingController();
+  final _emailCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
   late final TextEditingController _serverCtrl;
 
@@ -36,9 +37,147 @@ class _AuthScreenState extends State<AuthScreen> {
   void dispose() {
     _usernameCtrl.dispose();
     _displayNameCtrl.dispose();
+    _emailCtrl.dispose();
     _passwordCtrl.dispose();
     _serverCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _openForgotPassword(VeilStrings s) async {
+    final emailCtrl = TextEditingController();
+    final codeCtrl = TextEditingController();
+    final newPassCtrl = TextEditingController();
+    var step = 0;
+    var dialogBusy = false;
+    String? dialogError;
+    String? dialogInfo;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text(s.resetPassword),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (dialogError != null) ...[
+                Text(
+                  dialogError!,
+                  style: TextStyle(
+                    color: Theme.of(ctx).colorScheme.error,
+                    fontSize: 13,
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
+              if (dialogInfo != null) ...[
+                Text(
+                  dialogInfo!,
+                  style: TextStyle(
+                    color: Theme.of(ctx).colorScheme.primary,
+                    fontSize: 13,
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
+              TextField(
+                controller: emailCtrl,
+                enabled: step == 0 && !dialogBusy,
+                keyboardType: TextInputType.emailAddress,
+                autocorrect: false,
+                decoration: InputDecoration(labelText: s.email),
+              ),
+              if (step == 1) ...[
+                const SizedBox(height: 12),
+                TextField(
+                  controller: codeCtrl,
+                  enabled: !dialogBusy,
+                  keyboardType: TextInputType.number,
+                  maxLength: 6,
+                  decoration: InputDecoration(labelText: s.otpCode),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: newPassCtrl,
+                  enabled: !dialogBusy,
+                  obscureText: true,
+                  decoration: InputDecoration(
+                    labelText: s.newPassword,
+                    helperText: s.passwordHint,
+                  ),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: dialogBusy ? null : () => Navigator.pop(ctx),
+              child: Text(s.cancel),
+            ),
+            if (step == 0)
+              FilledButton(
+                onPressed: dialogBusy
+                    ? null
+                    : () async {
+                        final email = emailCtrl.text.trim();
+                        if (email.isEmpty) return;
+                        setDialogState(() {
+                          dialogBusy = true;
+                          dialogError = null;
+                        });
+                        try {
+                          final serverUrl = _serverCtrl.text.trim();
+                          if (serverUrl.isNotEmpty) {
+                            await widget.controller.setServerUrl(serverUrl);
+                          }
+                          await widget.controller.forgotPassword(email);
+                          setDialogState(() {
+                            step = 1;
+                            dialogInfo = s.resetCodeSent;
+                          });
+                        } catch (e) {
+                          setDialogState(() => dialogError = e.toString());
+                        } finally {
+                          setDialogState(() => dialogBusy = false);
+                        }
+                      },
+                child: Text(s.sendResetCode),
+              )
+            else
+              FilledButton(
+                onPressed: dialogBusy
+                    ? null
+                    : () async {
+                        setDialogState(() {
+                          dialogBusy = true;
+                          dialogError = null;
+                        });
+                        try {
+                          await widget.controller.resetPassword(
+                            emailCtrl.text.trim(),
+                            codeCtrl.text.trim(),
+                            newPassCtrl.text,
+                          );
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          if (mounted) {
+                            setState(() => _info = s.passwordResetSuccess);
+                          }
+                        } catch (e) {
+                          setDialogState(() => dialogError = e.toString());
+                        } finally {
+                          setDialogState(() => dialogBusy = false);
+                        }
+                      },
+                child: Text(s.resetPassword),
+              ),
+          ],
+        ),
+      ),
+    );
+    emailCtrl.dispose();
+    codeCtrl.dispose();
+    newPassCtrl.dispose();
   }
 
   Future<void> _submit() async {
@@ -58,7 +197,13 @@ class _AuthScreenState extends State<AuthScreen> {
       final password = _passwordCtrl.text;
       if (_isRegister) {
         final displayName = _displayNameCtrl.text.trim();
-        await widget.controller.register(username, password, displayName);
+        final email = _emailCtrl.text.trim();
+        await widget.controller.register(
+          username,
+          password,
+          displayName,
+          email: email.isEmpty ? null : email,
+        );
         if (!mounted) return;
         setState(() {
           _isRegister = false;
@@ -219,6 +364,20 @@ class _AuthScreenState extends State<AuthScreen> {
                                 ),
                               ),
                             ),
+                            if (_isRegister) ...[
+                              const SizedBox(height: 12),
+                              TextField(
+                                controller: _emailCtrl,
+                                autocorrect: false,
+                                keyboardType: TextInputType.emailAddress,
+                                textInputAction: TextInputAction.next,
+                                decoration: InputDecoration(
+                                  labelText: s.emailOptional,
+                                  helperText: s.emailHelper,
+                                  prefixIcon: const Icon(Icons.mail_outline_rounded),
+                                ),
+                              ),
+                            ],
                             const SizedBox(height: 12),
                             TextField(
                               controller: _passwordCtrl,
@@ -315,6 +474,11 @@ class _AuthScreenState extends State<AuthScreen> {
                         _isRegister ? s.backToSignIn : s.switchToRegister,
                       ),
                     ),
+                    if (!_isRegister)
+                      TextButton(
+                        onPressed: _busy ? null : () => _openForgotPassword(s),
+                        child: Text(s.forgotPassword),
+                      ),
                   ],
                 ),
               ),

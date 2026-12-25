@@ -2,6 +2,9 @@ spring:
   application:
     name: server
 
+  config:
+    import: optional:file:.env[.properties]
+
   autoconfigure:
     exclude: org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
 
@@ -18,6 +21,22 @@ spring:
     hibernate:
       ddl-auto: validate
 
+  mail:
+    host: ${SPRING_MAIL_HOST:smtp.gmail.com}
+    port: ${SPRING_MAIL_PORT:587}
+    username: ${SPRING_MAIL_USERNAME:}
+    password: ${SPRING_MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+            required: true
+          connectiontimeout: 5000
+          timeout: 5000
+          writetimeout: 5000
+
   mvc:
     problemdetails:
       enabled: true
@@ -28,6 +47,11 @@ spring:
       max-request-size: 26MB
 
 veil:
+  mail:
+    enabled: ${VEIL_MAIL_ENABLED:false}
+    from: ${VEIL_MAIL_FROM:}
+    otp-ttl: ${VEIL_MAIL_OTP_TTL:PT10M}
+    max-otp-attempts: ${VEIL_MAIL_MAX_OTP_ATTEMPTS:5}
   storage:
     attachments-dir: ${VEIL_ATTACHMENTS_DIR:./data/attachments}
   rtc:

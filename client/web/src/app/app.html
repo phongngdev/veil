@@ -168,6 +168,16 @@
             type="button"
             role="menuitem"
             class="flex w-full cursor-pointer items-center gap-3 rounded-xl bg-transparent px-3 py-2 text-left text-sm font-medium text-on-surface transition hover:bg-on-surface/10"
+            (click)="openMyProfile()"
+          >
+            <span class="material-symbols-rounded" aria-hidden="true">person</span>
+            <span>{{ i18n.t('nav.myProfile') }}</span>
+          </button>
+
+          <button
+            type="button"
+            role="menuitem"
+            class="flex w-full cursor-pointer items-center gap-3 rounded-xl bg-transparent px-3 py-2 text-left text-sm font-medium text-on-surface transition hover:bg-on-surface/10"
             (click)="openSettings()"
           >
             <span class="material-symbols-rounded" aria-hidden="true">settings</span>

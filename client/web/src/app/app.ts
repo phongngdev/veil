@@ -103,6 +103,16 @@ export class App {
     }
   }
 
+  protected openMyProfile(): void {
+    this.menuOpen.set(false);
+    const username = this.account.currentProfile()?.username;
+    if (username) {
+      void this.router.navigate(['/users', username]);
+    } else {
+      void this.router.navigate(['/settings']);
+    }
+  }
+
   protected openSettings(): void {
     this.menuOpen.set(false);
     void this.router.navigate(['/settings']);

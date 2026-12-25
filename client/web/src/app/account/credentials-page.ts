@@ -59,6 +59,25 @@ import { accountDestination, Auth } from './auth';
               <p class="text-xs text-on-surface-variant">{{ i18n.t('auth.usernameHint') }}</p>
             }
           </div>
+          @if (registration) {
+            <div class="flex flex-col gap-1.5">
+              <label for="email" class="text-sm font-medium">{{ i18n.t('auth.emailOptional') }}</label>
+              <input
+                id="email"
+                type="email"
+                class="m3-input"
+                autocomplete="email"
+                autocapitalize="none"
+                autocorrect="off"
+                spellcheck="false"
+                aria-describedby="email-hint"
+                [formField]="fields.email"
+              />
+              <p class="text-xs text-on-surface-variant" id="email-hint">
+                {{ i18n.t('auth.emailHint') }}
+              </p>
+            </div>
+          }
           <div class="flex flex-col gap-1.5">
             <label for="password" class="text-sm font-medium">{{ i18n.t('auth.password') }}</label>
             <div class="relative">
@@ -107,12 +126,19 @@ import { accountDestination, Auth } from './auth';
           <a [routerLink]="registration ? '/login' : '/register'">
             {{ registration ? i18n.t('auth.backToSignIn') : i18n.t('auth.createAnAccount') }}
           </a>
-          @if (!registration && signedIn()) {
-            <a routerLink="/chats">{{ i18n.t('auth.continueToChats') }}</a>
+          @if (!registration) {
+            <a routerLink="/forgot-password" class="text-on-surface-variant">{{
+              i18n.t('auth.forgotPasswordLink')
+            }}</a>
           } @else {
             <a routerLink="/" class="text-on-surface-variant">{{ i18n.t('common.backHome') }}</a>
           }
         </div>
+        @if (!registration && signedIn()) {
+          <div class="text-center text-sm">
+            <a routerLink="/chats">{{ i18n.t('auth.continueToChats') }}</a>
+          </div>
+        }
       </section>
     </div>
   `,
@@ -131,6 +157,7 @@ export class CredentialsPage {
   private readonly model = signal({
     displayName: '',
     username: this.route.snapshot.queryParamMap.get('username') ?? '',
+    email: '',
     password: '',
   });
   protected readonly fields = form(this.model, (path) => {
@@ -142,6 +169,13 @@ export class CredentialsPage {
           ? null
           : { kind: 'username', message: 'Use 3–32 letters, numbers or underscores.' },
       );
+      validate(path.email, ({ value }) => {
+        const trimmed = value().trim();
+        if (!trimmed) return null;
+        return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)
+          ? null
+          : { kind: 'email', message: 'Enter a valid email address.' };
+      });
       validate(path.password, ({ value }) => {
         const length = Array.from(value()).length;
         return length >= 15 && length <= 128
@@ -172,10 +206,16 @@ export class CredentialsPage {
     }
     this.busy.set(true);
     this.error.set('');
-    const { username, password, displayName } = this.model();
+    const { username, password, displayName, email } = this.model();
     try {
       if (this.registration) {
-        const profile = await this.api.register({ username, password, displayName });
+        const trimmedEmail = email.trim();
+        const profile = await this.api.register({
+          username,
+          password,
+          displayName,
+          ...(trimmedEmail ? { email: trimmedEmail } : {}),
+        });
         await this.router.navigate(['/login'], { queryParams: { username: profile.username } });
       } else {
         await this.auth.login({ username, password });

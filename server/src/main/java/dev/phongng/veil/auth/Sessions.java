@@ -298,6 +298,47 @@ public class Sessions {
 		return 0;
 	}
 
+	public int revokeAllSessions(UUID userId) {
+		var now = now();
+		List<UUID> revokedIds = transaction.execute(status -> db.sql("""
+				UPDATE auth_sessions SET revoked_at = ?
+				WHERE user_id = ? AND revoked_at IS NULL
+				RETURNING id
+				""").params(now, userId).query(UUID.class).list());
+		if (revokedIds != null) {
+			for (UUID id : revokedIds) {
+				LOG.info("Session revoked (revoke-all) id={}", id);
+				events.publishEvent(new SessionRevoked(id));
+			}
+			return revokedIds.size();
+		}
+		return 0;
+	}
+
+	public boolean isKnownDevice(UUID userId, SessionMetadata metadata) {
+		if (metadata == null) {
+			return false;
+		}
+		OffsetDateTime since = now().minusDays(30);
+		return db.sql("""
+				SELECT 1 FROM auth_sessions
+				WHERE user_id = ?
+				  AND created_at >= ?
+				  AND platform = ?
+				  AND (
+				      (? IS NOT NULL AND device_name = ?)
+				      OR (? IS NOT NULL AND ip_address = ?)
+				  )
+				LIMIT 1
+				""").params(
+						userId,
+						since,
+						metadata.platform(),
+						metadata.deviceName(), metadata.deviceName(),
+						metadata.ipAddress(), metadata.ipAddress())
+				.query(Integer.class).optional().isPresent();
+	}
+
 	public void logout(String token, String client, UUID expectedSession) {
 		UUID revoked = transaction.execute(status -> lockRefresh(token, client).map(refresh -> {
 			if (expectedSession != null && !expectedSession.equals(refresh.sessionId())) {

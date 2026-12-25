@@ -10,6 +10,7 @@ import '../state/veil_controller.dart';
 import '../widgets/image_viewer_screen.dart';
 import '../widgets/veil_avatar.dart';
 import 'group_details_sheet.dart';
+import 'user_profile_screen.dart';
 
 const _quickReactions = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 
@@ -458,7 +459,19 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
             titleSpacing: 0,
             title: InkWell(
               borderRadius: BorderRadius.circular(12),
-              onTap: isGroup ? () => _openGroupDetails(conv) : null,
+              onTap: isGroup
+                  ? () => _openGroupDetails(conv)
+                  : conv.peer != null
+                  ? () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => UserProfileScreen(
+                          controller: widget.controller,
+                          username: conv.peer!.username,
+                        ),
+                      ),
+                    )
+                  : null,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                 child: Row(

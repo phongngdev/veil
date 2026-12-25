@@ -95,6 +95,9 @@ class VeilController extends ChangeNotifier {
   String avatarUrl(String userId) =>
       _api.avatarUrl(userId, version: avatarVersion);
   String myAvatarUrl() => _api.myAvatarUrl(version: avatarVersion);
+  String myBannerUrl() => _api.myBannerUrl(version: avatarVersion);
+  String userBannerUrl(String userId) =>
+      _api.userBannerUrl(userId, version: avatarVersion);
   String attachmentUrl(String attachmentId) => _api.attachmentUrl(attachmentId);
   int get totalUnreadCount =>
       conversations.fold(0, (sum, c) => sum + c.unreadCount);
@@ -185,10 +188,19 @@ class VeilController extends ChangeNotifier {
   Future<UserProfile> register(
     String username,
     String password,
-    String displayName,
-  ) {
-    return _api.register(username, password, displayName);
+    String displayName, {
+    String? email,
+  }) {
+    return _api.register(username, password, displayName, email: email);
   }
+
+  Future<void> forgotPassword(String email) => _api.forgotPassword(email);
+
+  Future<void> resetPassword(
+    String email,
+    String code,
+    String newPassword,
+  ) => _api.resetPassword(email, code, newPassword);
 
   Future<void> logout() async {
     _ws.disconnect();
@@ -274,11 +286,58 @@ class VeilController extends ChangeNotifier {
     } catch (_) {}
   }
 
-  Future<void> updateProfile({String? username, String? displayName}) async {
+  Future<void> updateProfile({
+    String? username,
+    String? displayName,
+    String? bio,
+    String? statusText,
+  }) async {
     profile = await _api.updateProfile(
       username: username,
       displayName: displayName,
+      bio: bio,
+      statusText: statusText,
     );
+    notifyListeners();
+  }
+
+  Future<PublicUserProfile> getUserProfileByUsername(String username) =>
+      _api.getUserProfileByUsername(username);
+
+  Future<PublicUserProfile> getUserProfile(String userId) =>
+      _api.getUserProfile(userId);
+
+  Future<void> uploadBanner(String filePath, String fileName) async {
+    await _api.uploadBanner(filePath, fileName);
+    avatarVersion++;
+    await refreshProfile();
+  }
+
+  Future<void> deleteBanner() async {
+    await _api.deleteBanner();
+    avatarVersion++;
+    await refreshProfile();
+  }
+
+  Future<void> setEmail(String email) async {
+    profile = await _api.setEmail(email);
+    notifyListeners();
+  }
+
+  Future<void> removeEmail() async {
+    profile = await _api.removeEmail();
+    notifyListeners();
+  }
+
+  Future<void> resendEmailCode() => _api.resendEmailCode();
+
+  Future<void> verifyEmail(String code) async {
+    profile = await _api.verifyEmail(code);
+    notifyListeners();
+  }
+
+  Future<void> setSecurityAlerts(bool enabled) async {
+    profile = await _api.setSecurityAlerts(enabled);
     notifyListeners();
   }
 

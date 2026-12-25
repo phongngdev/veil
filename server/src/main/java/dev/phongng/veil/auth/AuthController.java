@@ -18,6 +18,8 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.*;
 
+import dev.phongng.veil.mail.EmailVerificationService;
+import dev.phongng.veil.mail.MailService;
 import dev.phongng.veil.security.RateLimitProperties;
 import dev.phongng.veil.security.RateLimiter;
 import dev.phongng.veil.security.SecurityAuditLogger;
@@ -31,6 +33,8 @@ class AuthController {
 	private final Accounts accounts;
 	private final Sessions sessions;
 	private final AuthLimits limits;
+	private final EmailVerificationService verification;
+	private final MailService mailService;
 	private final RateLimiter rateLimiter;
 	private final RateLimitProperties rateLimitProperties;
 	private final SecurityAuditLogger audit;
@@ -39,6 +43,7 @@ class AuthController {
 	private final Clock clock;
 
 	AuthController(Accounts accounts, Sessions sessions, AuthLimits limits,
+			EmailVerificationService verification, MailService mailService,
 			RateLimiter rateLimiter, RateLimitProperties rateLimitProperties,
 			SecurityAuditLogger audit, Clock clock,
 			@Value("${veil.auth.secure-cookies:true}") boolean secureCookies,
@@ -46,6 +51,8 @@ class AuthController {
 		this.accounts = accounts;
 		this.sessions = sessions;
 		this.limits = limits;
+		this.verification = verification;
+		this.mailService = mailService;
 		this.rateLimiter = rateLimiter;
 		this.rateLimitProperties = rateLimitProperties;
 		this.audit = audit;
@@ -54,10 +61,12 @@ class AuthController {
 		this.webOrigin = webOrigin;
 	}
 
-	record Registration(String username, String password, String displayName) {}
+	record Registration(String username, String password, String displayName, String email) {}
 	record Login(String username, String password, String deviceName, String platform) {}
 	record Refresh(String refreshToken) {}
 	record ChangePassword(String currentPassword, String newPassword) {}
+	record ForgotPassword(String email) {}
+	record ResetPassword(String email, String code, String newPassword) {}
 	record RevokeOthersResult(int revokedCount) {}
 	record Access(String accessToken, long expiresIn, UUID sessionId) {}
 	record NativeAccess(String accessToken, long expiresIn, UUID sessionId, String refreshToken) {}
@@ -66,7 +75,13 @@ class AuthController {
 	@ResponseStatus(HttpStatus.CREATED)
 	Accounts.Profile register(@RequestBody Registration body, HttpServletRequest request) {
 		limits.register(request.getRemoteAddr());
-		return accounts.register(body.username(), body.password(), body.displayName());
+		Accounts.Profile profile = accounts.register(body.username(), body.password(), body.displayName(), body.email());
+		if (profile.email() != null) {
+			String code = verification.issueCode(profile.id(), profile.email(),
+					EmailVerificationService.PURPOSE_VERIFY_EMAIL);
+			mailService.sendVerificationOtp(profile.email(), profile.displayName(), code);
+		}
+		return profile;
 	}
 
 	@GetMapping("/web/csrf")
@@ -80,7 +95,13 @@ class AuthController {
 			HttpServletRequest request, HttpServletResponse response) {
 		verifyOrigin(request);
 		var user = login(body, request);
-		return webTokens(sessions.login(user, "web", previous, metadata(body, request, "web")), response);
+		var meta = metadata(body, request, "web");
+		boolean knownDevice = sessions.isKnownDevice(user, meta);
+		Access access = webTokens(sessions.login(user, "web", previous, meta), response);
+		if (!knownDevice) {
+			notifyNewDevice(user, meta);
+		}
+		return access;
 	}
 
 	@PostMapping("/web/refresh")
@@ -112,7 +133,14 @@ class AuthController {
 
 	@PostMapping(path = "/native/login", consumes = "application/json")
 	NativeAccess nativeLogin(@RequestBody Login body, HttpServletRequest request) {
-		return nativeTokens(sessions.login(login(body, request), "native", null, metadata(body, request, "native")));
+		var user = login(body, request);
+		var meta = metadata(body, request, "native");
+		boolean knownDevice = sessions.isKnownDevice(user, meta);
+		NativeAccess access = nativeTokens(sessions.login(user, "native", null, meta));
+		if (!knownDevice) {
+			notifyNewDevice(user, meta);
+		}
+		return access;
 	}
 
 	@PostMapping(path = "/native/refresh", consumes = "application/json")
@@ -162,6 +190,91 @@ class AuthController {
 		accounts.changePassword(principal.userId(), body.currentPassword(), body.newPassword());
 		int revoked = sessions.revokeOtherSessions(principal.userId(), principal.sessionId());
 		audit.passwordChanged(principal.userId(), principal.sessionId(), revoked);
+		notifyPasswordChanged(principal.userId(), false);
+	}
+
+	@PostMapping(path = "/password/forgot", consumes = "application/json")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void forgotPassword(@RequestBody ForgotPassword body, HttpServletRequest request) {
+		String ip = request.getRemoteAddr();
+		String normalizedEmail = Accounts.normalizeEmail(body.email());
+		rateLimiter.enforceHttp(
+				"veil:auth:password-forgot:ip:" + ip,
+				rateLimitProperties.getPasswordForgotIp(),
+				Duration.ofMinutes(1),
+				true,
+				"password_forgot_ip",
+				ip,
+				"rate_limit_unavailable",
+				"Authentication is temporarily unavailable.");
+		if (!normalizedEmail.isEmpty()) {
+			rateLimiter.enforceHttp(
+					"veil:auth:password-forgot:email:" + normalizedEmail,
+					rateLimitProperties.getPasswordForgotEmail(),
+					Duration.ofMinutes(1),
+					true,
+					"password_forgot_email",
+					normalizedEmail,
+					"rate_limit_unavailable",
+					"Authentication is temporarily unavailable.");
+		}
+		accounts.findVerifiedByEmail(normalizedEmail).ifPresent(target -> {
+			String code = verification.issueCode(target.id(), target.email(),
+					EmailVerificationService.PURPOSE_PASSWORD_RESET);
+			mailService.sendPasswordResetOtp(target.email(), target.displayName(), code);
+			audit.passwordResetRequested(target.id(), ip);
+		});
+	}
+
+	@PostMapping(path = "/password/reset", consumes = "application/json")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void resetPassword(@RequestBody ResetPassword body, HttpServletRequest request) {
+		String ip = request.getRemoteAddr();
+		String email = Accounts.normalizeEmail(body.email());
+		rateLimiter.enforceHttp(
+				"veil:auth:password-reset:ip:" + ip,
+				rateLimitProperties.getPasswordReset(),
+				Duration.ofMinutes(1),
+				true,
+				"password_reset_ip",
+				ip,
+				"rate_limit_unavailable",
+				"Authentication is temporarily unavailable.");
+		if (!email.isEmpty()) {
+			rateLimiter.enforceHttp(
+					"veil:auth:password-reset:email:" + email,
+					rateLimitProperties.getPasswordReset(),
+					Duration.ofMinutes(1),
+					true,
+					"password_reset_email",
+					email,
+					"rate_limit_unavailable",
+					"Authentication is temporarily unavailable.");
+		}
+		Accounts.validPassword(body.newPassword(), "newPassword");
+		var target = accounts.findVerifiedByEmail(email)
+				.orElseThrow(() -> new ApiProblem(HttpStatus.BAD_REQUEST, "invalid_verification_code",
+						"The verification code is invalid or has expired."));
+		verification.verifyCode(target.id(), target.email(),
+				EmailVerificationService.PURPOSE_PASSWORD_RESET, body.code());
+		accounts.resetPassword(target.id(), body.newPassword());
+		int revoked = sessions.revokeAllSessions(target.id());
+		audit.passwordResetCompleted(target.id(), revoked);
+		if (target.securityAlertsEnabled()) {
+			mailService.sendPasswordChangedAlert(target.email(), target.displayName(), OffsetDateTime.now(clock), true);
+		}
+	}
+
+	private void notifyNewDevice(UUID userId, Sessions.SessionMetadata meta) {
+		accounts.findAlertTarget(userId).ifPresent(target ->
+				mailService.sendNewDeviceAlert(target.email(), target.displayName(),
+						meta.deviceName(), meta.platform(), meta.ipAddress(), OffsetDateTime.now(clock)));
+	}
+
+	private void notifyPasswordChanged(UUID userId, boolean wasReset) {
+		accounts.findAlertTarget(userId).ifPresent(target ->
+				mailService.sendPasswordChangedAlert(target.email(), target.displayName(),
+						OffsetDateTime.now(clock), wasReset));
 	}
 
 	private UUID login(Login body, HttpServletRequest request) {
