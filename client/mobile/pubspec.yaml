@@ -45,6 +45,7 @@ dependencies:
   cupertino_icons: ^1.0.8
   mobile_scanner: ^7.5.1
   qr_flutter: ^4.1.0
+  flutter_svg: ^2.6.0
 
 dev_dependencies:
   flutter_test:
@@ -67,6 +68,10 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  assets:
+    - assets/stickers/veil-mochi/
+    - assets/stickers/veil-vibes/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

@@ -71,6 +71,8 @@ class VeilStrings {
   String get sentAttachment => isVi ? 'Đã gửi một tệp' : 'Sent an attachment';
   String get sentAttachments =>
       isVi ? 'Đã gửi tệp đính kèm' : 'Sent attachments';
+  String get stickers => isVi ? 'Nhãn dán' : 'Stickers';
+  String get sentSticker => isVi ? 'Đã gửi một nhãn dán' : 'Sent a sticker';
   String get youPrefix => isVi ? 'Bạn' : 'You';
   String get createGroup => isVi ? 'Tạo nhóm' : 'Create group';
   String get groupName => isVi ? 'Tên nhóm' : 'Group name';

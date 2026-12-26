@@ -220,9 +220,12 @@ export const VI_MESSAGES: Record<TranslationKey, string> = {
   'chat.mutedBadge': 'Đã tắt thông báo',
   'chat.backToList': 'Quay lại danh sách',
   'chat.uploading': 'Đang tải lên {count}…',
+  'chat.sentSticker': 'Đã gửi một nhãn dán',
 
-  // Emoji picker
+  // Emoji & sticker picker
   'emoji.pickerLabel': 'Chọn emoji',
+  'emoji.tabEmoji': 'Emoji',
+  'emoji.tabStickers': 'Nhãn dán',
   'emoji.searchPlaceholder': 'Tìm emoji…',
   'emoji.searchLabel': 'Tìm emoji',
   'emoji.categoriesLabel': 'Nhóm emoji',
@@ -235,6 +238,10 @@ export const VI_MESSAGES: Record<TranslationKey, string> = {
   'emoji.activities': 'Hoạt động',
   'emoji.objects': 'Đồ vật',
   'emoji.empty': 'Không tìm thấy emoji',
+  'sticker.searchPlaceholder': 'Tìm nhãn dán…',
+  'sticker.searchLabel': 'Tìm nhãn dán',
+  'sticker.packsLabel': 'Bộ nhãn dán',
+  'sticker.empty': 'Không tìm thấy nhãn dán',
 
   // Groups dialogs & invite page
   'group.createTitle': 'Tạo nhóm chat',

@@ -218,9 +218,12 @@ export const EN_MESSAGES = {
   'chat.mutedBadge': 'Muted',
   'chat.backToList': 'Back to list',
   'chat.uploading': 'Uploading {count}…',
+  'chat.sentSticker': 'Sent a sticker',
 
-  // Emoji picker
+  // Emoji & sticker picker
   'emoji.pickerLabel': 'Emoji picker',
+  'emoji.tabEmoji': 'Emoji',
+  'emoji.tabStickers': 'Stickers',
   'emoji.searchPlaceholder': 'Search emoji…',
   'emoji.searchLabel': 'Search emoji',
   'emoji.categoriesLabel': 'Emoji categories',
@@ -233,6 +236,10 @@ export const EN_MESSAGES = {
   'emoji.activities': 'Activities',
   'emoji.objects': 'Objects',
   'emoji.empty': 'No emojis found',
+  'sticker.searchPlaceholder': 'Search stickers…',
+  'sticker.searchLabel': 'Search stickers',
+  'sticker.packsLabel': 'Sticker packs',
+  'sticker.empty': 'No stickers found',
 
   // Groups dialogs & invite page
   'group.createTitle': 'Create group chat',

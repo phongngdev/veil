@@ -23,6 +23,7 @@ import { CreateGroupDialog } from './create-group-dialog';
 import { EmojiPicker } from './emoji-picker';
 import { GroupDetailsDialog } from './group-details-dialog';
 import { JoinGroupDialog } from './join-group-dialog';
+import { formatStickerToken, parseStickerToken, StickerItem } from './sticker-data';
 
 @Component({
   imports: [
@@ -135,7 +136,9 @@ import { JoinGroupDialog } from './join-group-dialog';
               <div class="min-w-0 flex-1">
                 <div class="flex items-baseline justify-between gap-2">
                   <span class="flex min-w-0 items-center gap-1">
-                    <span class="truncate text-sm font-semibold">{{ conversationTitle(conv) }}</span>
+                    <span class="truncate text-sm font-semibold">{{
+                      conversationTitle(conv)
+                    }}</span>
                     @if (conv.muted) {
                       <span
                         class="material-symbols-rounded shrink-0 text-on-surface-variant"
@@ -499,14 +502,20 @@ import { JoinGroupDialog } from './join-group-dialog';
                             </div>
                           </form>
                         } @else {
+                          @let sticker =
+                            !deleted && !msg.decryptionFailed && !msg.attachments?.length
+                              ? stickerFor(msg.body)
+                              : null;
                           <div
                             [class]="
-                              'rounded-2xl px-4 py-2.5 text-sm break-words ' +
-                              (deleted
-                                ? 'border border-outline-variant/60 bg-surface-low italic text-on-surface-variant'
-                                : mine
-                                  ? 'rounded-br-sm bg-primary text-on-primary'
-                                  : 'rounded-bl-sm bg-surface-container text-on-surface')
+                              sticker && !msg.replyTo
+                                ? 'text-sm'
+                                : 'rounded-2xl px-4 py-2.5 text-sm break-words ' +
+                                  (deleted
+                                    ? 'border border-outline-variant/60 bg-surface-low italic text-on-surface-variant'
+                                    : mine
+                                      ? 'rounded-br-sm bg-primary text-on-primary'
+                                      : 'rounded-bl-sm bg-surface-container text-on-surface')
                             "
                           >
                             @if (deleted) {
@@ -525,9 +534,7 @@ import { JoinGroupDialog } from './join-group-dialog';
                                 >
                                   <span class="truncate font-semibold">
                                     {{
-                                      reply.senderDisplayName ||
-                                        reply.senderUsername ||
-                                        'Message'
+                                      reply.senderDisplayName || reply.senderUsername || 'Message'
                                     }}
                                   </span>
                                   <span class="truncate opacity-80">
@@ -600,11 +607,21 @@ import { JoinGroupDialog } from './join-group-dialog';
                               }
                               @if (msg.decryptionFailed) {
                                 <div class="flex items-center gap-1.5 italic opacity-75">
-                                  <span class="material-symbols-rounded text-base" aria-hidden="true"
+                                  <span
+                                    class="material-symbols-rounded text-base"
+                                    aria-hidden="true"
                                     >lock</span
                                   >
                                   <span>{{ i18n.t('chat.decryptionFailed') }}</span>
                                 </div>
+                              } @else if (sticker) {
+                                <img
+                                  [src]="sticker.assetPath"
+                                  [alt]="sticker.label"
+                                  [title]="sticker.label"
+                                  class="size-36 select-none object-contain"
+                                  loading="lazy"
+                                />
                               } @else if (msg.body) {
                                 <div class="whitespace-pre-wrap">{{ msg.body }}</div>
                               }
@@ -822,7 +839,11 @@ import { JoinGroupDialog } from './join-group-dialog';
                       }}
                     </div>
                     <div class="truncate text-on-surface-variant">
-                      {{ target.body.trim() || i18n.t('chat.attachmentLabel') }}
+                      {{
+                        stickerFor(target.body)
+                          ? i18n.t('chat.sentSticker')
+                          : target.body.trim() || i18n.t('chat.attachmentLabel')
+                      }}
                     </div>
                   </div>
                   <button
@@ -831,7 +852,10 @@ import { JoinGroupDialog } from './join-group-dialog';
                     [attr.aria-label]="i18n.t('chat.cancelReply')"
                     (click)="cancelReply()"
                   >
-                    <span class="material-symbols-rounded" style="font-size: 16px" aria-hidden="true"
+                    <span
+                      class="material-symbols-rounded"
+                      style="font-size: 16px"
+                      aria-hidden="true"
                       >close</span
                     >
                   </button>
@@ -899,6 +923,7 @@ import { JoinGroupDialog } from './join-group-dialog';
                     <div class="absolute bottom-12 left-0 z-40">
                       <app-emoji-picker
                         (emojiSelect)="insertEmoji($event, conv.id)"
+                        (stickerSelect)="sendSticker($event, conv.id)"
                         (closed)="emojiPickerOpen.set(false)"
                       />
                     </div>
@@ -1081,7 +1106,9 @@ import { JoinGroupDialog } from './join-group-dialog';
           @if (safetyNumber()) {
             <p class="font-mono text-sm tracking-wider select-all">{{ safetyNumber() }}</p>
           } @else {
-            <p class="text-xs text-on-surface-variant">{{ i18n.t('chat.e2eeSafetyUnavailable') }}</p>
+            <p class="text-xs text-on-surface-variant">
+              {{ i18n.t('chat.e2eeSafetyUnavailable') }}
+            </p>
           }
         </div>
         <div class="mt-5 flex flex-wrap justify-end gap-2">
@@ -1352,7 +1379,9 @@ export class ChatsPage {
     if (last.decryptionFailed || (last.encryptionVersion === 1 && !last.body)) {
       return prefix + this.i18n.t('chat.encryptedMessage');
     }
-    if (last.body) return prefix + last.body;
+    if (last.body) {
+      return prefix + (this.stickerFor(last.body) ? this.i18n.t('chat.sentSticker') : last.body);
+    }
     const count = last.attachments?.length ?? 0;
     return prefix + (count > 1 ? `${count} attachments` : 'Attachment');
   }
@@ -1455,7 +1484,12 @@ export class ChatsPage {
   }
 
   protected canEditMessage(msg: ChatMessageItem, conv: ConversationView): boolean {
-    return msg.kind !== 'call' && conv.canSend && this.isMine(msg);
+    return (
+      msg.kind !== 'call' &&
+      conv.canSend &&
+      this.isMine(msg) &&
+      !(this.stickerFor(msg.body) && !(msg.attachments?.length ?? 0))
+    );
   }
 
   protected canDeleteMessage(msg: ChatMessageItem, conv: ConversationView): boolean {
@@ -1533,12 +1567,18 @@ export class ChatsPage {
     }
   }
 
+  protected stickerFor(body: string): StickerItem | null {
+    return parseStickerToken(body);
+  }
+
   protected replyPreviewText(reply: ReplyPreviewView): string {
     if (reply.deletedAt) return this.i18n.t('chat.messageDeleted');
     if (reply.encryptionVersion === 1 && !reply.body.trim()) {
       return this.i18n.t('chat.encryptedMessage');
     }
-    if (reply.body.trim()) return reply.body;
+    if (reply.body.trim()) {
+      return this.stickerFor(reply.body) ? this.i18n.t('chat.sentSticker') : reply.body;
+    }
     return this.i18n.t('chat.attachmentLabel');
   }
 
@@ -1751,6 +1791,26 @@ export class ChatsPage {
       el.focus();
       el.setSelectionRange(cursor, cursor);
     });
+  }
+
+  protected sendSticker(sticker: StickerItem, conversationId: string): void {
+    const reply = this.replyingTo();
+    const replyPreview: ReplyPreviewView | null = reply
+      ? {
+          id: reply.id,
+          senderId: reply.senderId,
+          senderUsername: reply.senderUsername,
+          senderDisplayName: reply.senderDisplayName,
+          body: reply.body,
+          deletedAt: reply.deletedAt ?? null,
+          hasAttachments: (reply.attachments?.length ?? 0) > 0,
+          kind: reply.kind ?? 'text',
+        }
+      : null;
+    this.replyingTo.set(null);
+    this.emojiPickerOpen.set(false);
+    this.chat.sendMessage(conversationId, formatStickerToken(sticker.id), [], replyPreview);
+    queueMicrotask(() => this.scrollToBottom(true));
   }
 
   private submitDraft(conversationId: string): void {

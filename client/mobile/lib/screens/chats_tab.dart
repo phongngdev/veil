@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/veil_l10n.dart';
+import '../core/veil_stickers.dart';
 import '../models/veil_models.dart';
 import '../state/veil_controller.dart';
 import '../widgets/veil_avatar.dart';
@@ -29,7 +30,10 @@ class _ChatsTabState extends State<ChatsTab> {
     }
     if (last.body.trim().isNotEmpty) {
       final mine = last.senderId == widget.controller.profile?.id;
-      return mine ? '${s.youPrefix}: ${last.body}' : last.body;
+      final text = parseStickerToken(last.body) != null
+          ? s.sentSticker
+          : last.body;
+      return mine ? '${s.youPrefix}: $text' : text;
     }
     return last.attachments.length > 1 ? s.sentAttachments : s.sentAttachment;
   }
