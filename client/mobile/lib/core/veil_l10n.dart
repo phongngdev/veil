@@ -64,14 +64,11 @@ class VeilStrings {
   String get noConversationsHint => isVi
       ? 'Thêm bạn ở mục Bạn bè hoặc tạo nhóm mới để bắt đầu.'
       : 'Add friends or create a group to start messaging.';
-  String get noMessagesYet =>
-      isVi ? 'Chưa có tin nhắn' : 'No messages yet';
-  String get messageDeleted =>
-      isVi ? 'Tin nhắn đã bị xóa' : 'Message deleted';
+  String get noMessagesYet => isVi ? 'Chưa có tin nhắn' : 'No messages yet';
+  String get messageDeleted => isVi ? 'Tin nhắn đã bị xóa' : 'Message deleted';
   String get voiceCall => isVi ? 'Cuộc gọi thoại' : 'Voice call';
   String get videoCall => isVi ? 'Cuộc gọi video' : 'Video call';
-  String get sentAttachment =>
-      isVi ? 'Đã gửi một tệp' : 'Sent an attachment';
+  String get sentAttachment => isVi ? 'Đã gửi một tệp' : 'Sent an attachment';
   String get sentAttachments =>
       isVi ? 'Đã gửi tệp đính kèm' : 'Sent attachments';
   String get youPrefix => isVi ? 'Bạn' : 'You';
@@ -80,6 +77,14 @@ class VeilStrings {
   String get joinGroup => isVi ? 'Tham gia nhóm' : 'Join group';
   String get inviteCodeOrLink =>
       isVi ? 'Mã hoặc liên kết mời' : 'Invite code or link';
+  String get scanQrCode => isVi ? 'Quét mã QR' : 'Scan QR code';
+  String get scanQrHint => isVi
+      ? 'Đưa mã QR mời vào nhóm vào khung hình'
+      : 'Point the camera at a group invite QR code';
+  String get groupQrCode => isVi ? 'Mã QR nhóm' : 'Group QR code';
+  String get cameraPermissionError => isVi
+      ? 'Không thể mở camera. Hãy kiểm tra quyền camera.'
+      : 'Unable to access camera. Please check camera permission.';
   String get yesterday => isVi ? 'Hôm qua' : 'Yesterday';
   String get today => isVi ? 'Hôm nay' : 'Today';
 
@@ -87,8 +92,9 @@ class VeilStrings {
   String get loadOlderMessages =>
       isVi ? 'Tải tin nhắn cũ hơn' : 'Load older messages';
   String get writeMessage => isVi ? 'Nhập tin nhắn…' : 'Write a message…';
-  String get readOnlyConversation =>
-      isVi ? 'Cuộc trò chuyện này chỉ có thể xem.' : 'This conversation is read-only.';
+  String get readOnlyConversation => isVi
+      ? 'Cuộc trò chuyện này chỉ có thể xem.'
+      : 'This conversation is read-only.';
   String get reply => isVi ? 'Trả lời' : 'Reply';
   String get edit => isVi ? 'Chỉnh sửa' : 'Edit';
   String get delete => isVi ? 'Xóa' : 'Delete';
@@ -214,8 +220,7 @@ class VeilStrings {
   String get privReceipts => isVi ? 'Xác nhận đã xem' : 'Read receipts';
   String get privTyping =>
       isVi ? 'Hiện trạng thái đang nhập' : 'Show typing indicators';
-  String get privAvatar =>
-      isVi ? 'Hiển thị ảnh đại diện' : 'Avatar visibility';
+  String get privAvatar => isVi ? 'Hiển thị ảnh đại diện' : 'Avatar visibility';
   String get privCalls => isVi ? 'Cuộc gọi đến' : 'Incoming calls';
   String get privGroupInvites =>
       isVi ? 'Lời mời vào nhóm' : 'Group invitations';
@@ -232,7 +237,8 @@ class VeilStrings {
   String get changePassword => isVi ? 'Đổi mật khẩu' : 'Change password';
   String get currentPassword => isVi ? 'Mật khẩu hiện tại' : 'Current password';
   String get newPassword => isVi ? 'Mật khẩu mới' : 'New password';
-  String get passwordHint => isVi ? 'Dùng 15–128 ký tự.' : 'Use 15–128 characters.';
+  String get passwordHint =>
+      isVi ? 'Dùng 15–128 ký tự.' : 'Use 15–128 characters.';
   String get passwordUpdated => isVi
       ? 'Đã đổi mật khẩu và đăng xuất các thiết bị khác.'
       : 'Password updated and other devices signed out.';

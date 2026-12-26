@@ -6,6 +6,7 @@ import '../state/veil_controller.dart';
 import '../widgets/veil_avatar.dart';
 import '../widgets/veil_logo.dart';
 import 'chat_thread_screen.dart';
+import 'qr_scanner_screen.dart';
 
 class ChatsTab extends StatefulWidget {
   const ChatsTab({super.key, required this.controller});
@@ -119,7 +120,10 @@ class _ChatsTabState extends State<ChatsTab> {
     final title = titleCtrl.text.trim();
     if (title.isEmpty) return;
     try {
-      final conv = await widget.controller.createGroup(title, selected.toList());
+      final conv = await widget.controller.createGroup(
+        title,
+        selected.toList(),
+      );
       if (!mounted) return;
       await Navigator.of(context).push(
         MaterialPageRoute(
@@ -139,29 +143,63 @@ class _ChatsTabState extends State<ChatsTab> {
   Future<void> _showJoinInviteDialog() async {
     final s = VeilStrings(widget.controller.localeCode);
     final codeCtrl = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(s.joinGroup),
-        content: TextField(
-          controller: codeCtrl,
-          decoration: InputDecoration(labelText: s.inviteCodeOrLink),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(s.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(s.join),
-          ),
-        ],
-      ),
-    );
-    if (ok != true || codeCtrl.text.trim().isEmpty) return;
+    bool? ok;
+    String rawCode = '';
     try {
-      final conv = await widget.controller.joinInvite(codeCtrl.text);
+      ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(s.joinGroup),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                controller: codeCtrl,
+                decoration: InputDecoration(labelText: s.inviteCodeOrLink),
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.qr_code_scanner_rounded),
+                label: Text(s.scanQrCode),
+                onPressed: () async {
+                  final scanned = await Navigator.of(ctx).push<String>(
+                    MaterialPageRoute(
+                      builder: (_) => QrScannerScreen(
+                        localeCode: widget.controller.localeCode,
+                      ),
+                    ),
+                  );
+                  if (scanned == null ||
+                      scanned.trim().isEmpty ||
+                      !ctx.mounted) {
+                    return;
+                  }
+                  codeCtrl.text = scanned.trim();
+                  Navigator.pop(ctx, true);
+                },
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(s.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(s.join),
+            ),
+          ],
+        ),
+      );
+      rawCode = codeCtrl.text.trim();
+    } finally {
+      codeCtrl.dispose();
+    }
+    if (ok != true || rawCode.isEmpty) return;
+    try {
+      final conv = await widget.controller.joinInvite(rawCode);
       if (!mounted) return;
       await Navigator.of(context).push(
         MaterialPageRoute(
@@ -380,7 +418,8 @@ class _ChatsTabState extends State<ChatsTab> {
                                             if (conv.muted) ...[
                                               const SizedBox(width: 4),
                                               Icon(
-                                                Icons.notifications_off_outlined,
+                                                Icons
+                                                    .notifications_off_outlined,
                                                 size: 15,
                                                 color: scheme.onSurfaceVariant,
                                               ),

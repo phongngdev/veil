@@ -94,7 +94,9 @@ class VeilApiClient {
       caseSensitive: false,
     );
     return urls
-        .map((url) => url.replaceFirstMapped(pattern, (m) => '${m[1]}$serverHost'))
+        .map(
+          (url) => url.replaceFirstMapped(pattern, (m) => '${m[1]}$serverHost'),
+        )
         .toList();
   }
 
@@ -152,7 +154,8 @@ class VeilApiClient {
       if (decoded is Map<String, dynamic>) {
         final code = decoded['code'] as String? ?? 'request_failed';
         final detail =
-            decoded['detail'] as String? ?? 'Request failed (${response.statusCode}).';
+            decoded['detail'] as String? ??
+            'Request failed (${response.statusCode}).';
         return ApiException(
           statusCode: response.statusCode,
           code: code,
@@ -263,7 +266,10 @@ class VeilApiClient {
 
   Future<List<SessionInfo>> sessions() async {
     final res = await _sendAuthorized(
-      (token) => _http.get(_uri('/api/v1/auth/sessions'), headers: _headers(bearer: token)),
+      (token) => _http.get(
+        _uri('/api/v1/auth/sessions'),
+        headers: _headers(bearer: token),
+      ),
     );
     final data = await _decodeJsonOrThrow(res) as List<dynamic>;
     return data
@@ -399,7 +405,8 @@ class VeilApiClient {
   // Profile, Privacy & Notifications
   Future<UserProfile> profile() async {
     final res = await _sendAuthorized(
-      (token) => _http.get(_uri('/api/v1/users/me'), headers: _headers(bearer: token)),
+      (token) =>
+          _http.get(_uri('/api/v1/users/me'), headers: _headers(bearer: token)),
     );
     return UserProfile.fromJson(
       await _decodeJsonOrThrow(res) as Map<String, dynamic>,
@@ -716,8 +723,24 @@ class VeilApiClient {
     );
   }
 
+  static String extractInviteCode(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return '';
+    final match = RegExp(r'/invite/([A-Za-z0-9_-]+)').firstMatch(trimmed);
+    if (match != null) {
+      return match.group(1)!;
+    }
+    return trimmed
+        .split('?')
+        .first
+        .split('#')
+        .first
+        .replaceAll(RegExp(r'^/+|/+$'), '')
+        .trim();
+  }
+
   Future<ConversationView> joinInvite(String code) async {
-    final normalized = code.trim().split('/').last;
+    final normalized = extractInviteCode(code);
     final res = await _sendAuthorized(
       (token) => _http.post(
         _uri('/api/v1/invites/$normalized/join'),
@@ -775,7 +798,9 @@ class VeilApiClient {
         _uri('/api/v1/conversations/$conversationId/messages/$messageId'),
         headers: _headers(jsonBody: true, bearer: token),
         body: jsonEncode(
-          envelope != null ? {'body': '', ...envelope.toJson()} : {'body': body},
+          envelope != null
+              ? {'body': '', ...envelope.toJson()}
+              : {'body': body},
         ),
       ),
     );
@@ -961,7 +986,10 @@ class VeilApiClient {
     );
   }
 
-  Future<void> leaveGroup(String conversationId, {bool dissolve = false}) async {
+  Future<void> leaveGroup(
+    String conversationId, {
+    bool dissolve = false,
+  }) async {
     final res = await _sendAuthorized(
       (token) => _http.post(
         _uri('/api/v1/conversations/$conversationId/leave'),
@@ -981,16 +1009,14 @@ class VeilApiClient {
     );
     final data = await _decodeJsonOrThrow(res) as Map<String, dynamic>;
     final host = Uri.tryParse(_serverUrl)?.host ?? '';
-    return (data['iceServers'] as List<dynamic>? ?? [])
-        .map((e) {
-          final entry = IceServerEntry.fromJson(e as Map<String, dynamic>);
-          return IceServerEntry(
-            urls: rewriteIceUrlsForHost(entry.urls, host),
-            username: entry.username,
-            credential: entry.credential,
-          );
-        })
-        .toList();
+    return (data['iceServers'] as List<dynamic>? ?? []).map((e) {
+      final entry = IceServerEntry.fromJson(e as Map<String, dynamic>);
+      return IceServerEntry(
+        urls: rewriteIceUrlsForHost(entry.urls, host),
+        username: entry.username,
+        credential: entry.credential,
+      );
+    }).toList();
   }
 
   void dispose() {

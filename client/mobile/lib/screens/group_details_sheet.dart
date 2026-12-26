@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import '../core/veil_l10n.dart';
 import '../models/veil_models.dart';
@@ -75,7 +76,59 @@ class _GroupDetailsSheetState extends State<GroupDetailsSheet> {
   Future<void> _copyCode(String code, VeilStrings s) async {
     await Clipboard.setData(ClipboardData(text: code));
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s.copied)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(s.copied)));
+  }
+
+  Future<void> _showInviteQr(String code, VeilStrings s) async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(s.groupQrCode),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: SizedBox(
+                width: 220,
+                height: 220,
+                child: QrImageView(
+                  data: code,
+                  version: QrVersions.auto,
+                  size: 220,
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            SelectableText(
+              code,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontFamily: 'monospace',
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.4,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton.icon(
+            onPressed: () => _copyCode(code, s),
+            icon: const Icon(Icons.copy_rounded, size: 18),
+            label: Text(s.copy),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(s.close),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _leaveOrDissolve(VeilStrings s) async {
@@ -168,9 +221,8 @@ class _GroupDetailsSheetState extends State<GroupDetailsSheet> {
                 children: [
                   Text(
                     s.inviteLinks,
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+                    style: Theme.of(context).textTheme.titleSmall
+                        ?.copyWith(fontWeight: FontWeight.w700),
                   ),
                   TextButton.icon(
                     onPressed: _creatingInvite ? null : _createInvite,
@@ -198,6 +250,7 @@ class _GroupDetailsSheetState extends State<GroupDetailsSheet> {
                       for (final inv in _invites.take(3))
                         ListTile(
                           dense: true,
+                          onTap: () => _showInviteQr(inv.code, s),
                           leading: const Icon(Icons.qr_code_2_rounded),
                           title: Text(
                             inv.code,
