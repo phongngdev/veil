@@ -301,6 +301,10 @@
     @apply w-full rounded-xl border border-outline bg-surface-lowest px-3.5 py-2.5 text-sm text-on-surface transition-colors duration-150 placeholder:text-on-surface-variant/70 focus:border-primary;
   }
 
+  .m3-input[aria-invalid='true'] {
+    @apply border-error focus:border-error;
+  }
+
   .m3-error-banner {
     @apply rounded-xl bg-error-container px-4 py-3 text-sm text-on-error-container;
   }

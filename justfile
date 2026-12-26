@@ -20,6 +20,10 @@ server *args:
 mobile *args:
     cd client/mobile && flutter run {{args}}
 
+# Run Electron desktop client (defaults to http://localhost:4200)
+desktop *args:
+    cd client/desktop && env -u ELECTRON_RUN_AS_NODE VEIL_DESKTOP_URL="${VEIL_DESKTOP_URL-http://localhost:4200}" pnpm exec electron . {{args}}
+
 # Start local PostgreSQL, Redis, and Coturn
 up *args:
     docker compose -f infra/compose.yaml up -d {{args}}
@@ -32,9 +36,10 @@ down *args:
 logs *args:
     docker compose -f infra/compose.yaml logs -f {{args}}
 
-# Install web, mobile, and server dependencies
+# Install web, desktop, mobile, and server dependencies
 install:
     cd client/web && pnpm install --frozen-lockfile
+    cd client/desktop && pnpm install
     cd client/mobile && flutter pub get
     cd server && ./mvnw dependency:go-offline
 

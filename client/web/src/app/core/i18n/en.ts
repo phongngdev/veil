@@ -104,10 +104,15 @@ export const EN_MESSAGES = {
   'auth.registerTitle': 'Create your account',
   'auth.registerSubtitle': 'Private real-time messaging across your devices.',
   'auth.displayName': 'Display name',
+  'auth.displayNameRequired': 'Enter a display name.',
   'auth.username': 'Username',
   'auth.usernameHint': '3–32 letters, numbers or underscores.',
+  'auth.usernameRequired': 'Enter a username.',
+  'auth.usernameInvalid': 'Username must be 3–32 letters, numbers, or underscores.',
   'auth.password': 'Password',
   'auth.passwordHint': 'Use 15–128 characters.',
+  'auth.passwordRequired': 'Enter a password.',
+  'auth.passwordInvalid': 'Password must be 15–128 characters.',
   'auth.showPassword': 'Show password',
   'auth.hidePassword': 'Hide password',
   'auth.createAccount': 'Create account',
@@ -121,6 +126,7 @@ export const EN_MESSAGES = {
   'auth.emailOptional': 'Email (optional)',
   'auth.emailHint': 'Optional. Used for verification, password recovery, and security alerts.',
   'auth.emailRequired': 'Enter your email address.',
+  'auth.emailInvalid': 'Enter a valid email address.',
   'auth.forgotPasswordLink': 'Forgot password?',
   'auth.forgotTitle': 'Reset your password',
   'auth.forgotSubtitle': 'Enter your verified email address to receive a 6-digit reset code.',
@@ -318,7 +324,8 @@ export const EN_MESSAGES = {
   'settings.browserPermissionGranted': 'Enabled on this browser.',
   'settings.browserPermissionDenied':
     'Blocked by your browser settings. Allow notifications for this site to receive alerts.',
-  'settings.browserPermissionDefault': 'Allow desktop notifications when Veil is in the background.',
+  'settings.browserPermissionDefault':
+    'Allow desktop notifications when Veil is in the background.',
   'settings.browserPermissionUnsupported':
     'This environment does not support browser notifications.',
   'settings.enableBrowserNotifications': 'Enable notifications',
@@ -424,7 +431,8 @@ export const EN_MESSAGES = {
   'profile.codeResent': 'Verification code sent.',
   'profile.emailVerified': 'Email verified.',
   'profile.securityAlerts': 'Security alert emails',
-  'profile.securityAlertsHint': 'Email me on new-device sign-ins and password changes (requires verified email).',
+  'profile.securityAlertsHint':
+    'Email me on new-device sign-ins and password changes (requires verified email).',
   'profile.alertsUpdated': 'Security alert preference updated.',
 
   // Sessions page

@@ -107,10 +107,15 @@ export const VI_MESSAGES: Record<TranslationKey, string> = {
   'auth.registerTitle': 'Tạo tài khoản của bạn',
   'auth.registerSubtitle': 'Nhắn tin thời gian thực riêng tư trên các thiết bị.',
   'auth.displayName': 'Tên hiển thị',
+  'auth.displayNameRequired': 'Vui lòng nhập tên hiển thị.',
   'auth.username': 'Tên đăng nhập',
   'auth.usernameHint': '3–32 ký tự chữ, số hoặc dấu gạch dưới.',
+  'auth.usernameRequired': 'Vui lòng nhập tên đăng nhập.',
+  'auth.usernameInvalid': 'Tên đăng nhập phải dài 3–32 ký tự (chữ, số hoặc dấu gạch dưới).',
   'auth.password': 'Mật khẩu',
   'auth.passwordHint': 'Dùng 15–128 ký tự.',
+  'auth.passwordRequired': 'Vui lòng nhập mật khẩu.',
+  'auth.passwordInvalid': 'Mật khẩu phải dài 15–128 ký tự.',
   'auth.showPassword': 'Hiện mật khẩu',
   'auth.hidePassword': 'Ẩn mật khẩu',
   'auth.createAccount': 'Tạo tài khoản',
@@ -124,6 +129,7 @@ export const VI_MESSAGES: Record<TranslationKey, string> = {
   'auth.emailOptional': 'Email (tuỳ chọn)',
   'auth.emailHint': 'Tuỳ chọn. Dùng để xác thực, khôi phục mật khẩu và nhận cảnh báo bảo mật.',
   'auth.emailRequired': 'Vui lòng nhập địa chỉ email.',
+  'auth.emailInvalid': 'Vui lòng nhập địa chỉ email hợp lệ.',
   'auth.forgotPasswordLink': 'Quên mật khẩu?',
   'auth.forgotTitle': 'Đặt lại mật khẩu',
   'auth.forgotSubtitle': 'Nhập email đã xác thực để nhận mã khôi phục gồm 6 chữ số.',
@@ -199,7 +205,8 @@ export const VI_MESSAGES: Record<TranslationKey, string> = {
   'chat.e2eeEnable': 'Bật E2EE',
   'chat.e2eeDisable': 'Tắt E2EE',
   'chat.e2eeSafetyNumber': 'Mã xác minh (Safety number)',
-  'chat.e2eeSafetyUnavailable': 'Cả hai người cần có khoá mã hoá hoạt động để hiển thị mã xác minh.',
+  'chat.e2eeSafetyUnavailable':
+    'Cả hai người cần có khoá mã hoá hoạt động để hiển thị mã xác minh.',
   'chat.deleteConfirmTitle': 'Xoá tin nhắn này?',
   'chat.deleteConfirmBody': 'Tin nhắn sẽ được thay bằng thông báo đã xoá với mọi người.',
   'chat.removeFriend': 'Huỷ kết bạn',
@@ -313,7 +320,8 @@ export const VI_MESSAGES: Record<TranslationKey, string> = {
   'settings.notifSound': 'Âm báo thông báo',
   'settings.notifSoundHint': 'Phát âm thanh nhẹ khi có thông báo mới.',
   'settings.notifShowPreview': 'Hiển thị xem trước nội dung',
-  'settings.notifShowPreviewHint': 'Hiện nội dung tin nhắn trong thông báo trình duyệt / hệ điều hành.',
+  'settings.notifShowPreviewHint':
+    'Hiện nội dung tin nhắn trong thông báo trình duyệt / hệ điều hành.',
   'settings.loadingNotifications': 'Đang tải tuỳ chọn thông báo…',
   'settings.browserNotificationsTitle': 'Thông báo trình duyệt',
   'settings.browserPermissionGranted': 'Đã bật trên trình duyệt này.',
@@ -345,8 +353,7 @@ export const VI_MESSAGES: Record<TranslationKey, string> = {
   'settings.optionFriends': 'Bạn bè',
   'settings.optionNobody': 'Không ai cả',
   'settings.passwordTitle': 'Đổi mật khẩu',
-  'settings.passwordSubtitle':
-    'Đổi mật khẩu sẽ lập tức đăng xuất tất cả các thiết bị khác.',
+  'settings.passwordSubtitle': 'Đổi mật khẩu sẽ lập tức đăng xuất tất cả các thiết bị khác.',
   'settings.currentPassword': 'Mật khẩu hiện tại',
   'settings.newPassword': 'Mật khẩu mới',
   'settings.newPasswordHint': 'Dùng 15–128 ký tự.',
@@ -409,7 +416,8 @@ export const VI_MESSAGES: Record<TranslationKey, string> = {
   'profile.avatarUpdated': 'Đã cập nhật ảnh đại diện.',
   'profile.avatarRemoved': 'Đã xoá ảnh đại diện.',
   'profile.emailSectionTitle': 'Email & cảnh báo bảo mật',
-  'profile.emailSectionHint': 'Email khôi phục tuỳ chọn để đặt lại mật khẩu và nhận cảnh báo đăng nhập.',
+  'profile.emailSectionHint':
+    'Email khôi phục tuỳ chọn để đặt lại mật khẩu và nhận cảnh báo đăng nhập.',
   'profile.emailNotSet': 'Chưa thiết lập email khôi phục',
   'profile.addEmail': 'Thêm email',
   'profile.changeEmail': 'Đổi email',
@@ -425,7 +433,8 @@ export const VI_MESSAGES: Record<TranslationKey, string> = {
   'profile.codeResent': 'Đã gửi lại mã xác thực.',
   'profile.emailVerified': 'Đã xác thực email.',
   'profile.securityAlerts': 'Email cảnh báo bảo mật',
-  'profile.securityAlertsHint': 'Gửi email khi đăng nhập từ thiết bị mới hoặc đổi mật khẩu (cần email đã xác thực).',
+  'profile.securityAlertsHint':
+    'Gửi email khi đăng nhập từ thiết bị mới hoặc đổi mật khẩu (cần email đã xác thực).',
   'profile.alertsUpdated': 'Đã cập nhật tuỳ chọn cảnh báo bảo mật.',
 
   // Sessions page

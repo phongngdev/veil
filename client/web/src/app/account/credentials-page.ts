@@ -30,7 +30,7 @@ import { accountDestination, Auth } from './auth';
             </button>
           </div>
         }
-        <form class="flex flex-col gap-3.5" method="post" (submit)="submit($event)">
+        <form class="flex flex-col gap-3.5" method="post" novalidate (submit)="submit($event)">
           @if (registration) {
             <div class="flex flex-col gap-1.5">
               <label for="display-name" class="text-sm font-medium">{{
@@ -40,8 +40,15 @@ import { accountDestination, Auth } from './auth';
                 id="display-name"
                 class="m3-input"
                 autocomplete="nickname"
+                [attr.aria-invalid]="fieldError('displayName') ? 'true' : 'false'"
+                [attr.aria-describedby]="
+                  describedBy(null, 'display-name-error', !!fieldError('displayName'))
+                "
                 [formField]="fields.displayName"
               />
+              @if (fieldError('displayName'); as msg) {
+                <p id="display-name-error" class="text-xs text-error">{{ msg }}</p>
+              }
             </div>
           }
           <div class="flex flex-col gap-1.5">
@@ -53,15 +60,30 @@ import { accountDestination, Auth } from './auth';
               autocapitalize="none"
               autocorrect="off"
               spellcheck="false"
+              [attr.aria-invalid]="fieldError('username') ? 'true' : 'false'"
+              [attr.aria-describedby]="
+                describedBy(
+                  registration ? 'username-hint' : null,
+                  'username-error',
+                  !!fieldError('username')
+                )
+              "
               [formField]="fields.username"
             />
             @if (registration) {
-              <p class="text-xs text-on-surface-variant">{{ i18n.t('auth.usernameHint') }}</p>
+              <p class="text-xs text-on-surface-variant" id="username-hint">
+                {{ i18n.t('auth.usernameHint') }}
+              </p>
+            }
+            @if (fieldError('username'); as msg) {
+              <p id="username-error" class="text-xs text-error">{{ msg }}</p>
             }
           </div>
           @if (registration) {
             <div class="flex flex-col gap-1.5">
-              <label for="email" class="text-sm font-medium">{{ i18n.t('auth.emailOptional') }}</label>
+              <label for="email" class="text-sm font-medium">{{
+                i18n.t('auth.emailOptional')
+              }}</label>
               <input
                 id="email"
                 type="email"
@@ -70,12 +92,18 @@ import { accountDestination, Auth } from './auth';
                 autocapitalize="none"
                 autocorrect="off"
                 spellcheck="false"
-                aria-describedby="email-hint"
+                [attr.aria-invalid]="fieldError('email') ? 'true' : 'false'"
+                [attr.aria-describedby]="
+                  describedBy('email-hint', 'email-error', !!fieldError('email'))
+                "
                 [formField]="fields.email"
               />
               <p class="text-xs text-on-surface-variant" id="email-hint">
                 {{ i18n.t('auth.emailHint') }}
               </p>
+              @if (fieldError('email'); as msg) {
+                <p id="email-error" class="text-xs text-error">{{ msg }}</p>
+              }
             </div>
           }
           <div class="flex flex-col gap-1.5">
@@ -86,7 +114,14 @@ import { accountDestination, Auth } from './auth';
                 class="m3-input pr-12"
                 [type]="visible() ? 'text' : 'password'"
                 [attr.autocomplete]="registration ? 'new-password' : 'current-password'"
-                [attr.aria-describedby]="registration ? 'password-hint' : null"
+                [attr.aria-invalid]="fieldError('password') ? 'true' : 'false'"
+                [attr.aria-describedby]="
+                  describedBy(
+                    registration ? 'password-hint' : null,
+                    'password-error',
+                    !!fieldError('password')
+                  )
+                "
                 [formField]="fields.password"
               />
               <button
@@ -107,6 +142,9 @@ import { accountDestination, Auth } from './auth';
               <p class="text-xs text-on-surface-variant" id="password-hint">
                 {{ i18n.t('auth.passwordHint') }}
               </p>
+            }
+            @if (fieldError('password'); as msg) {
+              <p id="password-error" class="text-xs text-error">{{ msg }}</p>
             }
           </div>
           @if (error()) {
@@ -186,6 +224,32 @@ export class CredentialsPage {
     }
   });
 
+  protected fieldError(name: 'displayName' | 'username' | 'email' | 'password'): string {
+    const state = this.fields[name]();
+    if (!state.touched() || !state.invalid()) return '';
+    const kind = state.errors()[0]?.kind;
+    switch (kind) {
+      case 'required':
+        if (name === 'displayName') return this.i18n.t('auth.displayNameRequired');
+        if (name === 'username') return this.i18n.t('auth.usernameRequired');
+        if (name === 'password') return this.i18n.t('auth.passwordRequired');
+        return '';
+      case 'username':
+        return this.i18n.t('auth.usernameInvalid');
+      case 'email':
+        return this.i18n.t('auth.emailInvalid');
+      case 'password':
+        return this.i18n.t('auth.passwordInvalid');
+      default:
+        return state.errors()[0]?.message ?? '';
+    }
+  }
+
+  protected describedBy(hintId: string | null, errorId: string, hasError: boolean): string | null {
+    const ids = [hintId, hasError ? errorId : null].filter(Boolean);
+    return ids.length ? ids.join(' ') : null;
+  }
+
   protected async restore() {
     this.busy.set(true);
     try {
@@ -201,7 +265,9 @@ export class CredentialsPage {
     if (this.busy()) return;
     const errors = this.fields().errorSummary();
     if (errors.length) {
-      this.error.set(errors[0].message ?? 'Check the required fields.');
+      this.fields().markAsTouched();
+      this.error.set('');
+      errors[0].fieldTree().focusBoundControl();
       return;
     }
     this.busy.set(true);
