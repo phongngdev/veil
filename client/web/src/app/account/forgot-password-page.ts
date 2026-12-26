@@ -11,13 +11,15 @@ import { AccountApi, accountError } from './account-api';
     <div class="mx-auto flex min-h-full max-w-md flex-col justify-center px-4 py-12">
       <section class="m3-card veil-enter flex flex-col gap-5">
         <div class="flex flex-col items-start gap-3">
-          <app-veil-logo size="lg" class="text-primary" />
+          <app-veil-logo size="lg" [badge]="true" />
           <div class="flex flex-col gap-1">
             <h1 class="text-2xl font-bold tracking-tight">
               {{ i18n.t('auth.forgotTitle') }}
             </h1>
             <p class="text-sm text-on-surface-variant">
-              {{ step() === 'request' ? i18n.t('auth.forgotSubtitle') : i18n.t('auth.resetSubtitle') }}
+              {{
+                step() === 'request' ? i18n.t('auth.forgotSubtitle') : i18n.t('auth.resetSubtitle')
+              }}
             </p>
           </div>
         </div>

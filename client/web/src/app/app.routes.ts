@@ -1,21 +1,24 @@
 import { Routes } from '@angular/router';
-import { accountGuard, guestGuard } from './account/auth';
+import { accountGuard, guestGuard, signedOutGuard } from './account/auth';
 
 export const routes: Routes = [
   {
     path: 'login',
     title: 'Sign in | Veil',
+    canActivate: [signedOutGuard],
     loadComponent: () => import('./account/credentials-page').then((m) => m.CredentialsPage),
   },
   {
     path: 'register',
     title: 'Create account | Veil',
+    canActivate: [signedOutGuard],
     data: { registration: true },
     loadComponent: () => import('./account/credentials-page').then((m) => m.CredentialsPage),
   },
   {
     path: 'forgot-password',
     title: 'Reset password | Veil',
+    canActivate: [signedOutGuard],
     loadComponent: () => import('./account/forgot-password-page').then((m) => m.ForgotPasswordPage),
   },
   {
