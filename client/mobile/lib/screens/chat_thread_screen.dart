@@ -42,7 +42,11 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
   @override
   void initState() {
     super.initState();
-    widget.controller.openConversation(widget.conversationId);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        widget.controller.openConversation(widget.conversationId);
+      }
+    });
   }
 
   @override
@@ -503,7 +507,8 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                             subtitle,
                             style: TextStyle(
                               fontSize: 12,
-                              color: typing.isNotEmpty ||
+                              color:
+                                  typing.isNotEmpty ||
                                       (!isGroup &&
                                           conv.peer?.presenceStatus == 'online')
                                   ? scheme.primary
@@ -621,9 +626,12 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                         : null;
 
                     final msgDay = _localDay(msg.createdAt);
-                    final prevDay = prev != null ? _localDay(prev.createdAt) : null;
+                    final prevDay = prev != null
+                        ? _localDay(prev.createdAt)
+                        : null;
                     final showDateDivider =
-                        msgDay != null && (prevDay == null || msgDay != prevDay);
+                        msgDay != null &&
+                        (prevDay == null || msgDay != prevDay);
 
                     final widgetBody = msg.kind == 'call'
                         ? _buildCallChip(msg, scheme, s)
@@ -703,7 +711,10 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
             const SizedBox(width: 8),
             Text(
               '${isVideo ? s.videoCall : s.voiceCall} · ${msg.call?.status ?? 'ended'}',
-              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
+              ),
             ),
           ],
         ),
@@ -761,7 +772,8 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
             ),
           AnimatedContainer(
             duration: const Duration(milliseconds: 220),
-            padding: msg.attachments.isNotEmpty &&
+            padding:
+                msg.attachments.isNotEmpty &&
                     msg.attachments.every((a) => a.image) &&
                     msg.body.isEmpty &&
                     msg.replyTo == null &&
@@ -862,7 +874,9 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                             Icon(
                               Icons.lock_outline_rounded,
                               size: 14,
-                              color: mine ? scheme.onPrimary : scheme.onSurfaceVariant,
+                              color: mine
+                                  ? scheme.onPrimary
+                                  : scheme.onSurfaceVariant,
                             ),
                             const SizedBox(width: 4),
                             Flexible(
@@ -1013,11 +1027,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
     );
   }
 
-  Widget _buildAttachment(
-    AttachmentView att,
-    bool mine,
-    ColorScheme scheme,
-  ) {
+  Widget _buildAttachment(AttachmentView att, bool mine, ColorScheme scheme) {
     if (att.image) {
       final url = widget.controller.attachmentUrl(att.id);
       final token = widget.controller.accessToken;
