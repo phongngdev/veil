@@ -3,6 +3,7 @@ import { I18nService } from '../core/i18n/i18n';
 import { UserAvatar } from '../core/user-avatar';
 import { CallSnakeGame } from './call-snake-game';
 import { CallStore } from './call-store';
+import { FaceAvatarPreset } from './face-avatar-renderer';
 
 type SinkCapableElement = HTMLMediaElement & {
   setSinkId?: (sinkId: string) => Promise<void>;
@@ -245,7 +246,9 @@ type SinkCapableElement = HTMLMediaElement & {
                   muted
                   [class]="
                     'h-32 w-44 object-cover sm:h-40 sm:w-56 ' +
-                    (callStore.screenSharing() ? '' : '-scale-x-100')
+                    (callStore.screenSharing() || callStore.faceAvatar() !== 'off'
+                      ? ''
+                      : '-scale-x-100')
                   "
                 ></video>
                 @if (callStore.screenSharing()) {
@@ -295,6 +298,58 @@ type SinkCapableElement = HTMLMediaElement & {
           <footer
             class="relative border-t border-outline-variant/40 bg-surface-lowest/90 px-4 py-4"
           >
+            @if (avatarMenuOpen()) {
+              <div
+                role="region"
+                [attr.aria-label]="i18n.t('call.avatarTitle')"
+                class="mx-auto mb-3 max-w-md rounded-2xl border border-outline-variant/60 bg-surface-high p-3.5 shadow-xl"
+              >
+                <div class="mb-2 flex items-center justify-between gap-2">
+                  <div>
+                    <span
+                      class="block text-xs font-semibold uppercase tracking-wide text-on-surface-variant"
+                    >
+                      {{ i18n.t('call.avatarTitle') }}
+                    </span>
+                    <span class="text-[11px] text-on-surface-variant">
+                      {{ i18n.t('call.avatarHint') }}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    class="m3-btn-text py-0.5 text-xs"
+                    (click)="avatarMenuOpen.set(false)"
+                  >
+                    Done
+                  </button>
+                </div>
+
+                @if (callStore.faceAvatarLoading()) {
+                  <p class="mb-2 text-xs text-primary">{{ i18n.t('call.avatarLoading') }}</p>
+                }
+
+                <div class="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                  @for (option of avatarOptions; track option.id) {
+                    <button
+                      type="button"
+                      [disabled]="callStore.faceAvatarLoading()"
+                      [class]="
+                        'flex cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl border px-2 py-2.5 text-[11px] font-medium transition disabled:cursor-wait disabled:opacity-60 ' +
+                        (callStore.faceAvatar() === option.id
+                          ? 'border-primary bg-primary/15 text-primary'
+                          : 'border-outline-variant/50 bg-surface-container text-on-surface hover:bg-surface-container-highest')
+                      "
+                      [attr.aria-pressed]="callStore.faceAvatar() === option.id"
+                      (click)="selectAvatar(option.id)"
+                    >
+                      <span class="text-lg leading-none" aria-hidden="true">{{ option.icon }}</span>
+                      <span class="truncate">{{ i18n.t(option.labelKey) }}</span>
+                    </button>
+                  }
+                </div>
+              </div>
+            }
+
             @if (devicesOpen()) {
               <div
                 role="region"
@@ -407,6 +462,17 @@ type SinkCapableElement = HTMLMediaElement & {
 
               <button
                 type="button"
+                [class]="callStore.faceAvatar() !== 'off' ? 'm3-btn-filled' : 'm3-btn-tonal'"
+                [attr.aria-label]="i18n.t('call.avatarTitle')"
+                [attr.aria-expanded]="avatarMenuOpen()"
+                (click)="toggleAvatarMenu()"
+              >
+                <span class="material-symbols-rounded" aria-hidden="true">masks</span>
+                <span class="hidden sm:inline">{{ i18n.t('call.avatar') }}</span>
+              </button>
+
+              <button
+                type="button"
                 [class]="callStore.screenSharing() ? 'm3-btn-filled' : 'm3-btn-tonal'"
                 [disabled]="phase !== 'active' && phase !== 'reconnecting'"
                 [attr.aria-label]="
@@ -485,7 +551,25 @@ export class CallOverlay {
   protected readonly callStore = inject(CallStore);
   protected readonly i18n = inject(I18nService);
   protected readonly devicesOpen = signal(false);
+  protected readonly avatarMenuOpen = signal(false);
   protected readonly snakeOpen = signal(false);
+
+  protected readonly avatarOptions: readonly {
+    id: FaceAvatarPreset;
+    icon: string;
+    labelKey:
+      | 'call.avatarOff'
+      | 'call.avatarVeil'
+      | 'call.avatarFox'
+      | 'call.avatarCat'
+      | 'call.avatarRobot';
+  }[] = [
+    { id: 'off', icon: '🚫', labelKey: 'call.avatarOff' },
+    { id: 'veil', icon: '🎭', labelKey: 'call.avatarVeil' },
+    { id: 'fox', icon: '🦊', labelKey: 'call.avatarFox' },
+    { id: 'cat', icon: '🐱', labelKey: 'call.avatarCat' },
+    { id: 'robot', icon: '🤖', labelKey: 'call.avatarRobot' },
+  ];
 
   private readonly remoteVideo = viewChild<ElementRef<HTMLVideoElement>>('remoteVideo');
   private readonly localVideo = viewChild<ElementRef<HTMLVideoElement>>('localVideo');
@@ -568,6 +652,7 @@ export class CallOverlay {
         phase === 'reconnecting';
       if (minimized || !active) {
         this.snakeOpen.set(false);
+        this.avatarMenuOpen.set(false);
       }
     });
   }
@@ -576,8 +661,21 @@ export class CallOverlay {
     const next = !this.devicesOpen();
     this.devicesOpen.set(next);
     if (next) {
+      this.avatarMenuOpen.set(false);
       void this.callStore.refreshDevices();
     }
+  }
+
+  protected toggleAvatarMenu(): void {
+    const next = !this.avatarMenuOpen();
+    this.avatarMenuOpen.set(next);
+    if (next) {
+      this.devicesOpen.set(false);
+    }
+  }
+
+  protected selectAvatar(preset: FaceAvatarPreset): void {
+    void this.callStore.setFaceAvatar(preset);
   }
 
   private formatDuration(seconds: number): string {

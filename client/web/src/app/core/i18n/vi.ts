@@ -495,4 +495,13 @@ export const VI_MESSAGES: Record<TranslationKey, string> = {
   'call.snakePlayAgain': 'Chơi lại',
   'call.snakeHint': 'Vuốt hoặc dùng phím mũi tên / WASD',
   'call.snakeSpeed': 'Đổi tốc độ',
+  'call.avatar': 'Mặt nạ',
+  'call.avatarTitle': 'Mặt nạ khuôn mặt',
+  'call.avatarOff': 'Tắt',
+  'call.avatarVeil': 'Mặt nạ Veil',
+  'call.avatarFox': 'Cáo',
+  'call.avatarCat': 'Mèo',
+  'call.avatarRobot': 'Robot',
+  'call.avatarLoading': 'Đang tải nhận diện khuôn mặt…',
+  'call.avatarHint': 'Xử lý hoàn toàn trên máy của bạn',
 };

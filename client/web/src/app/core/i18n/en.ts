@@ -493,6 +493,15 @@ export const EN_MESSAGES = {
   'call.snakePlayAgain': 'Play again',
   'call.snakeHint': 'Swipe or use arrow keys / WASD',
   'call.snakeSpeed': 'Change speed',
+  'call.avatar': 'Avatar',
+  'call.avatarTitle': 'Face avatar',
+  'call.avatarOff': 'Off',
+  'call.avatarVeil': 'Veil Mask',
+  'call.avatarFox': 'Fox',
+  'call.avatarCat': 'Cat',
+  'call.avatarRobot': 'Robot',
+  'call.avatarLoading': 'Loading face tracker…',
+  'call.avatarHint': 'Processed locally on your device',
 } as const;
 
 export type TranslationKey = keyof typeof EN_MESSAGES;
