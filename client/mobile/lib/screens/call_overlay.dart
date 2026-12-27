@@ -4,12 +4,58 @@ import 'package:material_ui/material_ui.dart';
 import '../core/veil_l10n.dart';
 import '../state/call_controller.dart';
 import '../state/veil_controller.dart';
+import '../widgets/call_snake_game.dart';
+import '../widgets/face_avatar_view.dart';
 import '../widgets/veil_avatar.dart';
 
-class CallOverlay extends StatelessWidget {
+class CallOverlay extends StatefulWidget {
   const CallOverlay({super.key, required this.controller});
 
   final VeilController controller;
+
+  @override
+  State<CallOverlay> createState() => _CallOverlayState();
+}
+
+class _CallOverlayState extends State<CallOverlay> {
+  bool _snakeOpen = false;
+  bool _avatarMenuOpen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.call.addListener(_handleCallChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant CallOverlay oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller.call != widget.controller.call) {
+      oldWidget.controller.call.removeListener(_handleCallChanged);
+      widget.controller.call.addListener(_handleCallChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.call.removeListener(_handleCallChanged);
+    super.dispose();
+  }
+
+  void _handleCallChanged() {
+    final call = widget.controller.call;
+    final shouldClose =
+        call.phase == CallPhase.idle ||
+        call.phase == CallPhase.ended ||
+        call.phase == CallPhase.incoming ||
+        call.minimized;
+    if (shouldClose && (_snakeOpen || _avatarMenuOpen) && mounted) {
+      setState(() {
+        _snakeOpen = false;
+        _avatarMenuOpen = false;
+      });
+    }
+  }
 
   String _formatDuration(int totalSeconds) {
     final mins = (totalSeconds ~/ 60).toString().padLeft(2, '0');
@@ -34,6 +80,7 @@ class CallOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final controller = widget.controller;
     return AnimatedBuilder(
       animation: controller.call,
       builder: (context, _) {
@@ -143,7 +190,7 @@ class CallOverlay extends StatelessWidget {
                 ),
               ),
               child: VeilAvatar(
-                controller: controller,
+                controller: widget.controller,
                 userId: info.peer.id,
                 displayName: info.peer.displayName,
                 hasAvatar: info.peer.hasAvatar,
@@ -189,9 +236,7 @@ class CallOverlay extends StatelessWidget {
                     size: 56,
                   ),
                 _RoundCallButton(
-                  icon: isVideo
-                      ? Icons.videocam_rounded
-                      : Icons.call_rounded,
+                  icon: isVideo ? Icons.videocam_rounded : Icons.call_rounded,
                   label: s.accept,
                   background: const Color(0xFF16A34A),
                   onPressed: () => call.acceptCall(withVideo: isVideo),
@@ -232,6 +277,12 @@ class CallOverlay extends StatelessWidget {
             call.remoteRenderer!,
             objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
           )
+        else if (call.peerAvatarPreset != FaceAvatarPreset.off &&
+            call.phase != CallPhase.ended)
+          FaceAvatarView(
+            preset: call.peerAvatarPreset,
+            expressionListenable: call.peerAvatarExpression,
+          )
         else
           Center(
             child: Column(
@@ -249,7 +300,7 @@ class CallOverlay extends StatelessWidget {
                     ),
                   ),
                   child: VeilAvatar(
-                    controller: controller,
+                    controller: widget.controller,
                     userId: info.peer.id,
                     displayName: info.peer.displayName,
                     hasAvatar: info.peer.hasAvatar,
@@ -367,8 +418,37 @@ class CallOverlay extends StatelessWidget {
             ),
           ),
         ),
-        // Local PiP video
-        if (showLocalPip)
+        // Local PiP video or Face Avatar
+        if (call.localAvatarPreset != FaceAvatarPreset.off &&
+            call.phase != CallPhase.ended)
+          SafeArea(
+            child: Align(
+              alignment: Alignment.topRight,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 56, right: 16),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: Container(
+                    width: 104,
+                    height: 148,
+                    decoration: BoxDecoration(
+                      color: Colors.black54,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.25),
+                      ),
+                    ),
+                    child: FaceAvatarView(
+                      preset: call.localAvatarPreset,
+                      expressionListenable: call.localAvatarExpression,
+                      compact: true,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          )
+        else if (showLocalPip)
           SafeArea(
             child: Align(
               alignment: Alignment.topRight,
@@ -392,6 +472,60 @@ class CallOverlay extends StatelessWidget {
                       objectFit:
                           RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
                     ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        // Subtle Snake trigger (opposite local PiP) or open game panel
+        if (call.phase != CallPhase.ended && !_snakeOpen)
+          SafeArea(
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 64, left: 16),
+                child: Semantics(
+                  label: s.snakeOpen,
+                  button: true,
+                  child: Opacity(
+                    opacity: 0.28,
+                    child: Material(
+                      color: Colors.black.withValues(alpha: 0.45),
+                      shape: CircleBorder(
+                        side: BorderSide(
+                          color: Colors.white.withValues(alpha: 0.22),
+                        ),
+                      ),
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: () => setState(() => _snakeOpen = true),
+                        child: const SizedBox(
+                          width: 40,
+                          height: 40,
+                          child: Padding(
+                            padding: EdgeInsets.all(9),
+                            child: CustomPaint(
+                              painter: SnakeIconPainter(color: Colors.white),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          )
+        else if (call.phase != CallPhase.ended && _snakeOpen)
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 60, 20, 116),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 340),
+                  child: CallSnakeGame(
+                    strings: s,
+                    onClose: () => setState(() => _snakeOpen = false),
                   ),
                 ),
               ),
@@ -427,11 +561,138 @@ class CallOverlay extends StatelessWidget {
                         ),
                       ),
                     ),
+                  if (_avatarMenuOpen && call.phase != CallPhase.ended)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF171A21).withValues(alpha: 0.94),
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.12),
+                        ),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      s.avatarTitle,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    Text(
+                                      s.avatarHint,
+                                      style: TextStyle(
+                                        color: Colors.white.withValues(
+                                          alpha: 0.65,
+                                        ),
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              IconButton(
+                                visualDensity: VisualDensity.compact,
+                                color: Colors.white70,
+                                onPressed: () =>
+                                    setState(() => _avatarMenuOpen = false),
+                                icon: const Icon(Icons.close_rounded, size: 18),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          GridView.count(
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            crossAxisCount: 4,
+                            mainAxisSpacing: 8,
+                            crossAxisSpacing: 8,
+                            childAspectRatio: 1.05,
+                            children: [
+                              for (final (preset, icon, label) in [
+                                (FaceAvatarPreset.off, '🚫', s.avatarOff),
+                                (FaceAvatarPreset.veil, '🎭', s.avatarVeil),
+                                (FaceAvatarPreset.fox, '🦊', s.avatarFox),
+                                (FaceAvatarPreset.cat, '🐱', s.avatarCat),
+                                (FaceAvatarPreset.robot, '🤖', s.avatarRobot),
+                                (FaceAvatarPreset.dog, '🐶', s.avatarDog),
+                                (
+                                  FaceAvatarPreset.chicken,
+                                  '🐔',
+                                  s.avatarChicken,
+                                ),
+                                (FaceAvatarPreset.cow, '🐮', s.avatarCow),
+                              ])
+                                Material(
+                                  color: call.localAvatarPreset == preset
+                                      ? const Color(0xFF10B981)
+                                            .withValues(alpha: 0.25)
+                                      : Colors.white.withValues(alpha: 0.07),
+                                  borderRadius: BorderRadius.circular(14),
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(14),
+                                    onTap: call.avatarLoading
+                                        ? null
+                                        : () => call.setFaceAvatar(preset),
+                                    child: Container(
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(14),
+                                        border: Border.all(
+                                          color:
+                                              call.localAvatarPreset == preset
+                                              ? const Color(0xFF34D399)
+                                              : Colors.white.withValues(
+                                                  alpha: 0.1,
+                                                ),
+                                        ),
+                                      ),
+                                      child: Column(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          Text(
+                                            icon,
+                                            style: const TextStyle(
+                                              fontSize: 18,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            label,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 10.5,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
                   if (call.phase != CallPhase.ended)
                     Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 14,
+                        horizontal: 10,
+                        vertical: 12,
                       ),
                       decoration: BoxDecoration(
                         color: const Color(0xFF171A21).withValues(alpha: 0.88),
@@ -483,6 +744,21 @@ class CallOverlay extends StatelessWidget {
                                   : Colors.black,
                               onPressed: call.toggleVideoEnabled,
                             ),
+                          _RoundCallButton(
+                            icon: Icons.face_retouching_natural_rounded,
+                            label: s.avatar,
+                            background:
+                                call.localAvatarPreset != FaceAvatarPreset.off
+                                ? Colors.white
+                                : Colors.white.withValues(alpha: 0.15),
+                            foreground:
+                                call.localAvatarPreset != FaceAvatarPreset.off
+                                ? Colors.black
+                                : Colors.white,
+                            onPressed: () => setState(
+                              () => _avatarMenuOpen = !_avatarMenuOpen,
+                            ),
+                          ),
                           if (call.videoEnabled)
                             _RoundCallButton(
                               icon: Icons.cameraswitch_rounded,
@@ -518,7 +794,7 @@ class _RoundCallButton extends StatelessWidget {
     required this.background,
     this.foreground = Colors.white,
     required this.onPressed,
-    this.size = 52,
+    this.size = 46,
   });
 
   final IconData icon;

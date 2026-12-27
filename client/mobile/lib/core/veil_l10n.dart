@@ -71,6 +71,8 @@ class VeilStrings {
   String get sentAttachment => isVi ? 'Đã gửi một tệp' : 'Sent an attachment';
   String get sentAttachments =>
       isVi ? 'Đã gửi tệp đính kèm' : 'Sent attachments';
+  String get stickers => isVi ? 'Nhãn dán' : 'Stickers';
+  String get sentSticker => isVi ? 'Đã gửi một nhãn dán' : 'Sent a sticker';
   String get youPrefix => isVi ? 'Bạn' : 'You';
   String get createGroup => isVi ? 'Tạo nhóm' : 'Create group';
   String get groupName => isVi ? 'Tên nhóm' : 'Group name';
@@ -303,4 +305,29 @@ class VeilStrings {
   String get micPermissionDenied => isVi
       ? 'Cần cấp quyền micro (và camera cho cuộc gọi video).'
       : 'Microphone permission (and camera for video calls) is required.';
+  String get snakeOpen => isVi ? 'Chơi rắn săn mồi' : 'Play Snake';
+  String get snakeTitle => isVi ? 'Rắn săn mồi' : 'Snake';
+  String get snakeScore => isVi ? 'Điểm' : 'Score';
+  String get snakeBest => isVi ? 'Kỷ lục' : 'Best';
+  String get snakePause => isVi ? 'Tạm dừng' : 'Pause';
+  String get snakeResume => isVi ? 'Tiếp tục' : 'Resume';
+  String get snakeClose => isVi ? 'Đóng game' : 'Close game';
+  String get snakeGameOver => isVi ? 'Thua rồi' : 'Game over';
+  String get snakePlayAgain => isVi ? 'Chơi lại' : 'Play again';
+  String get snakeSwipeHint =>
+      isVi ? 'Vuốt để di chuyển con rắn' : 'Swipe to move the snake';
+  String get snakeSpeed => isVi ? 'Đổi tốc độ' : 'Change speed';
+  String get avatar => isVi ? 'Mặt nạ' : 'Avatar';
+  String get avatarTitle => isVi ? 'Mặt nạ khuôn mặt' : 'Face avatar';
+  String get avatarOff => isVi ? 'Tắt' : 'Off';
+  String get avatarVeil => isVi ? 'Mặt nạ Veil' : 'Veil Mask';
+  String get avatarFox => isVi ? 'Cáo' : 'Fox';
+  String get avatarCat => isVi ? 'Mèo' : 'Cat';
+  String get avatarRobot => isVi ? 'Robot' : 'Robot';
+  String get avatarDog => isVi ? 'Chó' : 'Dog';
+  String get avatarChicken => isVi ? 'Gà' : 'Chicken';
+  String get avatarCow => isVi ? 'Bò' : 'Cow';
+  String get avatarHint => isVi
+      ? 'Xử lý hoàn toàn trên máy của bạn'
+      : 'Processed locally on your device';
 }

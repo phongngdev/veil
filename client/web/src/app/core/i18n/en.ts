@@ -218,9 +218,12 @@ export const EN_MESSAGES = {
   'chat.mutedBadge': 'Muted',
   'chat.backToList': 'Back to list',
   'chat.uploading': 'Uploading {count}…',
+  'chat.sentSticker': 'Sent a sticker',
 
-  // Emoji picker
+  // Emoji & sticker picker
   'emoji.pickerLabel': 'Emoji picker',
+  'emoji.tabEmoji': 'Emoji',
+  'emoji.tabStickers': 'Stickers',
   'emoji.searchPlaceholder': 'Search emoji…',
   'emoji.searchLabel': 'Search emoji',
   'emoji.categoriesLabel': 'Emoji categories',
@@ -233,6 +236,10 @@ export const EN_MESSAGES = {
   'emoji.activities': 'Activities',
   'emoji.objects': 'Objects',
   'emoji.empty': 'No emojis found',
+  'sticker.searchPlaceholder': 'Search stickers…',
+  'sticker.searchLabel': 'Search stickers',
+  'sticker.packsLabel': 'Sticker packs',
+  'sticker.empty': 'No stickers found',
 
   // Groups dialogs & invite page
   'group.createTitle': 'Create group chat',
@@ -475,6 +482,29 @@ export const EN_MESSAGES = {
   'call.calling': 'Calling…',
   'call.connecting': 'Connecting…',
   'call.reconnecting': 'Reconnecting…',
+  'call.snakeOpen': 'Play Snake',
+  'call.snakeTitle': 'Snake',
+  'call.snakeScore': 'Score',
+  'call.snakeBest': 'Best',
+  'call.snakePause': 'Pause game',
+  'call.snakeResume': 'Resume game',
+  'call.snakeClose': 'Close game',
+  'call.snakeGameOver': 'Game over',
+  'call.snakePlayAgain': 'Play again',
+  'call.snakeHint': 'Swipe or use arrow keys / WASD',
+  'call.snakeSpeed': 'Change speed',
+  'call.avatar': 'Avatar',
+  'call.avatarTitle': 'Face avatar',
+  'call.avatarOff': 'Off',
+  'call.avatarVeil': 'Veil Mask',
+  'call.avatarFox': 'Fox',
+  'call.avatarCat': 'Cat',
+  'call.avatarRobot': 'Robot',
+  'call.avatarDog': 'Dog',
+  'call.avatarChicken': 'Chicken',
+  'call.avatarCow': 'Cow',
+  'call.avatarLoading': 'Loading face tracker…',
+  'call.avatarHint': 'Processed locally on your device',
 } as const;
 
 export type TranslationKey = keyof typeof EN_MESSAGES;

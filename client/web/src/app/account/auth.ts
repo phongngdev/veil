@@ -307,6 +307,16 @@ export const guestGuard: CanActivateFn = async () => {
   return true;
 };
 
+export const signedOutGuard: CanActivateFn = async (route) => {
+  const auth = inject(Auth);
+  const router = inject(Router);
+  await auth.ready;
+  if (auth.state() === 'signedIn') {
+    return router.parseUrl(accountDestination(route.queryParamMap.get('returnUrl')));
+  }
+  return true;
+};
+
 export const authInterceptor: HttpInterceptorFn = (request, next) => {
   if (
     !/^\/api\/v1\/(users|auth\/(sessions|password)|friends|blocks|conversations|attachments|invites|ws\/ticket|rtc|calls|e2ee)(\/|\?|$)/.test(

@@ -1,5 +1,6 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import '../core/notification-service';
 import { AccountApi } from './account-api';
 import { Auth } from './auth';
@@ -7,7 +8,11 @@ import { CredentialsPage } from './credentials-page';
 
 function setup(
   registration: boolean,
-  overrides?: { auth?: Partial<Auth>; api?: Partial<AccountApi> },
+  overrides?: {
+    auth?: Partial<Auth>;
+    api?: Partial<AccountApi>;
+    queryParams?: Record<string, string>;
+  },
 ) {
   const login = vi.fn<Auth['login']>(async () => undefined);
   const register = vi.fn<AccountApi['register']>();
@@ -20,7 +25,7 @@ function setup(
         useValue: {
           snapshot: {
             data: { registration },
-            queryParamMap: convertToParamMap({}),
+            queryParamMap: convertToParamMap(overrides?.queryParams ?? {}),
           },
         },
       },
@@ -110,5 +115,23 @@ describe('CredentialsPage', () => {
     expect(login).toHaveBeenCalledTimes(1);
     const banner = el.querySelector('.m3-error-banner');
     expect(banner?.textContent).toContain('Authentication is missing or invalid.');
+  });
+
+  it('redirects away from login with replaceUrl when auth state becomes signedIn and renders logo badge', () => {
+    const authState = signal<'restoring' | 'signedIn' | 'signedOut' | 'unavailable'>('signedOut');
+    const { fixture, el } = setup(false, {
+      auth: { state: authState.asReadonly() },
+      queryParams: { returnUrl: '/chats' },
+    });
+    const router = TestBed.inject(Router);
+    const navigateSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+
+    expect(el.querySelector('[data-veil-logo-badge]')).not.toBeNull();
+    expect(navigateSpy).not.toHaveBeenCalled();
+
+    authState.set('signedIn');
+    fixture.detectChanges();
+
+    expect(navigateSpy).toHaveBeenCalledWith('/chats', { replaceUrl: true });
   });
 });

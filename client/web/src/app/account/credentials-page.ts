@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { form, FormField, required, validate } from '@angular/forms/signals';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { I18nService } from '../core/i18n/i18n';
@@ -12,7 +12,7 @@ import { accountDestination, Auth } from './auth';
     <div class="mx-auto flex min-h-full max-w-md flex-col justify-center px-4 py-12">
       <section class="m3-card veil-enter flex flex-col gap-5">
         <div class="flex flex-col items-start gap-3">
-          <app-veil-logo size="lg" class="text-primary" />
+          <app-veil-logo size="lg" [badge]="true" />
           <div class="flex flex-col gap-1">
             <h1 class="text-2xl font-bold tracking-tight">
               {{ registration ? i18n.t('auth.registerTitle') : i18n.t('auth.signInTitle') }}
@@ -192,6 +192,14 @@ export class CredentialsPage {
   protected readonly visible = signal(false);
   protected readonly error = signal('');
   protected readonly signedIn = computed(() => this.auth.state() === 'signedIn');
+
+  constructor() {
+    effect(() => {
+      if (!this.registration && this.signedIn()) {
+        void this.router.navigateByUrl(this.destination(), { replaceUrl: true });
+      }
+    });
+  }
   private readonly model = signal({
     displayName: '',
     username: this.route.snapshot.queryParamMap.get('username') ?? '',

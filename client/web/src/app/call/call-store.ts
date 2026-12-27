@@ -13,6 +13,13 @@ import { NotificationService } from '../core/notification-service';
 import { WsClient, WsEnvelope } from '../core/ws-client';
 import { UserSummary } from '../social/social-api';
 import { CallApi, CallMediaType, IceServerEntry } from './call-api';
+import { FaceAvatarPipeline } from './face-avatar-pipeline';
+import {
+  ActiveFaceAvatarPreset,
+  FaceAvatarPreset,
+  FaceExpression,
+  smoothExpression,
+} from './face-avatar-renderer';
 
 export type CallPhase =
   'idle' | 'outgoing' | 'incoming' | 'connecting' | 'active' | 'reconnecting' | 'ended';
@@ -55,6 +62,7 @@ export class CallStore {
   private readonly notifications = inject(NotificationService);
   private readonly auth = inject(Auth);
   private readonly ws = inject(WsClient);
+  private readonly avatarPipeline = inject(FaceAvatarPipeline);
   private readonly createPeerConnection = inject(RTC_PEER_CONNECTION_FACTORY);
   private readonly getMediaDevices = inject(MEDIA_DEVICES_PROVIDER);
 
@@ -65,6 +73,12 @@ export class CallStore {
   readonly audioMuted = signal(false);
   readonly videoEnabled = signal(false);
   readonly screenSharing = signal(false);
+  readonly faceAvatar = signal<FaceAvatarPreset>('off');
+  readonly faceAvatarLoading = computed(() => this.avatarPipeline.loading());
+  readonly peerAvatar = signal<{
+    preset: ActiveFaceAvatarPreset;
+    expression: FaceExpression;
+  } | null>(null);
   readonly peerMediaState = signal<PeerMediaState>({
     audioMuted: false,
     videoEnabled: false,
@@ -99,6 +113,8 @@ export class CallStore {
 
   private cameraTrack: MediaStreamTrack | null = null;
   private screenTrack: MediaStreamTrack | null = null;
+  private avatarTrack: MediaStreamTrack | null = null;
+  private avatarDataChannel: RTCDataChannel | null = null;
   private remoteBackingStream: MediaStream | null = null;
 
   private durationTimer?: ReturnType<typeof setInterval>;
@@ -316,6 +332,10 @@ export class CallStore {
     const stream = this.localStream();
 
     if (!nextEnabled) {
+      const hadAvatar = this.faceAvatar() !== 'off';
+      if (hadAvatar) {
+        this.stopFaceAvatarInternal();
+      }
       this.videoEnabled.set(false);
       if (this.cameraTrack) {
         this.cameraTrack.enabled = false;
@@ -324,6 +344,22 @@ export class CallStore {
         for (const track of stream.getVideoTracks()) {
           if (track !== this.screenTrack) {
             track.enabled = false;
+          }
+        }
+      }
+      if (hadAvatar && !this.screenSharing()) {
+        const audioTracks = stream ? stream.getAudioTracks() : [];
+        const nextTracks = [...audioTracks];
+        const cam =
+          this.cameraTrack && this.cameraTrack.readyState === 'live' ? this.cameraTrack : null;
+        if (cam) {
+          nextTracks.push(cam);
+        }
+        this.localStream.set(this.buildStream(nextTracks));
+        if (this.pc) {
+          const videoSender = this.pc.getSenders().find((s) => s.track?.kind === 'video');
+          if (videoSender) {
+            await videoSender.replaceTrack(cam);
           }
         }
       }
@@ -432,8 +468,13 @@ export class CallStore {
     const stream = this.localStream();
     const audioTracks = stream ? stream.getAudioTracks() : [];
     const nextTracks = [...audioTracks];
-    if (this.cameraTrack && this.cameraTrack.readyState === 'live') {
+    let restoreVideoTrack: MediaStreamTrack | null = null;
+    if (this.faceAvatar() !== 'off' && this.avatarTrack && this.avatarTrack.readyState === 'live') {
+      restoreVideoTrack = this.avatarTrack;
+      nextTracks.push(this.avatarTrack);
+    } else if (this.cameraTrack && this.cameraTrack.readyState === 'live') {
       this.cameraTrack.enabled = this.videoEnabled();
+      restoreVideoTrack = this.cameraTrack;
       nextTracks.push(this.cameraTrack);
     }
     this.localStream.set(this.buildStream(nextTracks));
@@ -441,12 +482,115 @@ export class CallStore {
     if (this.pc) {
       const videoSender = this.pc.getSenders().find((s) => s.track?.kind === 'video');
       if (videoSender) {
-        await videoSender.replaceTrack(
-          this.cameraTrack && this.cameraTrack.readyState === 'live' ? this.cameraTrack : null,
-        );
+        await videoSender.replaceTrack(restoreVideoTrack);
       }
     }
     this.sendMediaState();
+  }
+
+  async setFaceAvatar(preset: FaceAvatarPreset): Promise<void> {
+    if (!this.inCall()) return;
+    this.error.set('');
+
+    if (preset === 'off') {
+      this.stopFaceAvatarInternal();
+      if (!this.screenSharing()) {
+        const stream = this.localStream();
+        const audioTracks = stream ? stream.getAudioTracks() : [];
+        const cam =
+          this.cameraTrack && this.cameraTrack.readyState === 'live' ? this.cameraTrack : null;
+        if (cam) {
+          cam.enabled = this.videoEnabled();
+        }
+        const nextTracks = cam ? [...audioTracks, cam] : [...audioTracks];
+        this.localStream.set(this.buildStream(nextTracks));
+        if (this.pc) {
+          const videoSender = this.pc.getSenders().find((s) => s.track?.kind === 'video');
+          if (videoSender) {
+            await videoSender.replaceTrack(cam);
+          }
+        }
+      }
+      this.sendMediaState();
+      return;
+    }
+
+    if (this.faceAvatar() !== 'off' && this.avatarTrack?.readyState === 'live') {
+      this.avatarPipeline.setPreset(preset);
+      this.faceAvatar.set(preset);
+      return;
+    }
+
+    // Ensure a live camera track is available for local tracking.
+    if (!this.cameraTrack || this.cameraTrack.readyState !== 'live') {
+      const devices = this.getMediaDevices();
+      if (!devices) {
+        this.error.set('Media devices are unavailable in this browser.');
+        return;
+      }
+      try {
+        const videoConstraint: boolean | MediaTrackConstraints = this.selectedVideoInputId()
+          ? { deviceId: { exact: this.selectedVideoInputId() } }
+          : true;
+        const camStream = await devices.getUserMedia({ video: videoConstraint, audio: false });
+        const newTrack = camStream.getVideoTracks()[0];
+        if (!newTrack) return;
+        this.cameraTrack = newTrack;
+        void this.refreshDevices();
+      } catch (err: unknown) {
+        this.error.set(this.describeMediaError(err));
+        return;
+      }
+    }
+
+    if (!this.inCall() || !this.cameraTrack) {
+      return;
+    }
+    this.cameraTrack.enabled = true;
+
+    let avatarTrack: MediaStreamTrack;
+    try {
+      avatarTrack = await this.avatarPipeline.start(this.cameraTrack, preset);
+    } catch {
+      this.error.set(this.avatarPipeline.error() || 'Could not start face avatar.');
+      return;
+    }
+
+    if (!this.inCall()) {
+      this.avatarPipeline.stop();
+      return;
+    }
+
+    this.avatarTrack = avatarTrack;
+    this.faceAvatar.set(preset);
+    this.videoEnabled.set(true);
+
+    if (!this.screenSharing()) {
+      const stream = this.localStream();
+      const audioTracks = stream ? stream.getAudioTracks() : [];
+      const nextStream = this.buildStream([...audioTracks, avatarTrack]);
+      this.localStream.set(nextStream);
+
+      if (this.pc) {
+        const videoSender = this.pc.getSenders().find((s) => s.track?.kind === 'video');
+        if (videoSender) {
+          await videoSender.replaceTrack(avatarTrack);
+        } else {
+          this.pc.addTrack(avatarTrack, nextStream);
+          await this.negotiate(false);
+        }
+      }
+    }
+    this.sendMediaState();
+  }
+
+  private stopFaceAvatarInternal(): void {
+    this.avatarPipeline.stop();
+    if (this.avatarTrack) {
+      this.avatarTrack.stop();
+      this.avatarTrack = null;
+    }
+    this.faceAvatar.set('off');
   }
 
   async refreshDevices(): Promise<void> {
@@ -515,7 +659,10 @@ export class CallStore {
       }
       this.cameraTrack = newTrack;
 
-      if (!this.screenSharing()) {
+      if (this.faceAvatar() !== 'off' && this.avatarTrack?.readyState === 'live') {
+        newTrack.enabled = true;
+        this.avatarPipeline.updateSourceTrack(newTrack);
+      } else if (!this.screenSharing()) {
         const oldStream = this.localStream();
         const audioTracks = oldStream ? oldStream.getAudioTracks() : [];
         this.localStream.set(this.buildStream([...audioTracks, newTrack]));
@@ -757,6 +904,20 @@ export class CallStore {
 
     for (const track of stream.getTracks()) {
       pc.addTrack(track, stream);
+    }
+
+    pc.ondatachannel = (event) => {
+      if (event.channel.label === 'veil-avatar') {
+        this.attachPeerAvatarChannel(event.channel);
+      }
+    };
+
+    if (this.activeCall()?.direction === 'outgoing' && typeof pc.createDataChannel === 'function') {
+      const channel = pc.createDataChannel('veil-avatar', {
+        ordered: false,
+        maxRetransmits: 0,
+      });
+      this.attachPeerAvatarChannel(channel);
     }
 
     pc.onicecandidate = (event) => {
@@ -1004,17 +1165,97 @@ export class CallStore {
     if (keepEndedBanner) {
       this.phase.set('ended');
       this.clearEndedTimer();
-      this.endedDismissTimer = setTimeout(
-        () => this.dismissEnded(),
-        this.error() ? 5000 : 3500,
-      );
+      this.endedDismissTimer = setTimeout(() => this.dismissEnded(), this.error() ? 5000 : 3500);
     } else {
       this.phase.set('idle');
       this.activeCall.set(null);
     }
   }
 
+  private attachPeerAvatarChannel(channel: RTCDataChannel): void {
+    if (this.avatarDataChannel && this.avatarDataChannel !== channel) {
+      try {
+        this.avatarDataChannel.close();
+      } catch {
+        // Ignore close errors
+      }
+    }
+    this.avatarDataChannel = channel;
+    channel.onmessage = (event) => {
+      if (typeof event.data !== 'string') {
+        return;
+      }
+      try {
+        const packet = JSON.parse(event.data) as Record<string, unknown>;
+        const rawPreset = packet['p'];
+        if (rawPreset === 'off') {
+          this.peerAvatar.set(null);
+          return;
+        }
+        const validPresets: readonly ActiveFaceAvatarPreset[] = [
+          'veil',
+          'fox',
+          'cat',
+          'robot',
+          'dog',
+          'chicken',
+          'cow',
+        ];
+        if (
+          typeof rawPreset !== 'string' ||
+          !validPresets.includes(rawPreset as ActiveFaceAvatarPreset)
+        ) {
+          return;
+        }
+        const num = (key: string, min: number, max: number) => {
+          const val = packet[key];
+          if (typeof val !== 'number' || !Number.isFinite(val)) return 0;
+          return Math.max(min, Math.min(max, val));
+        };
+        const incoming: FaceExpression = {
+          yaw: num('y', -1, 1),
+          pitch: num('x', -1, 1),
+          roll: num('r', -0.55, 0.55),
+          eyeBlinkLeft: num('bl', 0, 1),
+          eyeBlinkRight: num('br', 0, 1),
+          jawOpen: num('j', 0, 1),
+          mouthSmile: num('s', 0, 1),
+          browRaise: num('b', 0, 1),
+          cheekPuff: num('c', 0, 1),
+          detected: packet['d'] !== 0,
+        };
+        const current = this.peerAvatar();
+        const preset = rawPreset as ActiveFaceAvatarPreset;
+        const expression =
+          current && current.preset === preset
+            ? smoothExpression(current.expression, incoming, 0.45)
+            : incoming;
+        this.peerAvatar.set({ preset, expression });
+      } catch {
+        // Ignore malformed avatar packets
+      }
+    };
+    channel.onclose = () => {
+      if (this.avatarDataChannel === channel) {
+        this.avatarDataChannel = null;
+        this.peerAvatar.set(null);
+      }
+    };
+  }
+
   private cleanupMediaAndPc(): void {
+    this.stopFaceAvatarInternal();
+    this.peerAvatar.set(null);
+    if (this.avatarDataChannel) {
+      this.avatarDataChannel.onmessage = null;
+      this.avatarDataChannel.onclose = null;
+      try {
+        this.avatarDataChannel.close();
+      } catch {
+        // Ignore close errors
+      }
+      this.avatarDataChannel = null;
+    }
     if (this.screenTrack) {
       this.screenTrack.onended = null;
       this.screenTrack.stop();

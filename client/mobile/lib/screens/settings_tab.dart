@@ -58,10 +58,7 @@ class _SettingsTabState extends State<SettingsTab> {
     if (save == true && mounted) {
       final messenger = ScaffoldMessenger.of(context);
       try {
-        await widget.controller.changePassword(
-          currentCtrl.text,
-          nextCtrl.text,
-        );
+        await widget.controller.changePassword(currentCtrl.text, nextCtrl.text);
         messenger.showSnackBar(SnackBar(content: Text(s.passwordUpdated)));
       } catch (e) {
         messenger.showSnackBar(SnackBar(content: Text('$e')));
@@ -127,42 +124,86 @@ class _SettingsTabState extends State<SettingsTab> {
 
   Future<void> _verifyEmail(VeilStrings s) async {
     final codeCtrl = TextEditingController();
-    final action = await showDialog<String>(
+    bool resending = false;
+    String? statusMessage;
+    bool isError = false;
+    final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(s.verify),
-        content: TextField(
-          controller: codeCtrl,
-          keyboardType: TextInputType.number,
-          maxLength: 6,
-          decoration: InputDecoration(labelText: s.otpCode),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, 'resend'),
-            child: Text(s.resendCode),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(s.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, 'verify'),
-            child: Text(s.verify),
-          ),
-        ],
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final scheme = Theme.of(ctx).colorScheme;
+          return AlertDialog(
+            title: Text(s.verify),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  controller: codeCtrl,
+                  keyboardType: TextInputType.number,
+                  maxLength: 6,
+                  decoration: InputDecoration(labelText: s.otpCode),
+                ),
+                if (statusMessage != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    statusMessage!,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: isError ? scheme.error : scheme.primary,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: resending
+                    ? null
+                    : () async {
+                        setDialogState(() {
+                          resending = true;
+                          statusMessage = null;
+                        });
+                        try {
+                          await widget.controller.resendEmailCode();
+                          if (!ctx.mounted) return;
+                          setDialogState(() {
+                            statusMessage = s.codeResent;
+                            isError = false;
+                          });
+                        } catch (e) {
+                          if (!ctx.mounted) return;
+                          setDialogState(() {
+                            statusMessage = '$e';
+                            isError = true;
+                          });
+                        } finally {
+                          if (ctx.mounted) {
+                            setDialogState(() => resending = false);
+                          }
+                        }
+                      },
+                child: Text(s.resendCode),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text(s.cancel),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text(s.verify),
+              ),
+            ],
+          );
+        },
       ),
     );
-    if (mounted && action != null) {
+    if (mounted && confirmed == true) {
       final messenger = ScaffoldMessenger.of(context);
       try {
-        if (action == 'resend') {
-          await widget.controller.resendEmailCode();
-          messenger.showSnackBar(SnackBar(content: Text(s.codeResent)));
-        } else if (action == 'verify') {
-          await widget.controller.verifyEmail(codeCtrl.text.trim());
-          messenger.showSnackBar(SnackBar(content: Text(s.emailVerifiedMsg)));
-        }
+        await widget.controller.verifyEmail(codeCtrl.text.trim());
+        messenger.showSnackBar(SnackBar(content: Text(s.emailVerifiedMsg)));
       } catch (e) {
         messenger.showSnackBar(SnackBar(content: Text('$e')));
       }
@@ -392,78 +433,78 @@ class _SettingsTabState extends State<SettingsTab> {
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Row(
-                  children: [
-                    GestureDetector(
-                      onTap: () => _showAvatarOptions(s, profile.hasAvatar),
-                      child: Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          VeilAvatar(
-                            controller: c,
-                            displayName: profile.displayName,
-                            hasAvatar: profile.hasAvatar,
-                            isMe: true,
-                            radius: 30,
-                          ),
-                          Positioned(
-                            right: -2,
-                            bottom: -2,
-                            child: Container(
-                              padding: const EdgeInsets.all(5),
-                              decoration: BoxDecoration(
-                                color: scheme.primary,
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: scheme.surfaceContainerLowest,
-                                  width: 2,
+                    children: [
+                      GestureDetector(
+                        onTap: () => _showAvatarOptions(s, profile.hasAvatar),
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            VeilAvatar(
+                              controller: c,
+                              displayName: profile.displayName,
+                              hasAvatar: profile.hasAvatar,
+                              isMe: true,
+                              radius: 30,
+                            ),
+                            Positioned(
+                              right: -2,
+                              bottom: -2,
+                              child: Container(
+                                padding: const EdgeInsets.all(5),
+                                decoration: BoxDecoration(
+                                  color: scheme.primary,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: scheme.surfaceContainerLowest,
+                                    width: 2,
+                                  ),
+                                ),
+                                child: Icon(
+                                  Icons.camera_alt_rounded,
+                                  size: 12,
+                                  color: scheme.onPrimary,
                                 ),
                               ),
-                              child: Icon(
-                                Icons.camera_alt_rounded,
-                                size: 12,
-                                color: scheme.onPrimary,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              profile.displayName,
+                              style: const TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
                               ),
                             ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            profile.displayName,
-                            style: const TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800,
+                            Text(
+                              '@${profile.username}',
+                              style: TextStyle(color: scheme.onSurfaceVariant),
                             ),
-                          ),
-                          Text(
-                            '@${profile.username}',
-                            style: TextStyle(color: scheme.onSurfaceVariant),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            c.serverUrl,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: scheme.onSurfaceVariant,
+                            const SizedBox(height: 2),
+                            Text(
+                              c.serverUrl,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: scheme.onSurfaceVariant,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                    IconButton.filledTonal(
-                      tooltip: s.editProfile,
-                      icon: const Icon(Icons.edit_outlined, size: 20),
-                      onPressed: () => _editProfile(s),
-                    ),
-                  ],
-                ),
+                      IconButton.filledTonal(
+                        tooltip: s.editProfile,
+                        icon: const Icon(Icons.edit_outlined, size: 20),
+                        onPressed: () => _editProfile(s),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -532,7 +573,10 @@ class _SettingsTabState extends State<SettingsTab> {
                     segments: [
                       ButtonSegment(
                         value: ThemeMode.system,
-                        icon: const Icon(Icons.brightness_auto_rounded, size: 18),
+                        icon: const Icon(
+                          Icons.brightness_auto_rounded,
+                          size: 18,
+                        ),
                         label: Text(s.themeSystem),
                       ),
                       ButtonSegment(

@@ -1,4 +1,13 @@
-import { Component, computed, DestroyRef, effect, ElementRef, inject, signal, viewChild } from '@angular/core';
+import {
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  ElementRef,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AccountApi } from './account/account-api';
 import { Auth } from './account/auth';
@@ -19,6 +28,7 @@ import { SocialStore } from './social/social-store';
   host: {
     '(window:click)': 'closeMenu()',
     '(window:keydown)': 'onGlobalKeydown($event)',
+    '(window:online)': 'onWindowOnline()',
   },
 })
 export class App {
@@ -151,6 +161,12 @@ export class App {
       rect.left <= event.clientX &&
       event.clientX <= rect.left + rect.width;
     if (!inside) dialog.close();
+  }
+
+  protected onWindowOnline(): void {
+    if (this.auth.state() === 'unavailable') {
+      void this.auth.restore();
+    }
   }
 
   protected onGlobalKeydown(event: KeyboardEvent): void {

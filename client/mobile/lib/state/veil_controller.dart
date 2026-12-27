@@ -58,6 +58,7 @@ class VeilController extends ChangeNotifier {
   late final E2eeService e2ee;
   late final StreamSubscription<WsEnvelope> _wsSub;
   final _uuid = const Uuid();
+  bool _disposed = false;
 
   AuthState authState = AuthState.restoring;
   String? currentSessionId;
@@ -196,11 +197,8 @@ class VeilController extends ChangeNotifier {
 
   Future<void> forgotPassword(String email) => _api.forgotPassword(email);
 
-  Future<void> resetPassword(
-    String email,
-    String code,
-    String newPassword,
-  ) => _api.resetPassword(email, code, newPassword);
+  Future<void> resetPassword(String email, String code, String newPassword) =>
+      _api.resetPassword(email, code, newPassword);
 
   Future<void> logout() async {
     _ws.disconnect();
@@ -362,7 +360,10 @@ class VeilController extends ChangeNotifier {
   Future<GroupInviteView> createInvite(String conversationId) =>
       _api.createInvite(conversationId);
 
-  Future<void> leaveGroup(String conversationId, {bool dissolve = false}) async {
+  Future<void> leaveGroup(
+    String conversationId, {
+    bool dissolve = false,
+  }) async {
     await _api.leaveGroup(conversationId, dissolve: dissolve);
     if (activeConversationId == conversationId) {
       activeConversationId = null;
@@ -513,7 +514,11 @@ class VeilController extends ChangeNotifier {
   void closeConversation(String conversationId) {
     if (activeConversationId == conversationId) {
       activeConversationId = null;
-      notifyListeners();
+      Future.microtask(() {
+        if (!_disposed) {
+          notifyListeners();
+        }
+      });
     }
   }
 
@@ -592,9 +597,7 @@ class VeilController extends ChangeNotifier {
     _mergeMessages(conversationId, [optimistic]);
     notifyListeners();
 
-    final conv = conversations
-        .where((c) => c.id == conversationId)
-        .firstOrNull;
+    final conv = conversations.where((c) => c.id == conversationId).firstOrNull;
     final myId = profile?.id;
     if (conv != null &&
         conv.kind == 'direct' &&
@@ -652,9 +655,7 @@ class VeilController extends ChangeNotifier {
     String messageId,
     String body,
   ) async {
-    final conv = conversations
-        .where((c) => c.id == conversationId)
-        .firstOrNull;
+    final conv = conversations.where((c) => c.id == conversationId).firstOrNull;
     final existing = (messagesByConversation[conversationId] ?? [])
         .where((m) => m.id == messageId)
         .firstOrNull;
@@ -691,9 +692,7 @@ class VeilController extends ChangeNotifier {
   }
 
   Future<bool> toggleConversationE2ee(String conversationId) async {
-    final conv = conversations
-        .where((c) => c.id == conversationId)
-        .firstOrNull;
+    final conv = conversations.where((c) => c.id == conversationId).firstOrNull;
     final next = !(conv?.e2eeEnabled ?? false);
     final myId = profile?.id;
     if (next && myId != null) {
@@ -702,8 +701,7 @@ class VeilController extends ChangeNotifier {
     final enabled = await _api.setConversationE2ee(conversationId, next);
     conversations = conversations
         .map(
-          (c) =>
-              c.id == conversationId ? c.copyWith(e2eeEnabled: enabled) : c,
+          (c) => c.id == conversationId ? c.copyWith(e2eeEnabled: enabled) : c,
         )
         .toList();
     notifyListeners();
@@ -720,13 +718,15 @@ class VeilController extends ChangeNotifier {
     String conversationId,
     List<MessageView> items,
   ) async {
-    final conv = conversations
-        .where((c) => c.id == conversationId)
-        .firstOrNull;
+    final conv = conversations.where((c) => c.id == conversationId).firstOrNull;
     final peerId = conv?.peer?.id;
     if (peerId == null) return items;
     return Future.wait(
-      items.map((m) => m.encryptionVersion == 1 ? _decryptView(m, peerId) : Future.value(m)),
+      items.map(
+        (m) => m.encryptionVersion == 1
+            ? _decryptView(m, peerId)
+            : Future.value(m),
+      ),
     );
   }
 
@@ -790,7 +790,10 @@ class VeilController extends ChangeNotifier {
                 : current
                       .map(
                         (r) => r.emoji == emoji
-                            ? ReactionSummaryView(emoji: emoji, userIds: nextUsers)
+                            ? ReactionSummaryView(
+                                emoji: emoji,
+                                userIds: nextUsers,
+                              )
                             : r,
                       )
                       .toList();
@@ -849,7 +852,10 @@ class VeilController extends ChangeNotifier {
       );
     }).toList();
     notifyListeners();
-    if (!_ws.send('receipt.read', {'conversationId': conversationId, 'seq': seq})) {
+    if (!_ws.send('receipt.read', {
+      'conversationId': conversationId,
+      'seq': seq,
+    })) {
       unawaited(_api.markRead(conversationId, seq).catchError((_) {}));
     }
   }
@@ -923,11 +929,15 @@ class VeilController extends ChangeNotifier {
         final helloTs = event.ts ?? DateTime.now().toUtc().toIso8601String();
         if (profile?.id != null) {
           unawaited(
-            e2ee.ensureRegistered(profile!.id).catchError((_) => const StoredE2eeKey(
-              seedB64: '',
-              publicKeyB64: '',
-              fingerprint: '',
-            )),
+            e2ee
+                .ensureRegistered(profile!.id)
+                .catchError(
+                  (_) => const StoredE2eeKey(
+                    seedB64: '',
+                    publicKeyB64: '',
+                    fingerprint: '',
+                  ),
+                ),
           );
         }
         if (_initialHelloSeen) {
@@ -1263,7 +1273,10 @@ class VeilController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _reconcileMessage(MessageView message, {required bool bumpConversation}) {
+  void _reconcileMessage(
+    MessageView message, {
+    required bool bumpConversation,
+  }) {
     final convId = message.conversationId;
     if (messagesByConversation.containsKey(convId) ||
         activeConversationId == convId) {
@@ -1285,7 +1298,8 @@ class VeilController extends ChangeNotifier {
           ? message.seq!
           : c.lastSeq;
       final isMine = message.senderId == profile?.id;
-      final nextRead = isMine && message.seq != null && message.seq! > c.myLastReadSeq
+      final nextRead =
+          isMine && message.seq != null && message.seq! > c.myLastReadSeq
           ? message.seq!
           : c.myLastReadSeq;
       return c.copyWith(
@@ -1406,6 +1420,7 @@ class VeilController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     call.dispose();
     _wsSub.cancel();
     _ws.dispose();

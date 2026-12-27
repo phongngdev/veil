@@ -2,12 +2,15 @@ import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/veil_l10n.dart';
+import '../core/veil_stickers.dart';
 import '../models/veil_models.dart';
 import '../state/veil_controller.dart';
 import '../widgets/image_viewer_screen.dart';
+import '../widgets/sticker_picker_sheet.dart';
 import '../widgets/veil_avatar.dart';
 import 'group_details_sheet.dart';
 import 'user_profile_screen.dart';
@@ -42,7 +45,11 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
   @override
   void initState() {
     super.initState();
-    widget.controller.openConversation(widget.conversationId);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        widget.controller.openConversation(widget.conversationId);
+      }
+    });
   }
 
   @override
@@ -102,6 +109,44 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
       return false;
     }
     return db.difference(da).inMinutes.abs() <= 5;
+  }
+
+  Future<void> _openStickerPicker() async {
+    final sticker = await showModalBottomSheet<VeilSticker>(
+      context: context,
+      showDragHandle: true,
+      builder: (_) =>
+          StickerPickerSheet(localeCode: widget.controller.localeCode),
+    );
+    if (sticker == null || !mounted) return;
+    final reply = _replyingTo;
+    final replyPreview = reply == null
+        ? null
+        : ReplyPreviewView(
+            id: reply.id,
+            senderId: reply.senderId,
+            senderUsername: reply.senderUsername,
+            senderDisplayName: reply.senderDisplayName,
+            body: reply.body,
+            deletedAt: reply.deletedAt,
+            hasAttachments: reply.attachments.isNotEmpty,
+            kind: reply.kind,
+          );
+    setState(() => _replyingTo = null);
+    widget.controller.sendMessage(
+      widget.conversationId,
+      formatStickerToken(sticker.id),
+      replyTo: replyPreview,
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scrollCtrl.hasClients) {
+        _scrollCtrl.animateTo(
+          _scrollCtrl.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOut,
+        );
+      }
+    });
   }
 
   void _send() {
@@ -310,7 +355,10 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                   setState(() => _replyingTo = msg);
                 },
               ),
-            if (mine && conv.canSend)
+            if (mine &&
+                conv.canSend &&
+                !(parseStickerToken(msg.body) != null &&
+                    msg.attachments.isEmpty))
               ListTile(
                 leading: const Icon(Icons.edit_outlined),
                 title: Text(s.edit),
@@ -503,7 +551,8 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                             subtitle,
                             style: TextStyle(
                               fontSize: 12,
-                              color: typing.isNotEmpty ||
+                              color:
+                                  typing.isNotEmpty ||
                                       (!isGroup &&
                                           conv.peer?.presenceStatus == 'online')
                                   ? scheme.primary
@@ -621,9 +670,12 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                         : null;
 
                     final msgDay = _localDay(msg.createdAt);
-                    final prevDay = prev != null ? _localDay(prev.createdAt) : null;
+                    final prevDay = prev != null
+                        ? _localDay(prev.createdAt)
+                        : null;
                     final showDateDivider =
-                        msgDay != null && (prevDay == null || msgDay != prevDay);
+                        msgDay != null &&
+                        (prevDay == null || msgDay != prevDay);
 
                     final widgetBody = msg.kind == 'call'
                         ? _buildCallChip(msg, scheme, s)
@@ -703,7 +755,10 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
             const SizedBox(width: 8),
             Text(
               '${isVideo ? s.videoCall : s.voiceCall} · ${msg.call?.status ?? 'ended'}',
-              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
+              ),
             ),
           ],
         ),
@@ -723,6 +778,9 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
   }) {
     final mine = msg.senderId == me;
     final deleted = msg.deletedAt != null;
+    final sticker = !deleted && !msg.decryptionFailed && msg.attachments.isEmpty
+        ? parseStickerToken(msg.body)
+        : null;
     final highlighted = _highlightedMessageId == msg.id;
     final msgKey = _messageKeys.putIfAbsent(msg.id, () => GlobalKey());
     final canReply = conv.canSend && !deleted;
@@ -730,7 +788,9 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
     final receivedBg = isDark
         ? scheme.surfaceContainerHigh
         : scheme.surfaceContainerLowest;
-    final bubbleColor = deleted
+    final bubbleColor = sticker != null && msg.replyTo == null
+        ? Colors.transparent
+        : deleted
         ? scheme.surfaceContainerLow
         : mine
         ? scheme.primary
@@ -761,11 +821,13 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
             ),
           AnimatedContainer(
             duration: const Duration(milliseconds: 220),
-            padding: msg.attachments.isNotEmpty &&
-                    msg.attachments.every((a) => a.image) &&
-                    msg.body.isEmpty &&
-                    msg.replyTo == null &&
-                    !deleted
+            padding: sticker != null && msg.replyTo == null
+                ? const EdgeInsets.all(2)
+                : msg.attachments.isNotEmpty &&
+                      msg.attachments.every((a) => a.image) &&
+                      msg.body.isEmpty &&
+                      msg.replyTo == null &&
+                      !deleted
                 ? const EdgeInsets.all(4)
                 : const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
             decoration: BoxDecoration(
@@ -777,7 +839,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
               ),
               border: highlighted
                   ? Border.all(color: scheme.primary, width: 2.2)
-                  : (!mine && !isDark && !deleted)
+                  : (sticker == null && !mine && !isDark && !deleted)
                   ? Border.all(
                       color: scheme.outlineVariant.withValues(alpha: 0.55),
                     )
@@ -836,7 +898,10 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                                   msg.replyTo!.deletedAt != null
                                       ? s.messageDeleted
                                       : msg.replyTo!.body.trim().isNotEmpty
-                                      ? msg.replyTo!.body
+                                      ? (parseStickerToken(msg.replyTo!.body) !=
+                                                null
+                                            ? s.sentSticker
+                                            : msg.replyTo!.body)
                                       : s.sentAttachment,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -862,7 +927,9 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                             Icon(
                               Icons.lock_outline_rounded,
                               size: 14,
-                              color: mine ? scheme.onPrimary : scheme.onSurfaceVariant,
+                              color: mine
+                                  ? scheme.onPrimary
+                                  : scheme.onSurfaceVariant,
                             ),
                             const SizedBox(width: 4),
                             Flexible(
@@ -878,6 +945,15 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                               ),
                             ),
                           ],
+                        )
+                      else if (sticker != null)
+                        Tooltip(
+                          message: sticker.label,
+                          child: SvgPicture.asset(
+                            sticker.assetPath,
+                            width: 140,
+                            height: 140,
+                          ),
                         )
                       else if (msg.body.isNotEmpty)
                         Text(
@@ -1013,11 +1089,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
     );
   }
 
-  Widget _buildAttachment(
-    AttachmentView att,
-    bool mine,
-    ColorScheme scheme,
-  ) {
+  Widget _buildAttachment(AttachmentView att, bool mine, ColorScheme scheme) {
     if (att.image) {
       final url = widget.controller.attachmentUrl(att.id);
       final token = widget.controller.accessToken;
@@ -1180,7 +1252,9 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                         ),
                         Text(
                           _replyingTo!.body.trim().isNotEmpty
-                              ? _replyingTo!.body
+                              ? (parseStickerToken(_replyingTo!.body) != null
+                                    ? s.sentSticker
+                                    : _replyingTo!.body)
                               : s.sentAttachment,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -1251,6 +1325,11 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                     tooltip: 'Attach file',
                     icon: const Icon(Icons.add_circle_outline_rounded),
                     onPressed: _uploading ? null : _pickAttachment,
+                  ),
+                  IconButton(
+                    tooltip: s.stickers,
+                    icon: const Icon(Icons.emoji_emotions_outlined),
+                    onPressed: _uploading ? null : _openStickerPicker,
                   ),
                   Expanded(
                     child: TextField(

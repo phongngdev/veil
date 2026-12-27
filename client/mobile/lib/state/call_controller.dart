@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -6,6 +7,8 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 import '../core/ws_client.dart';
 import '../models/veil_models.dart';
+import '../services/mobile_face_tracker.dart';
+import '../widgets/face_avatar_view.dart';
 
 enum CallPhase {
   idle,
@@ -52,10 +55,7 @@ class ActiveCallInfo {
 }
 
 class CallController extends ChangeNotifier {
-  CallController({
-    required this.fetchIceServers,
-    required this.sendWs,
-  });
+  CallController({required this.fetchIceServers, required this.sendWs});
 
   final Future<List<IceServerEntry>> Function() fetchIceServers;
   final bool Function(String type, Map<String, dynamic> payload) sendWs;
@@ -73,11 +73,21 @@ class CallController extends ChangeNotifier {
   String? errorMessage;
   bool renderersReady = false;
   bool hasRemoteVideo = false;
+  FaceAvatarPreset localAvatarPreset = FaceAvatarPreset.off;
+  final ValueNotifier<FaceExpression> localAvatarExpression =
+      ValueNotifier<FaceExpression>(const FaceExpression.neutral());
+  FaceAvatarPreset peerAvatarPreset = FaceAvatarPreset.off;
+  final ValueNotifier<FaceExpression> peerAvatarExpression =
+      ValueNotifier<FaceExpression>(const FaceExpression.neutral());
+  bool avatarLoading = false;
 
   RTCVideoRenderer? localRenderer;
   RTCVideoRenderer? remoteRenderer;
 
   RTCPeerConnection? _pc;
+  RTCDataChannel? _avatarChannel;
+  MobileFaceTracker? _faceTracker;
+  int _lastAvatarSendMs = 0;
   MediaStream? _localStream;
   MediaStream? _remoteStream;
   Future<List<IceServerEntry>>? _iceServersFuture;
@@ -282,6 +292,9 @@ class CallController extends ChangeNotifier {
   Future<void> toggleVideoEnabled() async {
     final next = !videoEnabled;
     if (next) {
+      if (localAvatarPreset != FaceAvatarPreset.off) {
+        await _stopLocalAvatar(sendOffPacket: true);
+      }
       final existing = _localStream?.getVideoTracks() ?? const [];
       if (existing.isNotEmpty) {
         for (final t in existing) {
@@ -331,6 +344,168 @@ class CallController extends ChangeNotifier {
     try {
       await Helper.switchCamera(videoTrack);
     } catch (_) {}
+  }
+
+  Future<void> setFaceAvatar(FaceAvatarPreset preset) async {
+    if (!inCall) return;
+    errorMessage = null;
+
+    if (preset == FaceAvatarPreset.off) {
+      await _stopLocalAvatar(sendOffPacket: true);
+      notifyListeners();
+      return;
+    }
+
+    if (localAvatarPreset != FaceAvatarPreset.off) {
+      localAvatarPreset = preset;
+      _sendAvatarPacket(force: true);
+      notifyListeners();
+      return;
+    }
+
+    // Release hardware camera from flutter_webrtc before starting the camera plugin.
+    final releasedVideo = await _releaseLocalVideoTracks();
+    videoEnabled = false;
+    _sendMediaState();
+
+    avatarLoading = true;
+    notifyListeners();
+
+    if (releasedVideo) {
+      await Future<void>.delayed(const Duration(milliseconds: 180));
+      if (!inCall) {
+        avatarLoading = false;
+        return;
+      }
+    }
+
+    final tracker = _faceTracker ??= MobileFaceTracker();
+    try {
+      await tracker.start(_onLocalFaceExpression);
+    } catch (e) {
+      avatarLoading = false;
+      errorMessage = e.toString();
+      notifyListeners();
+      return;
+    }
+
+    if (!inCall) {
+      await tracker.stop();
+      avatarLoading = false;
+      return;
+    }
+
+    localAvatarPreset = preset;
+    avatarLoading = false;
+    _sendAvatarPacket(force: true);
+    notifyListeners();
+  }
+
+  void _onLocalFaceExpression(FaceExpression expression) {
+    if (!inCall || localAvatarPreset == FaceAvatarPreset.off) return;
+    localAvatarExpression.value = expression;
+    _sendAvatarPacket(force: false);
+  }
+
+  void _sendAvatarPacket({required bool force}) {
+    final channel = _avatarChannel;
+    if (channel == null ||
+        channel.state != RTCDataChannelState.RTCDataChannelOpen) {
+      return;
+    }
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (!force && now - _lastAvatarSendMs < 50) {
+      return;
+    }
+    _lastAvatarSendMs = now;
+    try {
+      final json = jsonEncode(
+        localAvatarExpression.value.toPacket(localAvatarPreset),
+      );
+      channel.send(RTCDataChannelMessage(json));
+    } catch (_) {}
+  }
+
+  Future<void> _stopLocalAvatar({required bool sendOffPacket}) async {
+    localAvatarPreset = FaceAvatarPreset.off;
+    localAvatarExpression.value = const FaceExpression.neutral();
+    avatarLoading = false;
+    if (sendOffPacket) {
+      final channel = _avatarChannel;
+      if (channel != null &&
+          channel.state == RTCDataChannelState.RTCDataChannelOpen) {
+        try {
+          channel.send(RTCDataChannelMessage(jsonEncode({'p': 'off'})));
+        } catch (_) {}
+      }
+    }
+    final tracker = _faceTracker;
+    if (tracker != null) {
+      await tracker.stop();
+    }
+  }
+
+  Future<bool> _releaseLocalVideoTracks() async {
+    final stream = _localStream;
+    if (stream == null) return false;
+    final videoTracks = List<MediaStreamTrack>.from(stream.getVideoTracks());
+    if (videoTracks.isEmpty) return false;
+    for (final track in videoTracks) {
+      try {
+        await stream.removeTrack(track);
+      } catch (_) {}
+      try {
+        await track.stop();
+      } catch (_) {}
+    }
+    if (_pc != null) {
+      try {
+        final senders = await _pc!.getSenders();
+        for (final sender in senders) {
+          if (sender.track?.kind == 'video') {
+            await sender.replaceTrack(null);
+          }
+        }
+      } catch (_) {}
+    }
+    localRenderer?.srcObject = stream;
+    return true;
+  }
+
+  void _attachAvatarChannel(RTCDataChannel channel) {
+    if (channel.label != 'veil-avatar') return;
+    _avatarChannel = channel;
+    channel.onDataChannelState = (state) {
+      if (state == RTCDataChannelState.RTCDataChannelOpen &&
+          localAvatarPreset != FaceAvatarPreset.off) {
+        _sendAvatarPacket(force: true);
+      }
+    };
+    channel.onMessage = (RTCDataChannelMessage message) {
+      if (message.isBinary) return;
+      try {
+        final decoded = jsonDecode(message.text);
+        if (decoded is! Map<String, dynamic>) return;
+        final parsed = FaceExpression.fromPacket(decoded);
+        if (parsed == null) return;
+        if (parsed.preset == FaceAvatarPreset.off) {
+          final changed = peerAvatarPreset != FaceAvatarPreset.off;
+          peerAvatarPreset = FaceAvatarPreset.off;
+          peerAvatarExpression.value = const FaceExpression.neutral();
+          if (changed) notifyListeners();
+        } else {
+          final isSame = peerAvatarPreset == parsed.preset;
+          peerAvatarPreset = parsed.preset;
+          peerAvatarExpression.value = isSame
+              ? peerAvatarExpression.value.smooth(
+                  parsed.expression,
+                  alpha: 0.45,
+                )
+              : parsed.expression;
+          if (!isSame) notifyListeners();
+        }
+      } catch (_) {}
+    };
   }
 
   Future<void> toggleSpeaker() async {
@@ -385,7 +560,10 @@ class CallController extends ChangeNotifier {
           final callId = payload['callId'] as String?;
           final convId = payload['conversationId'] as String?;
           final callerJson = payload['caller'] as Map<String, dynamic>?;
-          if (inCall || callId == null || convId == null || callerJson == null) {
+          if (inCall ||
+              callId == null ||
+              convId == null ||
+              callerJson == null) {
             return;
           }
           _clearEndedTimer();
@@ -592,6 +770,17 @@ class CallController extends ChangeNotifier {
     for (final track in localStream.getTracks()) {
       await pc.addTrack(track, localStream);
     }
+
+    pc.onDataChannel = _attachAvatarChannel;
+    if (activeCall?.direction == 'outgoing') {
+      try {
+        final init = RTCDataChannelInit()
+          ..ordered = false
+          ..maxRetransmits = 0;
+        final dc = await pc.createDataChannel('veil-avatar', init);
+        _attachAvatarChannel(dc);
+      } catch (_) {}
+    }
   }
 
   Future<void> _createAndSendOffer({required bool iceRestart}) async {
@@ -703,6 +892,22 @@ class CallController extends ChangeNotifier {
     localRenderer?.srcObject = null;
     remoteRenderer?.srcObject = null;
 
+    final tracker = _faceTracker;
+    if (tracker != null) {
+      unawaited(tracker.stop());
+    }
+    localAvatarPreset = FaceAvatarPreset.off;
+    localAvatarExpression.value = const FaceExpression.neutral();
+    peerAvatarPreset = FaceAvatarPreset.off;
+    peerAvatarExpression.value = const FaceExpression.neutral();
+    avatarLoading = false;
+
+    final channel = _avatarChannel;
+    _avatarChannel = null;
+    if (channel != null) {
+      unawaited(channel.close().catchError((_) {}));
+    }
+
     final local = _localStream;
     _localStream = null;
     unawaited(_stopStream(local));
@@ -765,8 +970,15 @@ class CallController extends ChangeNotifier {
   void dispose() {
     _clearEndedTimer();
     _cleanupMediaAndPc();
+    final tracker = _faceTracker;
+    _faceTracker = null;
+    if (tracker != null) {
+      unawaited(tracker.dispose());
+    }
     localRenderer?.dispose();
     remoteRenderer?.dispose();
+    localAvatarExpression.dispose();
+    peerAvatarExpression.dispose();
     super.dispose();
   }
 }
