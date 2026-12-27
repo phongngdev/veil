@@ -4,12 +4,55 @@ import 'package:material_ui/material_ui.dart';
 import '../core/veil_l10n.dart';
 import '../state/call_controller.dart';
 import '../state/veil_controller.dart';
+import '../widgets/call_snake_game.dart';
 import '../widgets/veil_avatar.dart';
 
-class CallOverlay extends StatelessWidget {
+class CallOverlay extends StatefulWidget {
   const CallOverlay({super.key, required this.controller});
 
   final VeilController controller;
+
+  @override
+  State<CallOverlay> createState() => _CallOverlayState();
+}
+
+class _CallOverlayState extends State<CallOverlay> {
+  bool _snakeOpen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.call.addListener(_handleCallChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant CallOverlay oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller.call != widget.controller.call) {
+      oldWidget.controller.call.removeListener(_handleCallChanged);
+      widget.controller.call.addListener(_handleCallChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.call.removeListener(_handleCallChanged);
+    super.dispose();
+  }
+
+  void _handleCallChanged() {
+    final call = widget.controller.call;
+    final shouldClose =
+        call.phase == CallPhase.idle ||
+        call.phase == CallPhase.ended ||
+        call.phase == CallPhase.incoming ||
+        call.minimized;
+    if (shouldClose && _snakeOpen && mounted) {
+      setState(() {
+        _snakeOpen = false;
+      });
+    }
+  }
 
   String _formatDuration(int totalSeconds) {
     final mins = (totalSeconds ~/ 60).toString().padLeft(2, '0');
@@ -34,6 +77,7 @@ class CallOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final controller = widget.controller;
     return AnimatedBuilder(
       animation: controller.call,
       builder: (context, _) {
@@ -143,7 +187,7 @@ class CallOverlay extends StatelessWidget {
                 ),
               ),
               child: VeilAvatar(
-                controller: controller,
+                controller: widget.controller,
                 userId: info.peer.id,
                 displayName: info.peer.displayName,
                 hasAvatar: info.peer.hasAvatar,
@@ -189,9 +233,7 @@ class CallOverlay extends StatelessWidget {
                     size: 56,
                   ),
                 _RoundCallButton(
-                  icon: isVideo
-                      ? Icons.videocam_rounded
-                      : Icons.call_rounded,
+                  icon: isVideo ? Icons.videocam_rounded : Icons.call_rounded,
                   label: s.accept,
                   background: const Color(0xFF16A34A),
                   onPressed: () => call.acceptCall(withVideo: isVideo),
@@ -249,7 +291,7 @@ class CallOverlay extends StatelessWidget {
                     ),
                   ),
                   child: VeilAvatar(
-                    controller: controller,
+                    controller: widget.controller,
                     userId: info.peer.id,
                     displayName: info.peer.displayName,
                     hasAvatar: info.peer.hasAvatar,
@@ -392,6 +434,59 @@ class CallOverlay extends StatelessWidget {
                       objectFit:
                           RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
                     ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        // Subtle Snake trigger (opposite local PiP) or open game panel
+        if (call.phase != CallPhase.ended && !_snakeOpen)
+          SafeArea(
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 64, left: 16),
+                child: Tooltip(
+                  message: s.snakeOpen,
+                  child: Opacity(
+                    opacity: 0.28,
+                    child: Material(
+                      color: Colors.black.withValues(alpha: 0.45),
+                      shape: CircleBorder(
+                        side: BorderSide(
+                          color: Colors.white.withValues(alpha: 0.22),
+                        ),
+                      ),
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: () => setState(() => _snakeOpen = true),
+                        child: const SizedBox(
+                          width: 40,
+                          height: 40,
+                          child: Padding(
+                            padding: EdgeInsets.all(9),
+                            child: CustomPaint(
+                              painter: SnakeIconPainter(color: Colors.white),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          )
+        else if (call.phase != CallPhase.ended && _snakeOpen)
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 60, 20, 116),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 340),
+                  child: CallSnakeGame(
+                    strings: s,
+                    onClose: () => setState(() => _snakeOpen = false),
                   ),
                 ),
               ),

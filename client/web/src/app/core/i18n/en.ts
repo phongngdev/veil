@@ -482,6 +482,17 @@ export const EN_MESSAGES = {
   'call.calling': 'Calling…',
   'call.connecting': 'Connecting…',
   'call.reconnecting': 'Reconnecting…',
+  'call.snakeOpen': 'Play Snake',
+  'call.snakeTitle': 'Snake',
+  'call.snakeScore': 'Score',
+  'call.snakeBest': 'Best',
+  'call.snakePause': 'Pause game',
+  'call.snakeResume': 'Resume game',
+  'call.snakeClose': 'Close game',
+  'call.snakeGameOver': 'Game over',
+  'call.snakePlayAgain': 'Play again',
+  'call.snakeHint': 'Swipe or use arrow keys / WASD',
+  'call.snakeSpeed': 'Change speed',
 } as const;
 
 export type TranslationKey = keyof typeof EN_MESSAGES;

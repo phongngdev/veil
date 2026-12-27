@@ -305,4 +305,16 @@ class VeilStrings {
   String get micPermissionDenied => isVi
       ? 'Cần cấp quyền micro (và camera cho cuộc gọi video).'
       : 'Microphone permission (and camera for video calls) is required.';
+  String get snakeOpen => isVi ? 'Chơi rắn săn mồi' : 'Play Snake';
+  String get snakeTitle => isVi ? 'Rắn săn mồi' : 'Snake';
+  String get snakeScore => isVi ? 'Điểm' : 'Score';
+  String get snakeBest => isVi ? 'Kỷ lục' : 'Best';
+  String get snakePause => isVi ? 'Tạm dừng' : 'Pause';
+  String get snakeResume => isVi ? 'Tiếp tục' : 'Resume';
+  String get snakeClose => isVi ? 'Đóng game' : 'Close game';
+  String get snakeGameOver => isVi ? 'Thua rồi' : 'Game over';
+  String get snakePlayAgain => isVi ? 'Chơi lại' : 'Play again';
+  String get snakeSwipeHint =>
+      isVi ? 'Vuốt để di chuyển con rắn' : 'Swipe to move the snake';
+  String get snakeSpeed => isVi ? 'Đổi tốc độ' : 'Change speed';
 }

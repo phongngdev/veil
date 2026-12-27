@@ -1,6 +1,7 @@
 import { Component, computed, effect, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { I18nService } from '../core/i18n/i18n';
 import { UserAvatar } from '../core/user-avatar';
+import { CallSnakeGame } from './call-snake-game';
 import { CallStore } from './call-store';
 
 type SinkCapableElement = HTMLMediaElement & {
@@ -9,7 +10,7 @@ type SinkCapableElement = HTMLMediaElement & {
 
 @Component({
   selector: 'app-call-overlay',
-  imports: [UserAvatar],
+  imports: [UserAvatar, CallSnakeGame],
   template: `
     @let phase = callStore.phase();
     @let call = callStore.activeCall();
@@ -195,7 +196,9 @@ type SinkCapableElement = HTMLMediaElement & {
             </p>
           }
 
-          <div class="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden p-4">
+          <div
+            class="relative flex min-h-0 flex-1 flex-col items-center justify-center gap-8 overflow-hidden p-4 sm:flex-row sm:gap-12"
+          >
             <video
               #remoteVideo
               autoplay
@@ -253,6 +256,39 @@ type SinkCapableElement = HTMLMediaElement & {
                   </span>
                 }
               </div>
+            }
+
+            @if (!snakeOpen()) {
+              <button
+                type="button"
+                class="absolute bottom-4 left-4 z-10 inline-flex size-10 cursor-pointer items-center justify-center rounded-full border border-outline-variant/30 bg-surface-high/40 text-on-surface opacity-25 backdrop-blur-sm transition hover:opacity-85 focus-visible:opacity-90"
+                [attr.aria-label]="i18n.t('call.snakeOpen')"
+                [attr.title]="i18n.t('call.snakeOpen')"
+                (click)="snakeOpen.set(true)"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  class="size-5"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M5 17c0-2 1.8-3 4-3h5c2.2 0 4-1 4-3s-1.8-3-4-3h-4a3 3 0 1 1 0-6h5" />
+                  <circle cx="17" cy="5" r="1.4" fill="currentColor" stroke="none" />
+                  <path d="M18.6 5H21" />
+                </svg>
+              </button>
+            } @else if (showRemoteVideo()) {
+              <div
+                class="pointer-events-none absolute inset-0 z-20 flex items-center justify-center p-4"
+              >
+                <app-call-snake-game class="pointer-events-auto" (closed)="snakeOpen.set(false)" />
+              </div>
+            } @else {
+              <app-call-snake-game class="relative z-20" (closed)="snakeOpen.set(false)" />
             }
           </div>
 
@@ -449,6 +485,7 @@ export class CallOverlay {
   protected readonly callStore = inject(CallStore);
   protected readonly i18n = inject(I18nService);
   protected readonly devicesOpen = signal(false);
+  protected readonly snakeOpen = signal(false);
 
   private readonly remoteVideo = viewChild<ElementRef<HTMLVideoElement>>('remoteVideo');
   private readonly localVideo = viewChild<ElementRef<HTMLVideoElement>>('localVideo');
@@ -518,6 +555,19 @@ export class CallOverlay {
         if (el.srcObject !== stream) {
           el.srcObject = stream;
         }
+      }
+    });
+
+    effect(() => {
+      const phase = this.callStore.phase();
+      const minimized = this.callStore.minimized();
+      const active =
+        phase === 'outgoing' ||
+        phase === 'connecting' ||
+        phase === 'active' ||
+        phase === 'reconnecting';
+      if (minimized || !active) {
+        this.snakeOpen.set(false);
       }
     });
   }
