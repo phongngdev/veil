@@ -502,6 +502,9 @@ export const VI_MESSAGES: Record<TranslationKey, string> = {
   'call.avatarFox': 'Cáo',
   'call.avatarCat': 'Mèo',
   'call.avatarRobot': 'Robot',
+  'call.avatarDog': 'Chó',
+  'call.avatarChicken': 'Gà',
+  'call.avatarCow': 'Bò',
   'call.avatarLoading': 'Đang tải nhận diện khuôn mặt…',
   'call.avatarHint': 'Xử lý hoàn toàn trên máy của bạn',
 };

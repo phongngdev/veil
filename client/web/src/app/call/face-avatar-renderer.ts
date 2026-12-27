@@ -1,4 +1,4 @@
-export type FaceAvatarPreset = 'off' | 'veil' | 'fox' | 'cat' | 'robot';
+export type FaceAvatarPreset = 'off' | 'veil' | 'fox' | 'cat' | 'robot' | 'dog' | 'chicken' | 'cow';
 export type ActiveFaceAvatarPreset = Exclude<FaceAvatarPreset, 'off'>;
 
 export interface FaceExpression {
@@ -176,6 +176,21 @@ const PRESET_PALETTES: Record<ActiveFaceAvatarPreset, Palette> = {
     bgBottom: '#0a0f1a',
     glow: 'rgba(56, 189, 248, 0.26)',
   },
+  dog: {
+    bgTop: '#241a10',
+    bgBottom: '#14100b',
+    glow: 'rgba(217, 155, 82, 0.26)',
+  },
+  chicken: {
+    bgTop: '#241f12',
+    bgBottom: '#14110c',
+    glow: 'rgba(250, 204, 21, 0.24)',
+  },
+  cow: {
+    bgTop: '#162018',
+    bgBottom: '#0d1310',
+    glow: 'rgba(244, 114, 182, 0.22)',
+  },
 };
 
 export function renderFaceAvatar(
@@ -246,6 +261,15 @@ export function renderFaceAvatar(
       break;
     case 'robot':
       drawRobotAvatar(ctx, unit, effective, timeSec);
+      break;
+    case 'dog':
+      drawDogAvatar(ctx, unit, effective);
+      break;
+    case 'chicken':
+      drawChickenAvatar(ctx, unit, effective);
+      break;
+    case 'cow':
+      drawCowAvatar(ctx, unit, effective);
       break;
   }
 
@@ -621,6 +645,322 @@ function drawRobotAvatar(
     ctx.fill();
   }
   ctx.restore();
+}
+
+function drawDogAvatar(ctx: CanvasRenderingContext2D, unit: number, expr: FaceExpression): void {
+  const px = expr.yaw * unit * 0.14;
+  const py = expr.pitch * unit * 0.09;
+  const cheekScale = 1 + expr.cheekPuff * 0.09;
+  const earLift = expr.browRaise * unit * 0.06;
+
+  // Floppy puppy ears (sway gently with head roll)
+  const drawEar = (side: -1 | 1) => {
+    ctx.save();
+    ctx.translate(side * unit * 0.68, -unit * 0.34 - earLift);
+    ctx.rotate(side * 0.26 + expr.roll * 0.45);
+    ctx.fillStyle = '#92400e';
+    ctx.beginPath();
+    ctx.ellipse(
+      side * unit * 0.12,
+      unit * 0.38,
+      unit * 0.28,
+      unit * 0.56,
+      side * 0.14,
+      0,
+      Math.PI * 2,
+    );
+    ctx.fill();
+    ctx.fillStyle = '#78350f';
+    ctx.beginPath();
+    ctx.ellipse(
+      side * unit * 0.1,
+      unit * 0.42,
+      unit * 0.18,
+      unit * 0.38,
+      side * 0.14,
+      0,
+      Math.PI * 2,
+    );
+    ctx.fill();
+    ctx.restore();
+  };
+  drawEar(-1);
+  drawEar(1);
+
+  // Golden-brown head
+  ctx.save();
+  ctx.scale(cheekScale, 1);
+  const headGrad = ctx.createLinearGradient(0, -unit * 0.8, 0, unit * 0.8);
+  headGrad.addColorStop(0, '#f59e0b');
+  headGrad.addColorStop(1, '#b45309');
+  ctx.fillStyle = headGrad;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, unit * 0.82, unit * 0.78, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Cream forehead blaze
+  ctx.fillStyle = '#fef3c7';
+  ctx.beginPath();
+  ctx.ellipse(px * 0.25, -unit * 0.28, unit * 0.18, unit * 0.34, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Rounded cream muzzle
+  ctx.fillStyle = '#fffbeb';
+  ctx.beginPath();
+  ctx.ellipse(px * 0.5, unit * 0.36, unit * 0.5, unit * 0.34, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Expressive eyebrows
+  const browLift = expr.browRaise * unit * 0.12;
+  ctx.strokeStyle = '#fef3c7';
+  ctx.lineWidth = Math.max(3, unit * 0.042);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(px - unit * 0.42, py - unit * 0.3 - browLift);
+  ctx.quadraticCurveTo(
+    px - unit * 0.3,
+    py - unit * 0.36 - browLift,
+    px - unit * 0.18,
+    py - unit * 0.29 - browLift,
+  );
+  ctx.moveTo(px + unit * 0.18, py - unit * 0.29 - browLift);
+  ctx.quadraticCurveTo(
+    px + unit * 0.3,
+    py - unit * 0.36 - browLift,
+    px + unit * 0.42,
+    py - unit * 0.3 - browLift,
+  );
+  ctx.stroke();
+
+  // Cute blinking eyes
+  drawCuteEye(ctx, px - unit * 0.3, py - unit * 0.04, unit * 0.135, expr.eyeBlinkLeft, '#1c1917');
+  drawCuteEye(ctx, px + unit * 0.3, py - unit * 0.04, unit * 0.135, expr.eyeBlinkRight, '#1c1917');
+
+  // Dark shiny puppy nose
+  ctx.fillStyle = '#1c1917';
+  ctx.beginPath();
+  ctx.ellipse(px, py + unit * 0.24, unit * 0.145, unit * 0.1, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+  ctx.beginPath();
+  ctx.ellipse(px - unit * 0.05, py + unit * 0.21, unit * 0.045, unit * 0.025, -0.3, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Vertical philtrum + happy mouth with tongue
+  ctx.strokeStyle = '#78350f';
+  ctx.lineWidth = Math.max(2, unit * 0.024);
+  ctx.beginPath();
+  ctx.moveTo(px, py + unit * 0.33);
+  ctx.lineTo(px, py + unit * 0.43);
+  ctx.stroke();
+  drawCuteMouth(ctx, px, py + unit * 0.46, unit, expr, '#78350f', '#fb7185');
+}
+
+function drawChickenAvatar(
+  ctx: CanvasRenderingContext2D,
+  unit: number,
+  expr: FaceExpression,
+): void {
+  const px = expr.yaw * unit * 0.14;
+  const py = expr.pitch * unit * 0.09;
+  const cheekScale = 1 + expr.cheekPuff * 0.1;
+  const combBob = expr.browRaise * unit * 0.08;
+
+  // 3-lobed bright red comb on top
+  ctx.save();
+  ctx.translate(px * 0.3, -combBob);
+  ctx.fillStyle = '#ef4444';
+  ctx.beginPath();
+  ctx.arc(-unit * 0.2, -unit * 0.72, unit * 0.18, 0, Math.PI * 2);
+  ctx.arc(0, -unit * 0.86, unit * 0.22, 0, Math.PI * 2);
+  ctx.arc(unit * 0.22, -unit * 0.7, unit * 0.17, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Side cheek / wing feather tufts
+  ctx.fillStyle = '#e5e7eb';
+  for (const side of [-1, 1] as const) {
+    ctx.beginPath();
+    ctx.ellipse(
+      side * unit * 0.76,
+      unit * 0.22,
+      unit * 0.18,
+      unit * 0.26,
+      side * -0.45,
+      0,
+      Math.PI * 2,
+    );
+    ctx.fill();
+  }
+
+  // Round cream-white head
+  ctx.save();
+  ctx.scale(cheekScale, 1);
+  const bodyGrad = ctx.createLinearGradient(0, -unit * 0.78, 0, unit * 0.82);
+  bodyGrad.addColorStop(0, '#fffdf7');
+  bodyGrad.addColorStop(1, '#f3f4f6');
+  ctx.fillStyle = bodyGrad;
+  ctx.beginPath();
+  ctx.ellipse(0, unit * 0.04, unit * 0.78, unit * 0.76, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Rosy cheeks
+  ctx.fillStyle = `rgba(251, 113, 133, ${0.22 + expr.mouthSmile * 0.28})`;
+  ctx.beginPath();
+  ctx.ellipse(px - unit * 0.44, py + unit * 0.14, unit * 0.12, unit * 0.07, 0, 0, Math.PI * 2);
+  ctx.ellipse(px + unit * 0.44, py + unit * 0.14, unit * 0.12, unit * 0.07, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Eyes
+  drawCuteEye(ctx, px - unit * 0.3, py - unit * 0.08, unit * 0.12, expr.eyeBlinkLeft, '#1c1917');
+  drawCuteEye(ctx, px + unit * 0.3, py - unit * 0.08, unit * 0.12, expr.eyeBlinkRight, '#1c1917');
+
+  // Red wattle below beak
+  const beakOpen = expr.jawOpen * unit * 0.2;
+  ctx.fillStyle = '#dc2626';
+  ctx.beginPath();
+  ctx.ellipse(
+    px - unit * 0.06,
+    py + unit * 0.36 + beakOpen * 0.55,
+    unit * 0.08,
+    unit * 0.13,
+    0.15,
+    0,
+    Math.PI * 2,
+  );
+  ctx.ellipse(
+    px + unit * 0.06,
+    py + unit * 0.36 + beakOpen * 0.55,
+    unit * 0.08,
+    unit * 0.13,
+    -0.15,
+    0,
+    Math.PI * 2,
+  );
+  ctx.fill();
+
+  // Beak opening dark interior
+  const beakHalfW = unit * (0.2 + expr.mouthSmile * 0.05);
+  const beakMidY = py + unit * 0.19;
+  if (beakOpen > unit * 0.025) {
+    ctx.fillStyle = '#7c2d12';
+    ctx.beginPath();
+    ctx.ellipse(
+      px,
+      beakMidY + beakOpen * 0.15,
+      beakHalfW * 0.72,
+      beakOpen * 0.65,
+      0,
+      0,
+      Math.PI * 2,
+    );
+    ctx.fill();
+  }
+
+  // Upper beak triangle
+  ctx.fillStyle = '#f59e0b';
+  ctx.beginPath();
+  ctx.moveTo(px - beakHalfW, beakMidY - beakOpen * 0.15);
+  ctx.lineTo(px, beakMidY - unit * 0.17 - beakOpen * 0.2);
+  ctx.lineTo(px + beakHalfW, beakMidY - beakOpen * 0.15);
+  ctx.closePath();
+  ctx.fill();
+
+  // Lower beak triangle
+  ctx.fillStyle = '#d97706';
+  ctx.beginPath();
+  ctx.moveTo(px - beakHalfW * 0.88, beakMidY + beakOpen * 0.18);
+  ctx.lineTo(px, beakMidY + unit * 0.13 + beakOpen * 0.75);
+  ctx.lineTo(px + beakHalfW * 0.88, beakMidY + beakOpen * 0.18);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawCowAvatar(ctx: CanvasRenderingContext2D, unit: number, expr: FaceExpression): void {
+  const px = expr.yaw * unit * 0.14;
+  const py = expr.pitch * unit * 0.09;
+  const cheekScale = 1 + expr.cheekPuff * 0.09;
+  const earPerk = expr.browRaise * 0.14;
+
+  // Small curved beige horns
+  const drawHorn = (side: -1 | 1) => {
+    ctx.fillStyle = '#fde68a';
+    ctx.strokeStyle = '#d97706';
+    ctx.lineWidth = Math.max(1.5, unit * 0.016);
+    ctx.beginPath();
+    ctx.moveTo(side * unit * 0.34, -unit * 0.66);
+    ctx.quadraticCurveTo(side * unit * 0.52, -unit * 1.02, side * unit * 0.34, -unit * 1.08);
+    ctx.quadraticCurveTo(side * unit * 0.26, -unit * 0.92, side * unit * 0.18, -unit * 0.7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  };
+  drawHorn(-1);
+  drawHorn(1);
+
+  // Side cow ears
+  const drawEar = (side: -1 | 1) => {
+    ctx.save();
+    ctx.translate(side * unit * 0.72, -unit * 0.24);
+    ctx.rotate(side * (-0.28 - earPerk));
+    ctx.fillStyle = '#f3f4f6';
+    ctx.beginPath();
+    ctx.ellipse(side * unit * 0.24, 0, unit * 0.3, unit * 0.15, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#f9a8d4';
+    ctx.beginPath();
+    ctx.ellipse(side * unit * 0.24, 0, unit * 0.2, unit * 0.09, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  };
+  drawEar(-1);
+  drawEar(1);
+
+  // Cream-white head
+  ctx.save();
+  ctx.scale(cheekScale, 1);
+  const headGrad = ctx.createLinearGradient(0, -unit * 0.8, 0, unit * 0.82);
+  headGrad.addColorStop(0, '#ffffff');
+  headGrad.addColorStop(1, '#e5e7eb');
+  ctx.fillStyle = headGrad;
+  ctx.beginPath();
+  ctx.ellipse(0, unit * 0.02, unit * 0.8, unit * 0.76, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Asymmetric dark-brown cow spots
+  ctx.fillStyle = '#451a03';
+  ctx.beginPath();
+  ctx.ellipse(-unit * 0.38, -unit * 0.32, unit * 0.3, unit * 0.24, -0.35, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(unit * 0.48, -unit * 0.18, unit * 0.22, unit * 0.28, 0.25, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Blinking eyes
+  drawCuteEye(ctx, px - unit * 0.3, py - unit * 0.08, unit * 0.125, expr.eyeBlinkLeft, '#1c1917');
+  drawCuteEye(ctx, px + unit * 0.3, py - unit * 0.08, unit * 0.125, expr.eyeBlinkRight, '#1c1917');
+
+  // Wide soft-pink oval muzzle
+  ctx.fillStyle = '#fbcfe8';
+  ctx.beginPath();
+  ctx.ellipse(px, py + unit * 0.36, unit * 0.58, unit * 0.35, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#f472b6';
+  ctx.lineWidth = Math.max(2, unit * 0.02);
+  ctx.stroke();
+
+  // Nostrils
+  ctx.fillStyle = '#831843';
+  ctx.beginPath();
+  ctx.ellipse(px - unit * 0.22, py + unit * 0.26, unit * 0.065, unit * 0.09, -0.2, 0, Math.PI * 2);
+  ctx.ellipse(px + unit * 0.22, py + unit * 0.26, unit * 0.065, unit * 0.09, 0.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Expressive mouth on muzzle
+  drawCuteMouth(ctx, px, py + unit * 0.47, unit, expr, '#831843', '#fb7185');
 }
 
 function drawCuteEye(

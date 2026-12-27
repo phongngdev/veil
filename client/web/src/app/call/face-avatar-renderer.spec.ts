@@ -95,9 +95,17 @@ describe('face-avatar-renderer', () => {
     expect(smoothed.detected).toBe(true);
   });
 
-  it('renders all four avatar presets without errors', () => {
+  it('renders all seven avatar presets without errors', () => {
     const ctx = createMockCanvasContext();
-    const presets: ActiveFaceAvatarPreset[] = ['veil', 'fox', 'cat', 'robot'];
+    const presets: ActiveFaceAvatarPreset[] = [
+      'veil',
+      'fox',
+      'cat',
+      'robot',
+      'dog',
+      'chicken',
+      'cow',
+    ];
     const expr = {
       ...createNeutralExpression(),
       jawOpen: 0.45,

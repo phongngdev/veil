@@ -500,6 +500,9 @@ export const EN_MESSAGES = {
   'call.avatarFox': 'Fox',
   'call.avatarCat': 'Cat',
   'call.avatarRobot': 'Robot',
+  'call.avatarDog': 'Dog',
+  'call.avatarChicken': 'Chicken',
+  'call.avatarCow': 'Cow',
   'call.avatarLoading': 'Loading face tracker…',
   'call.avatarHint': 'Processed locally on your device',
 } as const;

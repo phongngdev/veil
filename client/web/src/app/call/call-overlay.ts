@@ -328,7 +328,7 @@ type SinkCapableElement = HTMLMediaElement & {
                   <p class="mb-2 text-xs text-primary">{{ i18n.t('call.avatarLoading') }}</p>
                 }
 
-                <div class="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                <div class="grid grid-cols-4 gap-2">
                   @for (option of avatarOptions; track option.id) {
                     <button
                       type="button"
@@ -562,13 +562,19 @@ export class CallOverlay {
       | 'call.avatarVeil'
       | 'call.avatarFox'
       | 'call.avatarCat'
-      | 'call.avatarRobot';
+      | 'call.avatarRobot'
+      | 'call.avatarDog'
+      | 'call.avatarChicken'
+      | 'call.avatarCow';
   }[] = [
     { id: 'off', icon: '🚫', labelKey: 'call.avatarOff' },
     { id: 'veil', icon: '🎭', labelKey: 'call.avatarVeil' },
     { id: 'fox', icon: '🦊', labelKey: 'call.avatarFox' },
     { id: 'cat', icon: '🐱', labelKey: 'call.avatarCat' },
     { id: 'robot', icon: '🤖', labelKey: 'call.avatarRobot' },
+    { id: 'dog', icon: '🐶', labelKey: 'call.avatarDog' },
+    { id: 'chicken', icon: '🐔', labelKey: 'call.avatarChicken' },
+    { id: 'cow', icon: '🐮', labelKey: 'call.avatarCow' },
   ];
 
   private readonly remoteVideo = viewChild<ElementRef<HTMLVideoElement>>('remoteVideo');
