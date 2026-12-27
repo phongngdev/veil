@@ -317,4 +317,17 @@ class VeilStrings {
   String get snakeSwipeHint =>
       isVi ? 'Vuốt để di chuyển con rắn' : 'Swipe to move the snake';
   String get snakeSpeed => isVi ? 'Đổi tốc độ' : 'Change speed';
+  String get avatar => isVi ? 'Mặt nạ' : 'Avatar';
+  String get avatarTitle => isVi ? 'Mặt nạ khuôn mặt' : 'Face avatar';
+  String get avatarOff => isVi ? 'Tắt' : 'Off';
+  String get avatarVeil => isVi ? 'Mặt nạ Veil' : 'Veil Mask';
+  String get avatarFox => isVi ? 'Cáo' : 'Fox';
+  String get avatarCat => isVi ? 'Mèo' : 'Cat';
+  String get avatarRobot => isVi ? 'Robot' : 'Robot';
+  String get avatarDog => isVi ? 'Chó' : 'Dog';
+  String get avatarChicken => isVi ? 'Gà' : 'Chicken';
+  String get avatarCow => isVi ? 'Bò' : 'Cow';
+  String get avatarHint => isVi
+      ? 'Xử lý hoàn toàn trên máy của bạn'
+      : 'Processed locally on your device';
 }

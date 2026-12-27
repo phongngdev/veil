@@ -455,8 +455,9 @@ class _CallSnakeGameState extends State<CallSnakeGame> {
                     ),
                   ),
                 ),
-                Tooltip(
-                  message: s.snakeSpeed,
+                Semantics(
+                  label: s.snakeSpeed,
+                  button: true,
                   child: Material(
                     color: Colors.white.withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(14),
@@ -486,22 +487,28 @@ class _CallSnakeGameState extends State<CallSnakeGame> {
                     ),
                   ),
                 ),
-                IconButton(
-                  tooltip: _paused ? s.snakeResume : s.snakePause,
-                  visualDensity: VisualDensity.compact,
-                  color: Colors.white,
-                  onPressed: _engine.gameOver ? null : _togglePause,
-                  icon: Icon(
-                    _paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
-                    size: 20,
+                Semantics(
+                  label: _paused ? s.snakeResume : s.snakePause,
+                  button: true,
+                  child: IconButton(
+                    visualDensity: VisualDensity.compact,
+                    color: Colors.white,
+                    onPressed: _engine.gameOver ? null : _togglePause,
+                    icon: Icon(
+                      _paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                      size: 20,
+                    ),
                   ),
                 ),
-                IconButton(
-                  tooltip: s.snakeClose,
-                  visualDensity: VisualDensity.compact,
-                  color: Colors.white,
-                  onPressed: widget.onClose,
-                  icon: const Icon(Icons.close_rounded, size: 20),
+                Semantics(
+                  label: s.snakeClose,
+                  button: true,
+                  child: IconButton(
+                    visualDensity: VisualDensity.compact,
+                    color: Colors.white,
+                    onPressed: widget.onClose,
+                    icon: const Icon(Icons.close_rounded, size: 20),
+                  ),
                 ),
               ],
             ),

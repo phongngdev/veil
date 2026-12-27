@@ -5,6 +5,7 @@ import '../core/veil_l10n.dart';
 import '../state/call_controller.dart';
 import '../state/veil_controller.dart';
 import '../widgets/call_snake_game.dart';
+import '../widgets/face_avatar_view.dart';
 import '../widgets/veil_avatar.dart';
 
 class CallOverlay extends StatefulWidget {
@@ -18,6 +19,7 @@ class CallOverlay extends StatefulWidget {
 
 class _CallOverlayState extends State<CallOverlay> {
   bool _snakeOpen = false;
+  bool _avatarMenuOpen = false;
 
   @override
   void initState() {
@@ -47,9 +49,10 @@ class _CallOverlayState extends State<CallOverlay> {
         call.phase == CallPhase.ended ||
         call.phase == CallPhase.incoming ||
         call.minimized;
-    if (shouldClose && _snakeOpen && mounted) {
+    if (shouldClose && (_snakeOpen || _avatarMenuOpen) && mounted) {
       setState(() {
         _snakeOpen = false;
+        _avatarMenuOpen = false;
       });
     }
   }
@@ -274,6 +277,12 @@ class _CallOverlayState extends State<CallOverlay> {
             call.remoteRenderer!,
             objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
           )
+        else if (call.peerAvatarPreset != FaceAvatarPreset.off &&
+            call.phase != CallPhase.ended)
+          FaceAvatarView(
+            preset: call.peerAvatarPreset,
+            expressionListenable: call.peerAvatarExpression,
+          )
         else
           Center(
             child: Column(
@@ -409,8 +418,37 @@ class _CallOverlayState extends State<CallOverlay> {
             ),
           ),
         ),
-        // Local PiP video
-        if (showLocalPip)
+        // Local PiP video or Face Avatar
+        if (call.localAvatarPreset != FaceAvatarPreset.off &&
+            call.phase != CallPhase.ended)
+          SafeArea(
+            child: Align(
+              alignment: Alignment.topRight,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 56, right: 16),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: Container(
+                    width: 104,
+                    height: 148,
+                    decoration: BoxDecoration(
+                      color: Colors.black54,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.25),
+                      ),
+                    ),
+                    child: FaceAvatarView(
+                      preset: call.localAvatarPreset,
+                      expressionListenable: call.localAvatarExpression,
+                      compact: true,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          )
+        else if (showLocalPip)
           SafeArea(
             child: Align(
               alignment: Alignment.topRight,
@@ -446,8 +484,9 @@ class _CallOverlayState extends State<CallOverlay> {
               alignment: Alignment.topLeft,
               child: Padding(
                 padding: const EdgeInsets.only(top: 64, left: 16),
-                child: Tooltip(
-                  message: s.snakeOpen,
+                child: Semantics(
+                  label: s.snakeOpen,
+                  button: true,
                   child: Opacity(
                     opacity: 0.28,
                     child: Material(
@@ -522,11 +561,138 @@ class _CallOverlayState extends State<CallOverlay> {
                         ),
                       ),
                     ),
+                  if (_avatarMenuOpen && call.phase != CallPhase.ended)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF171A21).withValues(alpha: 0.94),
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.12),
+                        ),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      s.avatarTitle,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    Text(
+                                      s.avatarHint,
+                                      style: TextStyle(
+                                        color: Colors.white.withValues(
+                                          alpha: 0.65,
+                                        ),
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              IconButton(
+                                visualDensity: VisualDensity.compact,
+                                color: Colors.white70,
+                                onPressed: () =>
+                                    setState(() => _avatarMenuOpen = false),
+                                icon: const Icon(Icons.close_rounded, size: 18),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          GridView.count(
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            crossAxisCount: 4,
+                            mainAxisSpacing: 8,
+                            crossAxisSpacing: 8,
+                            childAspectRatio: 1.05,
+                            children: [
+                              for (final (preset, icon, label) in [
+                                (FaceAvatarPreset.off, '🚫', s.avatarOff),
+                                (FaceAvatarPreset.veil, '🎭', s.avatarVeil),
+                                (FaceAvatarPreset.fox, '🦊', s.avatarFox),
+                                (FaceAvatarPreset.cat, '🐱', s.avatarCat),
+                                (FaceAvatarPreset.robot, '🤖', s.avatarRobot),
+                                (FaceAvatarPreset.dog, '🐶', s.avatarDog),
+                                (
+                                  FaceAvatarPreset.chicken,
+                                  '🐔',
+                                  s.avatarChicken,
+                                ),
+                                (FaceAvatarPreset.cow, '🐮', s.avatarCow),
+                              ])
+                                Material(
+                                  color: call.localAvatarPreset == preset
+                                      ? const Color(0xFF10B981)
+                                            .withValues(alpha: 0.25)
+                                      : Colors.white.withValues(alpha: 0.07),
+                                  borderRadius: BorderRadius.circular(14),
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(14),
+                                    onTap: call.avatarLoading
+                                        ? null
+                                        : () => call.setFaceAvatar(preset),
+                                    child: Container(
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(14),
+                                        border: Border.all(
+                                          color:
+                                              call.localAvatarPreset == preset
+                                              ? const Color(0xFF34D399)
+                                              : Colors.white.withValues(
+                                                  alpha: 0.1,
+                                                ),
+                                        ),
+                                      ),
+                                      child: Column(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          Text(
+                                            icon,
+                                            style: const TextStyle(
+                                              fontSize: 18,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            label,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 10.5,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
                   if (call.phase != CallPhase.ended)
                     Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 14,
+                        horizontal: 10,
+                        vertical: 12,
                       ),
                       decoration: BoxDecoration(
                         color: const Color(0xFF171A21).withValues(alpha: 0.88),
@@ -578,6 +744,21 @@ class _CallOverlayState extends State<CallOverlay> {
                                   : Colors.black,
                               onPressed: call.toggleVideoEnabled,
                             ),
+                          _RoundCallButton(
+                            icon: Icons.face_retouching_natural_rounded,
+                            label: s.avatar,
+                            background:
+                                call.localAvatarPreset != FaceAvatarPreset.off
+                                ? Colors.white
+                                : Colors.white.withValues(alpha: 0.15),
+                            foreground:
+                                call.localAvatarPreset != FaceAvatarPreset.off
+                                ? Colors.black
+                                : Colors.white,
+                            onPressed: () => setState(
+                              () => _avatarMenuOpen = !_avatarMenuOpen,
+                            ),
+                          ),
                           if (call.videoEnabled)
                             _RoundCallButton(
                               icon: Icons.cameraswitch_rounded,
@@ -613,7 +794,7 @@ class _RoundCallButton extends StatelessWidget {
     required this.background,
     this.foreground = Colors.white,
     required this.onPressed,
-    this.size = 52,
+    this.size = 46,
   });
 
   final IconData icon;

@@ -14,7 +14,12 @@ import { WsClient, WsEnvelope } from '../core/ws-client';
 import { UserSummary } from '../social/social-api';
 import { CallApi, CallMediaType, IceServerEntry } from './call-api';
 import { FaceAvatarPipeline } from './face-avatar-pipeline';
-import { FaceAvatarPreset } from './face-avatar-renderer';
+import {
+  ActiveFaceAvatarPreset,
+  FaceAvatarPreset,
+  FaceExpression,
+  smoothExpression,
+} from './face-avatar-renderer';
 
 export type CallPhase =
   'idle' | 'outgoing' | 'incoming' | 'connecting' | 'active' | 'reconnecting' | 'ended';
@@ -70,6 +75,10 @@ export class CallStore {
   readonly screenSharing = signal(false);
   readonly faceAvatar = signal<FaceAvatarPreset>('off');
   readonly faceAvatarLoading = computed(() => this.avatarPipeline.loading());
+  readonly peerAvatar = signal<{
+    preset: ActiveFaceAvatarPreset;
+    expression: FaceExpression;
+  } | null>(null);
   readonly peerMediaState = signal<PeerMediaState>({
     audioMuted: false,
     videoEnabled: false,
@@ -105,6 +114,7 @@ export class CallStore {
   private cameraTrack: MediaStreamTrack | null = null;
   private screenTrack: MediaStreamTrack | null = null;
   private avatarTrack: MediaStreamTrack | null = null;
+  private avatarDataChannel: RTCDataChannel | null = null;
   private remoteBackingStream: MediaStream | null = null;
 
   private durationTimer?: ReturnType<typeof setInterval>;
@@ -896,6 +906,20 @@ export class CallStore {
       pc.addTrack(track, stream);
     }
 
+    pc.ondatachannel = (event) => {
+      if (event.channel.label === 'veil-avatar') {
+        this.attachPeerAvatarChannel(event.channel);
+      }
+    };
+
+    if (this.activeCall()?.direction === 'outgoing' && typeof pc.createDataChannel === 'function') {
+      const channel = pc.createDataChannel('veil-avatar', {
+        ordered: false,
+        maxRetransmits: 0,
+      });
+      this.attachPeerAvatarChannel(channel);
+    }
+
     pc.onicecandidate = (event) => {
       const callId = this.activeCall()?.callId;
       if (event.candidate && callId) {
@@ -1148,8 +1172,90 @@ export class CallStore {
     }
   }
 
+  private attachPeerAvatarChannel(channel: RTCDataChannel): void {
+    if (this.avatarDataChannel && this.avatarDataChannel !== channel) {
+      try {
+        this.avatarDataChannel.close();
+      } catch {
+        // Ignore close errors
+      }
+    }
+    this.avatarDataChannel = channel;
+    channel.onmessage = (event) => {
+      if (typeof event.data !== 'string') {
+        return;
+      }
+      try {
+        const packet = JSON.parse(event.data) as Record<string, unknown>;
+        const rawPreset = packet['p'];
+        if (rawPreset === 'off') {
+          this.peerAvatar.set(null);
+          return;
+        }
+        const validPresets: readonly ActiveFaceAvatarPreset[] = [
+          'veil',
+          'fox',
+          'cat',
+          'robot',
+          'dog',
+          'chicken',
+          'cow',
+        ];
+        if (
+          typeof rawPreset !== 'string' ||
+          !validPresets.includes(rawPreset as ActiveFaceAvatarPreset)
+        ) {
+          return;
+        }
+        const num = (key: string, min: number, max: number) => {
+          const val = packet[key];
+          if (typeof val !== 'number' || !Number.isFinite(val)) return 0;
+          return Math.max(min, Math.min(max, val));
+        };
+        const incoming: FaceExpression = {
+          yaw: num('y', -1, 1),
+          pitch: num('x', -1, 1),
+          roll: num('r', -0.55, 0.55),
+          eyeBlinkLeft: num('bl', 0, 1),
+          eyeBlinkRight: num('br', 0, 1),
+          jawOpen: num('j', 0, 1),
+          mouthSmile: num('s', 0, 1),
+          browRaise: num('b', 0, 1),
+          cheekPuff: num('c', 0, 1),
+          detected: packet['d'] !== 0,
+        };
+        const current = this.peerAvatar();
+        const preset = rawPreset as ActiveFaceAvatarPreset;
+        const expression =
+          current && current.preset === preset
+            ? smoothExpression(current.expression, incoming, 0.45)
+            : incoming;
+        this.peerAvatar.set({ preset, expression });
+      } catch {
+        // Ignore malformed avatar packets
+      }
+    };
+    channel.onclose = () => {
+      if (this.avatarDataChannel === channel) {
+        this.avatarDataChannel = null;
+        this.peerAvatar.set(null);
+      }
+    };
+  }
+
   private cleanupMediaAndPc(): void {
     this.stopFaceAvatarInternal();
+    this.peerAvatar.set(null);
+    if (this.avatarDataChannel) {
+      this.avatarDataChannel.onmessage = null;
+      this.avatarDataChannel.onclose = null;
+      try {
+        this.avatarDataChannel.close();
+      } catch {
+        // Ignore close errors
+      }
+      this.avatarDataChannel = null;
+    }
     if (this.screenTrack) {
       this.screenTrack.onended = null;
       this.screenTrack.stop();

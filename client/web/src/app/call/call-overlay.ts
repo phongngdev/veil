@@ -4,6 +4,7 @@ import { UserAvatar } from '../core/user-avatar';
 import { CallSnakeGame } from './call-snake-game';
 import { CallStore } from './call-store';
 import { FaceAvatarPreset } from './face-avatar-renderer';
+import { RemoteFaceAvatar } from './remote-face-avatar';
 
 type SinkCapableElement = HTMLMediaElement & {
   setSinkId?: (sinkId: string) => Promise<void>;
@@ -11,7 +12,7 @@ type SinkCapableElement = HTMLMediaElement & {
 
 @Component({
   selector: 'app-call-overlay',
-  imports: [UserAvatar, CallSnakeGame],
+  imports: [UserAvatar, CallSnakeGame, RemoteFaceAvatar],
   template: `
     @let phase = callStore.phase();
     @let call = callStore.activeCall();
@@ -211,7 +212,14 @@ type SinkCapableElement = HTMLMediaElement & {
               "
             ></video>
 
-            @if (!showRemoteVideo()) {
+            @let peerAv = callStore.peerAvatar();
+            @if (!showRemoteVideo() && peerAv) {
+              <app-remote-face-avatar
+                [preset]="peerAv.preset"
+                [expression]="peerAv.expression"
+                class="h-full max-h-[540px] w-full max-w-[720px] overflow-hidden rounded-3xl shadow-2xl"
+              />
+            } @else if (!showRemoteVideo()) {
               <div class="flex flex-col items-center gap-4 text-center">
                 <div
                   [class]="
