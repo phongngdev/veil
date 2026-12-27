@@ -1,0 +1,120 @@
+name: veil-prod
+
+services:
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in infra/.env.prod}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in infra/.env.prod}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in infra/.env.prod}
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  redis:
+    image: redis:8
+    restart: unless-stopped
+    command:
+      - "sh"
+      - "-c"
+      - 'if [ -n "$$REDIS_PASSWORD" ]; then exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"; else exec redis-server --appendonly yes; fi'
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'if [ -n "$$REDIS_PASSWORD" ]; then redis-cli -a "$$REDIS_PASSWORD" ping; else redis-cli ping; fi',
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  coturn:
+    image: coturn/coturn:4.6-alpine
+    restart: unless-stopped
+    command:
+      - "-n"
+      - "--log-file=stdout"
+      - "--use-auth-secret"
+      - "--static-auth-secret=${VEIL_RTC_TURN_SHARED_SECRET:?Set VEIL_RTC_TURN_SHARED_SECRET in infra/.env.prod}"
+      - "--realm=${VEIL_RTC_REALM}"
+      - "--listening-port=3478"
+      - "--min-port=49152"
+      - "--max-port=49200"
+      - "--no-cli"
+    ports:
+      - "3478:3478/udp"
+      - "3478:3478/tcp"
+      - "49152-49200:49152-49200/udp"
+
+  server:
+    build:
+      context: ../server
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:?Set POSTGRES_DB in infra/.env.prod}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:?Set POSTGRES_USER in infra/.env.prod}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in infra/.env.prod}
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: 6379
+      SPRING_DATA_REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      VEIL_AUTH_SECURE_COOKIES: ${VEIL_AUTH_SECURE_COOKIES:-true}
+      VEIL_WEB_ORIGIN: ${VEIL_WEB_ORIGIN:?Set VEIL_WEB_ORIGIN in infra/.env.prod}
+      VEIL_ATTACHMENTS_DIR: /var/lib/veil/attachments
+      VEIL_RTC_STUN_URLS: ${VEIL_RTC_STUN_URLS}
+      VEIL_RTC_TURN_URLS: ${VEIL_RTC_TURN_URLS}
+      VEIL_RTC_TURN_SHARED_SECRET: ${VEIL_RTC_TURN_SHARED_SECRET:?Set VEIL_RTC_TURN_SHARED_SECRET in infra/.env.prod}
+      VEIL_MAIL_ENABLED: ${VEIL_MAIL_ENABLED:-false}
+      SPRING_MAIL_HOST: ${SPRING_MAIL_HOST:-smtp.gmail.com}
+      SPRING_MAIL_PORT: ${SPRING_MAIL_PORT:-587}
+      SPRING_MAIL_USERNAME: ${SPRING_MAIL_USERNAME:-}
+      SPRING_MAIL_PASSWORD: ${SPRING_MAIL_PASSWORD:-}
+      VEIL_MAIL_FROM: ${VEIL_MAIL_FROM:-}
+      VEIL_AI_ENABLED: ${VEIL_AI_ENABLED:-false}
+      VEIL_AI_PROVIDER_MODE: ${VEIL_AI_PROVIDER_MODE:-local}
+      VEIL_AI_BASE_URL: ${VEIL_AI_BASE_URL:-http://127.0.0.1:9379/v1}
+      VEIL_AI_MODEL: ${VEIL_AI_MODEL:-gemma-4-e2b}
+      VEIL_AI_API_KEY: ${VEIL_AI_API_KEY:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - attachments_data:/var/lib/veil/attachments
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "curl -fsS http://127.0.0.1:8080/api/v1/health | grep -q UP",
+        ]
+      interval: 15s
+      timeout: 5s
+      start_period: 30s
+      retries: 5
+
+  web:
+    build:
+      context: ../client/web
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      server:
+        condition: service_healthy
+    ports:
+      - "${VEIL_HTTP_PORT:-80}:80"
+
+volumes:
+  postgres_data:
+  redis_data:
+  attachments_data:
