@@ -12,11 +12,13 @@ import {
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { accountError } from '../account/account-api';
 import { CallStore } from '../call/call-store';
+import { AiApi, AiStatusView, SummaryView, TranslationView } from '../core/ai-api';
 import { AttachmentCache } from '../core/attachment-cache';
 import { I18nService } from '../core/i18n/i18n';
 import { UserAvatar } from '../core/user-avatar';
 import { WsClient } from '../core/ws-client';
 import { SocialStore } from '../social/social-store';
+import { AiAssistantDialog } from './ai-assistant-dialog';
 import { AttachmentView, ChatApi, ConversationView, ReplyPreviewView } from './chat-api';
 import { ChatMessageItem, ChatStore } from './chat-store';
 import { CreateGroupDialog } from './create-group-dialog';
@@ -34,6 +36,7 @@ import { formatStickerToken, parseStickerToken, StickerItem } from './sticker-da
     EmojiPicker,
     GroupDetailsDialog,
     JoinGroupDialog,
+    AiAssistantDialog,
   ],
   host: {
     '(window:click)': 'closeContextMenu()',
@@ -77,14 +80,25 @@ import { formatStickerToken, parseStickerToken, StickerItem } from './sticker-da
               </button>
             </div>
           } @else {
-            <a
-              routerLink="/friends"
-              class="m3-btn-tonal no-underline"
-              [attr.aria-label]="i18n.t('chat.goToFriends')"
-            >
-              <span class="material-symbols-rounded" aria-hidden="true">person_add</span>
-              {{ i18n.t('nav.friends') }}
-            </a>
+            <div class="flex items-center gap-1.5">
+              <button
+                type="button"
+                class="m3-icon-btn"
+                [attr.aria-label]="i18n.t('ai.assistantOpen')"
+                [title]="i18n.t('ai.assistantOpen')"
+                (click)="aiAssistantDialog()?.open()"
+              >
+                <span class="material-symbols-rounded" aria-hidden="true">auto_awesome</span>
+              </button>
+              <a
+                routerLink="/friends"
+                class="m3-btn-tonal no-underline"
+                [attr.aria-label]="i18n.t('chat.goToFriends')"
+              >
+                <span class="material-symbols-rounded" aria-hidden="true">person_add</span>
+                {{ i18n.t('nav.friends') }}
+              </a>
+            </div>
           }
         </div>
 
@@ -261,7 +275,7 @@ import { formatStickerToken, parseStickerToken, StickerItem } from './sticker-da
                     } @else if (groupTypingLabel(); as typingText) {
                       {{ typingText }}
                     } @else {
-                      {{ conv.myRole ?? 'member' }}
+                      {{ roleLabel(conv.myRole) }}
                     }
                   </p>
                 </div>
@@ -269,6 +283,16 @@ import { formatStickerToken, parseStickerToken, StickerItem } from './sticker-da
             </div>
 
             <div class="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                class="m3-icon-btn"
+                [attr.aria-label]="i18n.t('ai.summarize')"
+                [title]="summarizeTooltip(conv)"
+                [disabled]="!canSummarize(conv) || summaryBusy()"
+                (click)="summarizeConversation(conv)"
+              >
+                <span class="material-symbols-rounded" aria-hidden="true">summarize</span>
+              </button>
               <button
                 type="button"
                 class="m3-icon-btn"
@@ -343,6 +367,48 @@ import { formatStickerToken, parseStickerToken, StickerItem } from './sticker-da
             <p role="alert" class="m3-error-banner mx-4 mt-3">
               {{ actionError() || chat.error() }}
             </p>
+          }
+
+          @if (summaryBusy()) {
+            <div
+              role="status"
+              class="mx-4 mt-3 flex items-center gap-2 rounded-2xl border border-outline-variant/60 bg-surface-container px-4 py-2.5 text-xs text-on-surface-variant"
+            >
+              <span class="material-symbols-rounded text-primary" style="font-size: 16px" aria-hidden="true">
+                auto_awesome
+              </span>
+              <span>{{ i18n.t('ai.summarizing') }}</span>
+            </div>
+          } @else if (activeSummary(); as sum) {
+            <section
+              aria-label="Conversation summary"
+              class="mx-4 mt-3 rounded-2xl border border-primary/30 bg-secondary-container/60 px-4 py-3 text-sm text-on-surface"
+            >
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <h2 class="flex items-center gap-1.5 text-xs font-semibold text-primary">
+                    <span class="material-symbols-rounded" style="font-size: 16px" aria-hidden="true">
+                      auto_awesome
+                    </span>
+                    {{ i18n.t('ai.summaryTitle') }}
+                  </h2>
+                  <p class="mt-0.5 text-[11px] text-on-surface-variant">
+                    {{ i18n.t('ai.summaryMeta', { count: sum.messageCount, model: sum.model }) }}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  class="m3-icon-btn size-7"
+                  [attr.aria-label]="i18n.t('common.close')"
+                  (click)="activeSummary.set(null)"
+                >
+                  <span class="material-symbols-rounded" style="font-size: 16px" aria-hidden="true">
+                    close
+                  </span>
+                </button>
+              </div>
+              <p class="mt-2 whitespace-pre-wrap text-xs leading-relaxed">{{ sum.summary }}</p>
+            </section>
           }
 
           @if (dragActive() && conv.canSend) {
@@ -690,6 +756,24 @@ import { formatStickerToken, parseStickerToken, StickerItem } from './sticker-da
                                   </span>
                                 </button>
                               }
+                              @if (canTranslateMessage(msg, conv)) {
+                                <button
+                                  type="button"
+                                  class="m3-icon-btn size-8"
+                                  [attr.aria-label]="i18n.t('ai.translate')"
+                                  [title]="i18n.t('ai.translate')"
+                                  [disabled]="translatingIds().has(msg.id)"
+                                  (click)="translateMessage(conv.id, msg)"
+                                >
+                                  <span
+                                    class="material-symbols-rounded"
+                                    style="font-size: 18px"
+                                    aria-hidden="true"
+                                  >
+                                    translate
+                                  </span>
+                                </button>
+                              }
                               @if (canEditMessage(msg, conv)) {
                                 <button
                                   type="button"
@@ -726,6 +810,28 @@ import { formatStickerToken, parseStickerToken, StickerItem } from './sticker-da
                           }
                         }
                       </div>
+
+                      @if (translatingIds().has(msg.id)) {
+                        <p class="mt-1 px-1 text-[11px] text-on-surface-variant">
+                          {{ i18n.t('ai.translating') }}
+                        </p>
+                      } @else if (translations()[msg.id]; as tr) {
+                        <div
+                          class="mt-1 max-w-prose rounded-xl border border-primary/25 bg-surface-container px-3 py-2 text-xs text-on-surface"
+                        >
+                          <div class="mb-0.5 flex items-center justify-between gap-2 text-[10px] text-on-surface-variant">
+                            <span>{{ i18n.t('ai.translatedTo', { lang: tr.targetLanguage }) }}</span>
+                            <button
+                              type="button"
+                              class="cursor-pointer bg-transparent p-0 font-medium text-primary underline"
+                              (click)="hideTranslation(msg.id)"
+                            >
+                              {{ i18n.t('ai.hideTranslation') }}
+                            </button>
+                          </div>
+                          <p class="whitespace-pre-wrap break-words">{{ tr.translatedText }}</p>
+                        </div>
+                      }
 
                       @if (!deleted && msg.reactions && msg.reactions.length > 0) {
                         <div
@@ -1205,6 +1311,7 @@ import { formatStickerToken, parseStickerToken, StickerItem } from './sticker-da
           />
         }
       }
+      <app-ai-assistant-dialog />
     </div>
   `,
 })
@@ -1215,6 +1322,7 @@ export class ChatsPage {
   protected readonly attachmentCache = inject(AttachmentCache);
   protected readonly i18n = inject(I18nService);
   private readonly api = inject(ChatApi);
+  private readonly aiApi = inject(AiApi);
   private readonly social = inject(SocialStore);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
@@ -1224,6 +1332,13 @@ export class ChatsPage {
   protected readonly createGroupDialog = viewChild(CreateGroupDialog);
   protected readonly joinGroupDialog = viewChild(JoinGroupDialog);
   protected readonly groupDetailsDialog = viewChild(GroupDetailsDialog);
+  protected readonly aiAssistantDialog = viewChild(AiAssistantDialog);
+
+  protected readonly aiStatus = signal<AiStatusView | null>(null);
+  protected readonly translations = signal<Record<string, TranslationView>>({});
+  protected readonly translatingIds = signal<Set<string>>(new Set());
+  protected readonly activeSummary = signal<SummaryView | null>(null);
+  protected readonly summaryBusy = signal(false);
 
   protected readonly mode = signal<'direct' | 'group'>('direct');
   protected readonly basePath = computed(() => (this.mode() === 'group' ? '/groups' : '/chats'));
@@ -1289,9 +1404,11 @@ export class ChatsPage {
     if (ids.length === 0) return '';
     const members = this.chat.activeGroupMembers();
     const names = ids.map((id) => members.find((m) => m.userId === id)?.displayName ?? 'Someone');
-    if (names.length === 1) return `${names[0]} is typing…`;
-    if (names.length === 2) return `${names[0]} and ${names[1]} are typing…`;
-    return `${names.length} people are typing…`;
+    if (names.length === 1) return this.i18n.t('chat.typingOne', { name: names[0] });
+    if (names.length === 2) {
+      return this.i18n.t('chat.typingTwo', { first: names[0], second: names[1] });
+    }
+    return this.i18n.t('chat.typingMany', { count: names.length });
   });
 
   private lastRenderedCount = 0;
@@ -1302,6 +1419,7 @@ export class ChatsPage {
     const dataSub = this.route.data.subscribe((data) => {
       this.mode.set(data['mode'] === 'group' ? 'group' : 'direct');
     });
+    void this.loadAiStatus();
     const sub = this.route.paramMap.subscribe((params) => {
       const id = params.get('conversationId');
       this.stagedAttachments.set([]);
@@ -1309,6 +1427,9 @@ export class ChatsPage {
       this.replyingTo.set(null);
       this.reactingMessageId.set(null);
       this.emojiPickerOpen.set(false);
+      this.activeSummary.set(null);
+      this.translations.set({});
+      this.translatingIds.set(new Set());
       this.isNearBottom.set(true);
       this.unseenBelowCount.set(0);
       this.lastRenderedCount = 0;
@@ -1363,16 +1484,22 @@ export class ChatsPage {
     return conv.kind === 'group' ? conv.title || 'Group' : conv.peer?.displayName || 'Direct chat';
   }
 
+  protected roleLabel(role: string | null | undefined): string {
+    if (role === 'owner') return this.i18n.t('group.roleOwner');
+    if (role === 'admin') return this.i18n.t('group.roleAdmin');
+    return this.i18n.t('group.roleMember');
+  }
+
   protected lastMessagePreview(conv: ConversationView): string {
     const last = conv.lastMessage;
-    if (!last) return 'No messages yet';
-    if (last.deletedAt) return 'Message deleted';
+    if (!last) return this.i18n.t('chat.noMessagesYet');
+    if (last.deletedAt) return this.i18n.t('chat.messageDeleted');
     if (last.kind === 'call') {
       return this.callSummaryText(last.call ?? null, last.senderId === this.chat.myUserId());
     }
     const prefix =
       last.senderId === this.chat.myUserId()
-        ? 'You: '
+        ? `${this.i18n.t('chat.youPrefix')}: `
         : conv.kind === 'group' && last.senderDisplayName
           ? `${last.senderDisplayName}: `
           : '';
@@ -1383,7 +1510,12 @@ export class ChatsPage {
       return prefix + (this.stickerFor(last.body) ? this.i18n.t('chat.sentSticker') : last.body);
     }
     const count = last.attachments?.length ?? 0;
-    return prefix + (count > 1 ? `${count} attachments` : 'Attachment');
+    return (
+      prefix +
+      (count > 1
+        ? this.i18n.t('chat.attachmentsCount', { count })
+        : this.i18n.t('chat.attachmentLabel'))
+    );
   }
 
   protected callEventIcon(msg: ChatMessageItem): string {
@@ -1936,5 +2068,83 @@ export class ChatsPage {
       rect.left <= event.clientX &&
       event.clientX <= rect.left + rect.width;
     if (!inside) dialog.close();
+  }
+
+  private async loadAiStatus(): Promise<void> {
+    try {
+      this.aiStatus.set(await this.aiApi.status());
+    } catch {
+      this.aiStatus.set(null);
+    }
+  }
+
+  protected canTranslateMessage(msg: ChatMessageItem, conv: ConversationView): boolean {
+    if (conv.e2eeEnabled || (msg.encryptionVersion ?? 0) > 0) return false;
+    if (msg.kind === 'call' || msg.deletedAt) return false;
+    if (!msg.body.trim() || parseStickerToken(msg.body)) return false;
+    const st = this.aiStatus();
+    return !!st && st.available && st.consentEnabled && st.translationEnabled;
+  }
+
+  protected async translateMessage(conversationId: string, msg: ChatMessageItem): Promise<void> {
+    if (this.translatingIds().has(msg.id)) return;
+    const targetLanguage = this.i18n.locale() === 'vi' ? 'Vietnamese' : 'English';
+    this.actionError.set('');
+    this.translatingIds.update((set) => {
+      const next = new Set(set);
+      next.add(msg.id);
+      return next;
+    });
+    try {
+      const result = await this.aiApi.translate(conversationId, msg.id, targetLanguage);
+      this.translations.update((map) => ({ ...map, [msg.id]: result }));
+    } catch (err: unknown) {
+      this.actionError.set(accountError(err, this.i18n.t('ai.errorGeneric')));
+    } finally {
+      this.translatingIds.update((set) => {
+        const next = new Set(set);
+        next.delete(msg.id);
+        return next;
+      });
+    }
+  }
+
+  protected hideTranslation(messageId: string): void {
+    this.translations.update((map) => {
+      const next = { ...map };
+      delete next[messageId];
+      return next;
+    });
+  }
+
+  protected canSummarize(conv: ConversationView): boolean {
+    if (conv.e2eeEnabled) return false;
+    const st = this.aiStatus();
+    return !!st && st.available && st.consentEnabled && st.summarizationEnabled;
+  }
+
+  protected summarizeTooltip(conv: ConversationView): string {
+    if (conv.e2eeEnabled) return this.i18n.t('ai.summaryE2eeDisabled');
+    const st = this.aiStatus();
+    if (!st || !st.available) return this.i18n.t('ai.serverDisabled');
+    if (!st.consentEnabled || !st.summarizationEnabled) {
+      return this.i18n.t('ai.summaryConsentDisabled');
+    }
+    return this.i18n.t('ai.summarize');
+  }
+
+  protected async summarizeConversation(conv: ConversationView): Promise<void> {
+    if (!this.canSummarize(conv) || this.summaryBusy()) return;
+    const language = this.i18n.locale() === 'vi' ? 'Vietnamese' : 'English';
+    this.summaryBusy.set(true);
+    this.actionError.set('');
+    try {
+      const summary = await this.aiApi.summarize(conv.id, 30, language);
+      this.activeSummary.set(summary);
+    } catch (err: unknown) {
+      this.actionError.set(accountError(err, this.i18n.t('ai.errorGeneric')));
+    } finally {
+      this.summaryBusy.set(false);
+    }
   }
 }

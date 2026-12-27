@@ -184,7 +184,7 @@ const FIXED_INVITE_HOURS = 720;
                       <span
                         class="rounded-full bg-secondary-container px-2 py-0.5 text-[10px] font-semibold text-on-secondary-container uppercase"
                       >
-                        {{ member.role }}
+                        {{ roleLabel(member.role) }}
                       </span>
                     </div>
                     <p class="truncate text-xs text-on-surface-variant">
@@ -202,7 +202,11 @@ const FIXED_INVITE_HOURS = 720;
                         [disabled]="busy()"
                         (click)="toggleRole(member)"
                       >
-                        {{ member.role === 'admin' ? 'Demote' : 'Make admin' }}
+                        {{
+                          member.role === 'admin'
+                            ? i18n.t('group.demote')
+                            : i18n.t('group.makeAdmin')
+                        }}
                       </button>
                       <button
                         type="button"
@@ -210,7 +214,7 @@ const FIXED_INVITE_HOURS = 720;
                         [disabled]="busy()"
                         (click)="transferOwnership(member)"
                       >
-                        Make owner
+                        {{ i18n.t('group.makeOwner') }}
                       </button>
                     }
                     @if (canRemove(member)) {
@@ -245,10 +249,9 @@ const FIXED_INVITE_HOURS = 720;
                 </button>
               } @else {
                 <div class="rounded-2xl border border-error/50 bg-error-container/40 p-3.5 text-sm">
-                  <p class="font-semibold text-on-surface">You are the group owner</p>
+                  <p class="font-semibold text-on-surface">{{ i18n.t('group.ownerLeaveTitle') }}</p>
                   <p class="mt-1 text-xs text-on-surface-variant">
-                    Transfer ownership to another member above before leaving, or dissolve the group
-                    for everyone (all members become read-only).
+                    {{ i18n.t('group.ownerLeaveBody') }}
                   </p>
                   <div class="mt-3 flex flex-wrap justify-end gap-2">
                     <button
@@ -256,7 +259,7 @@ const FIXED_INVITE_HOURS = 720;
                       class="m3-btn-text"
                       (click)="showOwnerLeaveWarning.set(false)"
                     >
-                      Keep group
+                      {{ i18n.t('group.keepGroup') }}
                     </button>
                     <button
                       type="button"
@@ -288,9 +291,11 @@ const FIXED_INVITE_HOURS = 720;
       } @else {
         <div class="mt-4 flex flex-col gap-4">
           @if (!conv.inviteLinksEnabled) {
-            <p class="m3-status-banner">Invite links are currently disabled in Group settings.</p>
+            <p class="m3-status-banner">{{ i18n.t('group.invitesDisabled') }}</p>
           } @else if (loadingInvites()) {
-            <p class="py-6 text-center text-sm text-on-surface-variant">Loading invite link…</p>
+            <p class="py-6 text-center text-sm text-on-surface-variant">
+              {{ i18n.t('group.loadingInvite') }}
+            </p>
           } @else if (activeInvite(); as invite) {
             <div
               class="flex flex-col items-center gap-3 rounded-2xl border border-outline-variant/60 bg-surface-low p-4"
@@ -316,13 +321,13 @@ const FIXED_INVITE_HOURS = 720;
               </div>
 
               <p class="text-xs text-on-surface-variant">
-                Valid for 30 days · Expires {{ invite.expiresAt | date: 'mediumDate' }}
+                {{ i18n.t('group.inviteValidPrefix') }} {{ invite.expiresAt | date: 'mediumDate' }}
               </p>
 
               <div class="flex flex-wrap justify-center gap-2 pt-1">
                 <button type="button" class="m3-btn-filled" (click)="copyInvite(invite.code)">
                   <span class="material-symbols-rounded" aria-hidden="true">content_copy</span>
-                  Copy link
+                  {{ i18n.t('group.copyLink') }}
                 </button>
                 @if (!conv.dissolvedAt && canInvite()) {
                   <button
@@ -332,7 +337,7 @@ const FIXED_INVITE_HOURS = 720;
                     (click)="resetInvite()"
                   >
                     <span class="material-symbols-rounded" aria-hidden="true">refresh</span>
-                    Reset link
+                    {{ i18n.t('group.resetLink') }}
                   </button>
                 }
                 @if (!conv.dissolvedAt && canRevoke(invite)) {
@@ -342,7 +347,7 @@ const FIXED_INVITE_HOURS = 720;
                     [disabled]="busy()"
                     (click)="revokeInvite(invite.id)"
                   >
-                    Revoke
+                    {{ i18n.t('group.revoke') }}
                   </button>
                 }
               </div>
@@ -359,8 +364,7 @@ const FIXED_INVITE_HOURS = 720;
                 qr_code_2
               </span>
               <p class="text-sm text-on-surface-variant">
-                Generate a shareable link and QR code (valid for 30 days) so anyone with the link
-                can join this group.
+                {{ i18n.t('group.generateInviteHint') }}
               </p>
               @if (!conv.dissolvedAt && canInvite()) {
                 <button
@@ -369,7 +373,7 @@ const FIXED_INVITE_HOURS = 720;
                   [disabled]="busy()"
                   (click)="generateInvite()"
                 >
-                  Generate invite link &amp; QR
+                  {{ i18n.t('group.generateInviteButton') }}
                 </button>
               }
             </div>
@@ -651,6 +655,12 @@ export class GroupDetailsDialog {
         this.busy.set(false);
       }
     })();
+  }
+
+  protected roleLabel(role: string | null | undefined): string {
+    if (role === 'owner') return this.i18n.t('group.roleOwner');
+    if (role === 'admin') return this.i18n.t('group.roleAdmin');
+    return this.i18n.t('group.roleMember');
   }
 
   protected onBackdropClick(event: MouseEvent, dialog: HTMLDialogElement): void {

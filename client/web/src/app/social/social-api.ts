@@ -57,6 +57,11 @@ export interface PrivacyPreferences {
   avatarVisibility: AvatarVisibility;
   callPermission: ContactPermission;
   groupInvitePermission: ContactPermission;
+  aiEnabled: boolean;
+  aiTranslationEnabled: boolean;
+  aiSummarizationEnabled: boolean;
+  aiAssistantEnabled: boolean;
+  aiConsentUpdatedAt?: string | null;
 }
 
 @Service()

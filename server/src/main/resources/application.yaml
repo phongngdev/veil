@@ -61,3 +61,13 @@ veil:
     turn-credential-ttl: ${VEIL_RTC_TURN_CREDENTIAL_TTL:PT1H}
     ring-timeout: ${VEIL_RTC_RING_TIMEOUT:PT45S}
     disconnect-grace: ${VEIL_RTC_DISCONNECT_GRACE:PT15S}
+  ai:
+    enabled: ${VEIL_AI_ENABLED:false}
+    provider-mode: ${VEIL_AI_PROVIDER_MODE:local}
+    base-url: ${VEIL_AI_BASE_URL:http://127.0.0.1:9379/v1}
+    model: ${VEIL_AI_MODEL:gemma-4-e2b}
+    api-key: ${VEIL_AI_API_KEY:}
+    connect-timeout: ${VEIL_AI_CONNECT_TIMEOUT:PT5S}
+    read-timeout: ${VEIL_AI_READ_TIMEOUT:PT90S}
+    max-tokens: ${VEIL_AI_MAX_TOKENS:512}
+    temperature: ${VEIL_AI_TEMPERATURE:0.3}

@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import dev.phongng.veil.api.ApiProblem;
+import dev.phongng.veil.security.SecurityAuditLogger;
 
 @Service
 public class PrivacyService {
@@ -25,12 +26,15 @@ public class PrivacyService {
 	private final JdbcClient db;
 	private final TransactionTemplate transaction;
 	private final ApplicationEventPublisher events;
+	private final SecurityAuditLogger audit;
 	private final Clock clock;
 
-	public PrivacyService(JdbcClient db, TransactionTemplate transaction, ApplicationEventPublisher events, Clock clock) {
+	public PrivacyService(JdbcClient db, TransactionTemplate transaction, ApplicationEventPublisher events,
+			SecurityAuditLogger audit, Clock clock) {
 		this.db = db;
 		this.transaction = transaction;
 		this.events = events;
+		this.audit = audit;
 		this.clock = clock;
 	}
 
@@ -42,14 +46,21 @@ public class PrivacyService {
 			boolean showTypingIndicators,
 			String avatarVisibility,
 			String callPermission,
-			String groupInvitePermission) {}
+			String groupInvitePermission,
+			boolean aiEnabled,
+			boolean aiTranslationEnabled,
+			boolean aiSummarizationEnabled,
+			boolean aiAssistantEnabled,
+			OffsetDateTime aiConsentUpdatedAt) {}
 
 	public record PrivacyPresenceChanged(UUID userId, boolean showOnlineStatus) {}
 
 	public PrivacyPreferences get(UUID userId) {
 		return db.sql("""
 				SELECT discoverable, allow_friend_requests, show_online_status, show_read_receipts,
-				       show_typing_indicators, avatar_visibility, call_permission, group_invite_permission
+				       show_typing_indicators, avatar_visibility, call_permission, group_invite_permission,
+				       ai_enabled, ai_translation_enabled, ai_summarization_enabled, ai_assistant_enabled,
+				       ai_consent_updated_at
 				FROM user_privacy_preferences WHERE user_id = ?
 				""").param(userId)
 				.query((rs, row) -> new PrivacyPreferences(
@@ -60,27 +71,46 @@ public class PrivacyService {
 						rs.getBoolean(5),
 						rs.getString(6),
 						rs.getString(7),
-						rs.getString(8)))
+						rs.getString(8),
+						rs.getBoolean(9),
+						rs.getBoolean(10),
+						rs.getBoolean(11),
+						rs.getBoolean(12),
+						rs.getObject(13, OffsetDateTime.class)))
 				.optional()
 				.orElseGet(() -> new PrivacyPreferences(
 						true, true, true, true, true,
-						VISIBILITY_FRIENDS, VISIBILITY_FRIENDS, VISIBILITY_FRIENDS));
+						VISIBILITY_FRIENDS, VISIBILITY_FRIENDS, VISIBILITY_FRIENDS,
+						false, false, false, false, null));
 	}
 
 	public PrivacyPreferences update(UUID userId, Boolean discoverable, Boolean allowFriendRequests,
 			Boolean showOnlineStatus, Boolean showReadReceipts) {
 		return update(userId, discoverable, allowFriendRequests, showOnlineStatus, showReadReceipts,
-				null, null, null, null);
+				null, null, null, null, null, null, null, null);
 	}
 
 	public PrivacyPreferences update(UUID userId, Boolean discoverable, Boolean allowFriendRequests,
 			Boolean showOnlineStatus, Boolean showReadReceipts,
 			Boolean showTypingIndicators, String avatarVisibility,
 			String callPermission, String groupInvitePermission) {
+		return update(userId, discoverable, allowFriendRequests, showOnlineStatus, showReadReceipts,
+				showTypingIndicators, avatarVisibility, callPermission, groupInvitePermission,
+				null, null, null, null);
+	}
+
+	public PrivacyPreferences update(UUID userId, Boolean discoverable, Boolean allowFriendRequests,
+			Boolean showOnlineStatus, Boolean showReadReceipts,
+			Boolean showTypingIndicators, String avatarVisibility,
+			String callPermission, String groupInvitePermission,
+			Boolean aiEnabled, Boolean aiTranslationEnabled,
+			Boolean aiSummarizationEnabled, Boolean aiAssistantEnabled) {
 		if (discoverable == null && allowFriendRequests == null
 				&& showOnlineStatus == null && showReadReceipts == null
 				&& showTypingIndicators == null && avatarVisibility == null
-				&& callPermission == null && groupInvitePermission == null) {
+				&& callPermission == null && groupInvitePermission == null
+				&& aiEnabled == null && aiTranslationEnabled == null
+				&& aiSummarizationEnabled == null && aiAssistantEnabled == null) {
 			throw ApiProblem.field("privacy", "Provide at least one privacy preference to update.");
 		}
 		String nextAvatar = avatarVisibility != null
@@ -96,10 +126,23 @@ public class PrivacyService {
 						"Use 'friends' or 'nobody'.")
 				: null;
 
-		record UpdateResult(PrivacyPreferences prefs, boolean presenceChanged) {}
+		record UpdateResult(PrivacyPreferences prefs, boolean presenceChanged, boolean aiConsentChanged) {}
 		var now = OffsetDateTime.now(clock);
 		UpdateResult result = transaction.execute(status -> {
 			PrivacyPreferences current = get(userId);
+			boolean nextAiEnabled = aiEnabled != null ? aiEnabled : current.aiEnabled();
+			boolean nextAiTranslation = aiTranslationEnabled != null
+					? aiTranslationEnabled : current.aiTranslationEnabled();
+			boolean nextAiSummarization = aiSummarizationEnabled != null
+					? aiSummarizationEnabled : current.aiSummarizationEnabled();
+			boolean nextAiAssistant = aiAssistantEnabled != null
+					? aiAssistantEnabled : current.aiAssistantEnabled();
+			boolean aiConsentChanged = nextAiEnabled != current.aiEnabled()
+					|| nextAiTranslation != current.aiTranslationEnabled()
+					|| nextAiSummarization != current.aiSummarizationEnabled()
+					|| nextAiAssistant != current.aiAssistantEnabled();
+			OffsetDateTime nextAiConsentUpdatedAt = aiConsentChanged ? now : current.aiConsentUpdatedAt();
+
 			PrivacyPreferences next = new PrivacyPreferences(
 					discoverable != null ? discoverable : current.discoverable(),
 					allowFriendRequests != null ? allowFriendRequests : current.allowFriendRequests(),
@@ -108,12 +151,19 @@ public class PrivacyService {
 					showTypingIndicators != null ? showTypingIndicators : current.showTypingIndicators(),
 					nextAvatar != null ? nextAvatar : current.avatarVisibility(),
 					nextCalls != null ? nextCalls : current.callPermission(),
-					nextGroupInvites != null ? nextGroupInvites : current.groupInvitePermission());
+					nextGroupInvites != null ? nextGroupInvites : current.groupInvitePermission(),
+					nextAiEnabled,
+					nextAiTranslation,
+					nextAiSummarization,
+					nextAiAssistant,
+					nextAiConsentUpdatedAt);
 			db.sql("""
 					INSERT INTO user_privacy_preferences
 					(user_id, discoverable, allow_friend_requests, show_online_status, show_read_receipts,
-					 show_typing_indicators, avatar_visibility, call_permission, group_invite_permission, updated_at)
-					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+					 show_typing_indicators, avatar_visibility, call_permission, group_invite_permission,
+					 ai_enabled, ai_translation_enabled, ai_summarization_enabled, ai_assistant_enabled,
+					 ai_consent_updated_at, updated_at)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 					ON CONFLICT (user_id) DO UPDATE SET
 						discoverable = EXCLUDED.discoverable,
 						allow_friend_requests = EXCLUDED.allow_friend_requests,
@@ -123,17 +173,30 @@ public class PrivacyService {
 						avatar_visibility = EXCLUDED.avatar_visibility,
 						call_permission = EXCLUDED.call_permission,
 						group_invite_permission = EXCLUDED.group_invite_permission,
+						ai_enabled = EXCLUDED.ai_enabled,
+						ai_translation_enabled = EXCLUDED.ai_translation_enabled,
+						ai_summarization_enabled = EXCLUDED.ai_summarization_enabled,
+						ai_assistant_enabled = EXCLUDED.ai_assistant_enabled,
+						ai_consent_updated_at = EXCLUDED.ai_consent_updated_at,
 						updated_at = EXCLUDED.updated_at
 					""").params(userId, next.discoverable(), next.allowFriendRequests(),
 					next.showOnlineStatus(), next.showReadReceipts(),
 					next.showTypingIndicators(), next.avatarVisibility(),
-					next.callPermission(), next.groupInvitePermission(), now).update();
-			return new UpdateResult(next, current.showOnlineStatus() != next.showOnlineStatus());
+					next.callPermission(), next.groupInvitePermission(),
+					next.aiEnabled(), next.aiTranslationEnabled(),
+					next.aiSummarizationEnabled(), next.aiAssistantEnabled(),
+					next.aiConsentUpdatedAt(), now).update();
+			return new UpdateResult(next, current.showOnlineStatus() != next.showOnlineStatus(), aiConsentChanged);
 		});
 		if (result != null) {
 			events.publishEvent(new NotificationPreferencesService.PreferencesUpdated(userId, "privacy"));
 			if (result.presenceChanged()) {
 				events.publishEvent(new PrivacyPresenceChanged(userId, result.prefs().showOnlineStatus()));
+			}
+			if (result.aiConsentChanged()) {
+				var p = result.prefs();
+				audit.aiConsentUpdated(userId, p.aiEnabled(), p.aiTranslationEnabled(),
+						p.aiSummarizationEnabled(), p.aiAssistantEnabled());
 			}
 		}
 		return result != null ? result.prefs() : get(userId);

@@ -810,6 +810,84 @@ class _SettingsTabState extends State<SettingsTab> {
                 ],
               ),
             ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 18, 0, 6),
+              child: Text(
+                s.aiSettingsTitle.toUpperCase(),
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.7,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+            Card(
+              child: Column(
+                children: [
+                  if (c.aiStatus != null)
+                    ListTile(
+                      dense: true,
+                      leading: Icon(
+                        c.aiStatus!.available
+                            ? (c.aiStatus!.providerMode == 'local'
+                                  ? Icons.memory_rounded
+                                  : Icons.cloud_outlined)
+                            : Icons.block_rounded,
+                        size: 20,
+                      ),
+                      title: Text(
+                        c.aiStatus!.available
+                            ? '${c.aiStatus!.providerMode == 'local' ? s.aiProviderLocal : s.aiProviderExternal} · ${c.aiStatus!.model}'
+                            : s.aiServerDisabled,
+                        style: const TextStyle(fontSize: 12.5),
+                      ),
+                    ),
+                  if (c.aiStatus != null)
+                    const Divider(indent: 16, endIndent: 16),
+                  SwitchListTile(
+                    title: Text(s.aiConsentMaster),
+                    subtitle: Text(s.aiConsentMasterHint),
+                    value: privacy.aiEnabled,
+                    onChanged: (v) => c.updatePrivacy({'aiEnabled': v}),
+                  ),
+                  const Divider(indent: 16, endIndent: 16),
+                  SwitchListTile(
+                    title: Text(s.aiConsentTranslation),
+                    value: privacy.aiTranslationEnabled,
+                    onChanged: privacy.aiEnabled
+                        ? (v) => c.updatePrivacy({'aiTranslationEnabled': v})
+                        : null,
+                  ),
+                  const Divider(indent: 16, endIndent: 16),
+                  SwitchListTile(
+                    title: Text(s.aiConsentSummarization),
+                    value: privacy.aiSummarizationEnabled,
+                    onChanged: privacy.aiEnabled
+                        ? (v) => c.updatePrivacy({'aiSummarizationEnabled': v})
+                        : null,
+                  ),
+                  const Divider(indent: 16, endIndent: 16),
+                  SwitchListTile(
+                    title: Text(s.aiConsentAssistant),
+                    value: privacy.aiAssistantEnabled,
+                    onChanged: privacy.aiEnabled
+                        ? (v) => c.updatePrivacy({'aiAssistantEnabled': v})
+                        : null,
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: Text(
+                      s.aiE2eeNote,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ],
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 18, 0, 4),

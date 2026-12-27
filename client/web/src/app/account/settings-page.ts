@@ -1,4 +1,5 @@
 import { Component, inject, signal } from '@angular/core';
+import { AiApi, AiStatusView } from '../core/ai-api';
 import { TranslationKey } from '../core/i18n/en';
 import { I18nService, Locale } from '../core/i18n/i18n';
 import { NotificationPreferences } from '../core/notification-api';
@@ -241,6 +242,129 @@ type SettingsTab = 'profile' | 'privacy' | 'notifications' | 'appearance' | 'ses
                     <option value="nobody">{{ i18n.t('settings.optionNobody') }}</option>
                   </select>
                 </label>
+              </div>
+
+              <div class="border-t border-outline-variant/60 pt-5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 class="text-base font-semibold">{{ i18n.t('ai.settingsTitle') }}</h3>
+                    <p class="mt-0.5 text-xs text-on-surface-variant">
+                      {{ i18n.t('ai.settingsSubtitle') }}
+                    </p>
+                  </div>
+                  @if (aiStatus(); as st) {
+                    @if (st.available) {
+                      <span
+                        class="inline-flex items-center gap-1 rounded-full bg-secondary-container px-2.5 py-1 text-[11px] font-medium text-on-secondary-container"
+                      >
+                        <span
+                          class="material-symbols-rounded"
+                          style="font-size: 14px"
+                          aria-hidden="true"
+                        >
+                          {{ st.providerMode === 'local' ? 'memory' : 'cloud' }}
+                        </span>
+                        {{
+                          st.providerMode === 'local'
+                            ? i18n.t('ai.providerLocal', { model: st.model })
+                            : i18n.t('ai.providerExternal', { model: st.model })
+                        }}
+                      </span>
+                    } @else {
+                      <span
+                        class="rounded-full bg-surface-container px-2.5 py-1 text-[11px] text-on-surface-variant"
+                      >
+                        {{ i18n.t('ai.serverDisabled') }}
+                      </span>
+                    }
+                  }
+                </div>
+
+                <div class="mt-3 flex flex-col gap-3">
+                  <label
+                    class="m3-surface-card flex cursor-pointer items-center justify-between gap-4"
+                  >
+                    <span>
+                      <span class="block font-medium">{{ i18n.t('ai.consentMaster') }}</span>
+                      <span class="block text-xs text-on-surface-variant">
+                        {{ i18n.t('ai.consentMasterHint') }}
+                      </span>
+                    </span>
+                    <input
+                      type="checkbox"
+                      class="size-5 accent-primary"
+                      [checked]="prefs.aiEnabled"
+                      (change)="toggleAiPref('aiEnabled', $any($event.target).checked)"
+                    />
+                  </label>
+
+                  <label
+                    class="m3-surface-card flex cursor-pointer items-center justify-between gap-4"
+                    [class.opacity-60]="!prefs.aiEnabled"
+                  >
+                    <span>
+                      <span class="block font-medium">{{ i18n.t('ai.consentTranslation') }}</span>
+                      <span class="block text-xs text-on-surface-variant">
+                        {{ i18n.t('ai.consentTranslationHint') }}
+                      </span>
+                    </span>
+                    <input
+                      type="checkbox"
+                      class="size-5 accent-primary"
+                      [disabled]="!prefs.aiEnabled"
+                      [checked]="prefs.aiTranslationEnabled"
+                      (change)="
+                        toggleAiPref('aiTranslationEnabled', $any($event.target).checked)
+                      "
+                    />
+                  </label>
+
+                  <label
+                    class="m3-surface-card flex cursor-pointer items-center justify-between gap-4"
+                    [class.opacity-60]="!prefs.aiEnabled"
+                  >
+                    <span>
+                      <span class="block font-medium">{{
+                        i18n.t('ai.consentSummarization')
+                      }}</span>
+                      <span class="block text-xs text-on-surface-variant">
+                        {{ i18n.t('ai.consentSummarizationHint') }}
+                      </span>
+                    </span>
+                    <input
+                      type="checkbox"
+                      class="size-5 accent-primary"
+                      [disabled]="!prefs.aiEnabled"
+                      [checked]="prefs.aiSummarizationEnabled"
+                      (change)="
+                        toggleAiPref('aiSummarizationEnabled', $any($event.target).checked)
+                      "
+                    />
+                  </label>
+
+                  <label
+                    class="m3-surface-card flex cursor-pointer items-center justify-between gap-4"
+                    [class.opacity-60]="!prefs.aiEnabled"
+                  >
+                    <span>
+                      <span class="block font-medium">{{ i18n.t('ai.consentAssistant') }}</span>
+                      <span class="block text-xs text-on-surface-variant">
+                        {{ i18n.t('ai.consentAssistantHint') }}
+                      </span>
+                    </span>
+                    <input
+                      type="checkbox"
+                      class="size-5 accent-primary"
+                      [disabled]="!prefs.aiEnabled"
+                      [checked]="prefs.aiAssistantEnabled"
+                      (change)="toggleAiPref('aiAssistantEnabled', $any($event.target).checked)"
+                    />
+                  </label>
+
+                  <p class="px-1 text-xs text-on-surface-variant">
+                    {{ i18n.t('ai.e2eeNote') }}
+                  </p>
+                </div>
               </div>
             } @else {
               <p class="text-sm text-on-surface-variant">{{ i18n.t('settings.loadingPrivacy') }}</p>
@@ -527,8 +651,14 @@ export class SettingsPage {
   protected readonly theme = inject(ThemeService);
   protected readonly i18n = inject(I18nService);
   private readonly accountApi = inject(AccountApi);
+  private readonly aiApi = inject(AiApi);
 
+  protected readonly aiStatus = signal<AiStatusView | null>(null);
   protected readonly tab = signal<SettingsTab>('profile');
+
+  constructor() {
+    void this.loadAiStatus();
+  }
   protected readonly error = signal('');
   protected readonly notifError = signal('');
   protected readonly currentPassword = signal('');
@@ -585,6 +715,27 @@ export class SettingsPage {
       await this.social.updatePrivacy({ [key]: value });
     } catch (err: unknown) {
       this.error.set(accountError(err, 'Could not update privacy preference.'));
+    }
+  }
+
+  protected async toggleAiPref(
+    key: 'aiEnabled' | 'aiTranslationEnabled' | 'aiSummarizationEnabled' | 'aiAssistantEnabled',
+    value: boolean,
+  ): Promise<void> {
+    this.error.set('');
+    try {
+      await this.social.updatePrivacy({ [key]: value });
+      void this.loadAiStatus();
+    } catch (err: unknown) {
+      this.error.set(accountError(err, 'Could not update AI privacy preference.'));
+    }
+  }
+
+  private async loadAiStatus(): Promise<void> {
+    try {
+      this.aiStatus.set(await this.aiApi.status());
+    } catch {
+      this.aiStatus.set(null);
     }
   }
 

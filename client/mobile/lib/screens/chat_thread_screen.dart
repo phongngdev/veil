@@ -36,6 +36,9 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
   final _scrollCtrl = ScrollController();
   final List<AttachmentView> _staged = [];
   final Map<String, GlobalKey> _messageKeys = {};
+  final Map<String, AiTranslation> _translations = {};
+  final Set<String> _translatingIds = {};
+  bool _summarizing = false;
   MessageView? _replyingTo;
   String? _highlightedMessageId;
   Timer? _highlightTimer;
@@ -48,6 +51,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         widget.controller.openConversation(widget.conversationId);
+        widget.controller.refreshAiStatus();
       }
     });
   }
@@ -74,6 +78,117 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
     final hh = dt.hour.toString().padLeft(2, '0');
     final mm = dt.minute.toString().padLeft(2, '0');
     return '$hh:$mm';
+  }
+
+  bool _canTranslate(MessageView msg, ConversationView conv, VeilStrings s) {
+    if (conv.e2eeEnabled || msg.encryptionVersion > 0) return false;
+    if (msg.kind == 'call' || msg.deletedAt != null) return false;
+    if (msg.body.trim().isEmpty || parseStickerToken(msg.body) != null) {
+      return false;
+    }
+    final st = widget.controller.aiStatus;
+    return st != null &&
+        st.available &&
+        st.consentEnabled &&
+        st.translationEnabled;
+  }
+
+  Future<void> _translateMessage(MessageView msg, VeilStrings s) async {
+    if (_translatingIds.contains(msg.id)) return;
+    final targetLanguage = s.isVi ? 'Vietnamese' : 'English';
+    setState(() => _translatingIds.add(msg.id));
+    try {
+      final result = await widget.controller.translateMessage(
+        widget.conversationId,
+        msg.id,
+        targetLanguage,
+      );
+      if (!mounted) return;
+      setState(() => _translations[msg.id] = result);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.toString())));
+    } finally {
+      if (mounted) {
+        setState(() => _translatingIds.remove(msg.id));
+      }
+    }
+  }
+
+  Future<void> _summarize(ConversationView conv, VeilStrings s) async {
+    if (conv.e2eeEnabled) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(s.aiSummaryE2eeDisabled)));
+      return;
+    }
+    final st = widget.controller.aiStatus;
+    if (st == null || !st.available) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(s.aiServerDisabled)));
+      return;
+    }
+    if (!st.consentEnabled || !st.summarizationEnabled) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(s.aiSummaryConsentDisabled)));
+      return;
+    }
+    setState(() => _summarizing = true);
+    try {
+      final result = await widget.controller.summarizeConversation(
+        conv.id,
+        messageLimit: 30,
+        language: s.isVi ? 'Vietnamese' : 'English',
+      );
+      if (!mounted) return;
+      await showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        builder: (ctx) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  s.aiSummaryTitle,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${result.messageCount} messages · ${result.model}',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: Text(
+                      result.summary,
+                      style: const TextStyle(fontSize: 14, height: 1.45),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.toString())));
+    } finally {
+      if (mounted) {
+        setState(() => _summarizing = false);
+      }
+    }
   }
 
   String _formatFileSize(int bytes) {
@@ -355,6 +470,15 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                   setState(() => _replyingTo = msg);
                 },
               ),
+            if (_canTranslate(msg, conv, s))
+              ListTile(
+                leading: const Icon(Icons.translate_rounded),
+                title: Text(s.aiTranslate),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _translateMessage(msg, s);
+                },
+              ),
             if (mine &&
                 conv.canSend &&
                 !(parseStickerToken(msg.body) != null &&
@@ -570,6 +694,17 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
               ),
             ),
             actions: [
+              IconButton(
+                tooltip: s.aiSummarize,
+                icon: _summarizing
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.summarize_outlined),
+                onPressed: _summarizing ? null : () => _summarize(conv, s),
+              ),
               if (!isGroup && conv.canSend && conv.peer != null) ...[
                 IconButton(
                   tooltip: s.e2eeTitle,
@@ -1007,6 +1142,69 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                     ),
                   );
                 }).toList(),
+              ),
+            ),
+          if (_translatingIds.contains(msg.id))
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              child: Text(
+                s.aiTranslating,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            )
+          else if (_translations[msg.id] != null)
+            Container(
+              margin: const EdgeInsets.only(top: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: scheme.secondaryContainer.withValues(alpha: 0.7),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: scheme.primary.withValues(alpha: 0.25),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        _translations[msg.id]!.targetLanguage,
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: scheme.primary,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      GestureDetector(
+                        onTap: () =>
+                            setState(() => _translations.remove(msg.id)),
+                        child: Text(
+                          s.aiHideTranslation,
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                            color: scheme.onSurfaceVariant,
+                            decoration: TextDecoration.underline,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    _translations[msg.id]!.translatedText,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: scheme.onSurface,
+                    ),
+                  ),
+                ],
               ),
             ),
           if (isLast || msg.editedAt != null || msg.status == 'failed')

@@ -330,4 +330,52 @@ class VeilStrings {
   String get avatarHint => isVi
       ? 'Xử lý hoàn toàn trên máy của bạn'
       : 'Processed locally on your device';
+
+  // AI Integration (M8)
+  String get aiSettingsTitle => isVi ? 'AI & Quyền riêng tư' : 'AI & Privacy';
+  String get aiProviderLocal =>
+      isVi ? 'Chạy nội bộ' : 'Local runtime';
+  String get aiProviderExternal =>
+      isVi ? 'Nhà cung cấp ngoài' : 'External provider';
+  String get aiServerDisabled => isVi
+      ? 'Tính năng AI hiện đang tắt trên máy chủ.'
+      : 'AI features are disabled on this server.';
+  String get aiConsentMaster =>
+      isVi ? 'Cho phép xử lý bằng AI' : 'Allow AI processing';
+  String get aiConsentMasterHint => isVi
+      ? 'Luôn loại trừ các cuộc trò chuyện mã hoá đầu cuối (E2EE).'
+      : 'End-to-end encrypted chats are always excluded.';
+  String get aiConsentTranslation =>
+      isVi ? 'Dịch tin nhắn' : 'Message translation';
+  String get aiConsentSummarization =>
+      isVi ? 'Tóm tắt hội thoại' : 'Conversation summarization';
+  String get aiConsentAssistant => isVi ? 'Trợ lý AI' : 'AI assistant';
+  String get aiE2eeNote => isVi
+      ? 'Dịch và tóm tắt bị tắt trong đoạn chat E2EE.'
+      : 'Translation and summarization are disabled in E2EE chats.';
+  String get aiTranslate => isVi ? 'Dịch tin nhắn' : 'Translate';
+  String get aiTranslating => isVi ? 'Đang dịch…' : 'Translating…';
+  String get aiHideTranslation => isVi ? 'Ẩn bản dịch' : 'Hide translation';
+  String get aiSummarize => isVi ? 'Tóm tắt' : 'Summarize';
+  String get aiSummarizing => isVi ? 'Đang tóm tắt…' : 'Summarizing…';
+  String get aiSummaryTitle => isVi ? 'Tóm tắt hội thoại' : 'Conversation summary';
+  String get aiSummaryE2eeDisabled => isVi
+      ? 'Không hỗ trợ tóm tắt đoạn chat mã hoá đầu cuối.'
+      : 'Summarization is disabled for E2EE chats.';
+  String get aiSummaryConsentDisabled => isVi
+      ? 'Hãy bật Tóm tắt hội thoại trong Cài đặt trước.'
+      : 'Enable AI summarization in Settings first.';
+  String get aiAssistantTitle => isVi ? 'Trợ lý AI Veil' : 'Veil AI Assistant';
+  String get aiAssistantSubtitle => isVi
+      ? 'Phiên tạm thời — không lưu trên máy chủ.'
+      : 'Ephemeral session — nothing stored on server.';
+  String get aiAssistantClear => isVi ? 'Xoá' : 'Clear';
+  String get aiAssistantPlaceholder =>
+      isVi ? 'Hỏi bất cứ điều gì…' : 'Ask anything…';
+  String get aiAssistantEmpty => isVi
+      ? 'Bắt đầu cuộc trò chuyện tạm thời. Nội dung mất khi bạn rời màn hình.'
+      : 'Start a temporary chat. Messages clear when you leave this screen.';
+  String get aiAssistantDisabledHint => isVi
+      ? 'Hãy bật AI và Trợ lý AI trong Cài đặt → Quyền riêng tư.'
+      : 'Enable AI and the AI assistant in Settings → Privacy.';
 }

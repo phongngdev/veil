@@ -57,6 +57,22 @@ public class SecurityAuditLogger {
 		AUDIT.warn("event=ws.connection_limit_exceeded userId={} activeCount={}", userId, activeCount);
 	}
 
+	public void aiConsentUpdated(UUID userId, boolean enabled, boolean translation,
+			boolean summarization, boolean assistant) {
+		AUDIT.info("event=ai.consent_updated userId={} enabled={} translation={} summarization={} assistant={}",
+				userId, enabled, translation, summarization, assistant);
+	}
+
+	public void aiRequestCompleted(UUID userId, String feature, String model) {
+		AUDIT.info("event=ai.request_completed userId={} feature={} model={}",
+				userId, safe(feature), safe(model));
+	}
+
+	public void aiRequestBlocked(UUID userId, String feature, String reason) {
+		AUDIT.warn("event=ai.request_blocked userId={} feature={} reason={}",
+				userId, safe(feature), safe(reason));
+	}
+
 	private static String safe(String value) {
 		if (value == null || value.isBlank()) {
 			return "-";

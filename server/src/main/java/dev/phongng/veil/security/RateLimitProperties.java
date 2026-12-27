@@ -25,6 +25,7 @@ public class RateLimitProperties {
 	private long wsTyping = 120;
 	private long wsCallInvite = 10;
 	private long wsCallSignal = 120;
+	private long aiRequest = 20;
 	private int wsMaxConnectionsPerUser = 10;
 
 	public boolean isFailClosed() {
@@ -177,6 +178,14 @@ public class RateLimitProperties {
 
 	public void setWsCallSignal(long wsCallSignal) {
 		this.wsCallSignal = wsCallSignal;
+	}
+
+	public long getAiRequest() {
+		return aiRequest;
+	}
+
+	public void setAiRequest(long aiRequest) {
+		this.aiRequest = aiRequest;
 	}
 
 	public int getWsMaxConnectionsPerUser() {

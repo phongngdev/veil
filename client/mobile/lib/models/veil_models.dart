@@ -198,6 +198,11 @@ class PrivacyPreferences {
     this.avatarVisibility = 'friends',
     this.callPermission = 'friends',
     this.groupInvitePermission = 'friends',
+    this.aiEnabled = false,
+    this.aiTranslationEnabled = false,
+    this.aiSummarizationEnabled = false,
+    this.aiAssistantEnabled = false,
+    this.aiConsentUpdatedAt,
   });
 
   final bool discoverable;
@@ -208,6 +213,11 @@ class PrivacyPreferences {
   final String avatarVisibility;
   final String callPermission;
   final String groupInvitePermission;
+  final bool aiEnabled;
+  final bool aiTranslationEnabled;
+  final bool aiSummarizationEnabled;
+  final bool aiAssistantEnabled;
+  final String? aiConsentUpdatedAt;
 
   factory PrivacyPreferences.fromJson(Map<String, dynamic> json) =>
       PrivacyPreferences(
@@ -220,6 +230,11 @@ class PrivacyPreferences {
         callPermission: json['callPermission'] as String? ?? 'friends',
         groupInvitePermission:
             json['groupInvitePermission'] as String? ?? 'friends',
+        aiEnabled: json['aiEnabled'] as bool? ?? false,
+        aiTranslationEnabled: json['aiTranslationEnabled'] as bool? ?? false,
+        aiSummarizationEnabled: json['aiSummarizationEnabled'] as bool? ?? false,
+        aiAssistantEnabled: json['aiAssistantEnabled'] as bool? ?? false,
+        aiConsentUpdatedAt: json['aiConsentUpdatedAt'] as String?,
       );
 
   PrivacyPreferences copyWith({
@@ -231,6 +246,11 @@ class PrivacyPreferences {
     String? avatarVisibility,
     String? callPermission,
     String? groupInvitePermission,
+    bool? aiEnabled,
+    bool? aiTranslationEnabled,
+    bool? aiSummarizationEnabled,
+    bool? aiAssistantEnabled,
+    String? aiConsentUpdatedAt,
   }) => PrivacyPreferences(
     discoverable: discoverable ?? this.discoverable,
     allowFriendRequests: allowFriendRequests ?? this.allowFriendRequests,
@@ -240,6 +260,12 @@ class PrivacyPreferences {
     avatarVisibility: avatarVisibility ?? this.avatarVisibility,
     callPermission: callPermission ?? this.callPermission,
     groupInvitePermission: groupInvitePermission ?? this.groupInvitePermission,
+    aiEnabled: aiEnabled ?? this.aiEnabled,
+    aiTranslationEnabled: aiTranslationEnabled ?? this.aiTranslationEnabled,
+    aiSummarizationEnabled:
+        aiSummarizationEnabled ?? this.aiSummarizationEnabled,
+    aiAssistantEnabled: aiAssistantEnabled ?? this.aiAssistantEnabled,
+    aiConsentUpdatedAt: aiConsentUpdatedAt ?? this.aiConsentUpdatedAt,
   );
 }
 
@@ -842,4 +868,85 @@ class IceServerEntry {
     'username': ?username,
     'credential': ?credential,
   };
+}
+
+class AiStatus {
+  const AiStatus({
+    required this.available,
+    required this.providerMode,
+    required this.model,
+    required this.consentEnabled,
+    required this.translationEnabled,
+    required this.summarizationEnabled,
+    required this.assistantEnabled,
+  });
+
+  final bool available;
+  final String providerMode;
+  final String model;
+  final bool consentEnabled;
+  final bool translationEnabled;
+  final bool summarizationEnabled;
+  final bool assistantEnabled;
+
+  factory AiStatus.fromJson(Map<String, dynamic> json) => AiStatus(
+    available: json['available'] as bool? ?? false,
+    providerMode: json['providerMode'] as String? ?? 'local',
+    model: json['model'] as String? ?? '',
+    consentEnabled: json['consentEnabled'] as bool? ?? false,
+    translationEnabled: json['translationEnabled'] as bool? ?? false,
+    summarizationEnabled: json['summarizationEnabled'] as bool? ?? false,
+    assistantEnabled: json['assistantEnabled'] as bool? ?? false,
+  );
+}
+
+class AiTranslation {
+  const AiTranslation({
+    required this.messageId,
+    required this.targetLanguage,
+    required this.translatedText,
+    required this.model,
+  });
+
+  final String messageId;
+  final String targetLanguage;
+  final String translatedText;
+  final String model;
+
+  factory AiTranslation.fromJson(Map<String, dynamic> json) => AiTranslation(
+    messageId: json['messageId'] as String? ?? '',
+    targetLanguage: json['targetLanguage'] as String? ?? '',
+    translatedText: json['translatedText'] as String? ?? '',
+    model: json['model'] as String? ?? '',
+  );
+}
+
+class AiSummary {
+  const AiSummary({
+    required this.conversationId,
+    required this.messageCount,
+    required this.summary,
+    required this.model,
+  });
+
+  final String conversationId;
+  final int messageCount;
+  final String summary;
+  final String model;
+
+  factory AiSummary.fromJson(Map<String, dynamic> json) => AiSummary(
+    conversationId: json['conversationId'] as String? ?? '',
+    messageCount: (json['messageCount'] as num?)?.toInt() ?? 0,
+    summary: json['summary'] as String? ?? '',
+    model: json['model'] as String? ?? '',
+  );
+}
+
+class AiAssistantTurn {
+  const AiAssistantTurn({required this.role, required this.content});
+
+  final String role;
+  final String content;
+
+  Map<String, dynamic> toJson() => {'role': role, 'content': content};
 }

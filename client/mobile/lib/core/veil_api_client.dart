@@ -1019,6 +1019,74 @@ class VeilApiClient {
     }).toList();
   }
 
+  Future<AiStatus> aiStatus() async {
+    final res = await _sendAuthorized(
+      (token) => _http.get(
+        _uri('/api/v1/ai/status'),
+        headers: _headers(bearer: token),
+      ),
+    );
+    return AiStatus.fromJson(
+      await _decodeJsonOrThrow(res) as Map<String, dynamic>,
+    );
+  }
+
+  Future<AiTranslation> aiTranslate({
+    required String conversationId,
+    required String messageId,
+    required String targetLanguage,
+  }) async {
+    final res = await _sendAuthorized(
+      (token) => _http.post(
+        _uri('/api/v1/ai/translate'),
+        headers: _headers(jsonBody: true, bearer: token),
+        body: jsonEncode({
+          'conversationId': conversationId,
+          'messageId': messageId,
+          'targetLanguage': targetLanguage,
+        }),
+      ),
+    );
+    return AiTranslation.fromJson(
+      await _decodeJsonOrThrow(res) as Map<String, dynamic>,
+    );
+  }
+
+  Future<AiSummary> aiSummarize({
+    required String conversationId,
+    int messageLimit = 30,
+    String? language,
+  }) async {
+    final res = await _sendAuthorized(
+      (token) => _http.post(
+        _uri('/api/v1/ai/summarize'),
+        headers: _headers(jsonBody: true, bearer: token),
+        body: jsonEncode({
+          'conversationId': conversationId,
+          'messageLimit': messageLimit,
+          'language': ?language,
+        }),
+      ),
+    );
+    return AiSummary.fromJson(
+      await _decodeJsonOrThrow(res) as Map<String, dynamic>,
+    );
+  }
+
+  Future<String> aiAssist(List<AiAssistantTurn> messages) async {
+    final res = await _sendAuthorized(
+      (token) => _http.post(
+        _uri('/api/v1/ai/assistant'),
+        headers: _headers(jsonBody: true, bearer: token),
+        body: jsonEncode({
+          'messages': messages.map((m) => m.toJson()).toList(),
+        }),
+      ),
+    );
+    final data = await _decodeJsonOrThrow(res) as Map<String, dynamic>;
+    return data['reply'] as String? ?? '';
+  }
+
   void dispose() {
     _http.close();
   }

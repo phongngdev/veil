@@ -319,7 +319,7 @@ export const signedOutGuard: CanActivateFn = async (route) => {
 
 export const authInterceptor: HttpInterceptorFn = (request, next) => {
   if (
-    !/^\/api\/v1\/(users|auth\/(sessions|password)|friends|blocks|conversations|attachments|invites|ws\/ticket|rtc|calls|e2ee)(\/|\?|$)/.test(
+    !/^\/api\/v1\/(users|auth\/(sessions|password)|friends|blocks|conversations|attachments|invites|ws\/ticket|rtc|calls|e2ee|ai)(\/|\?|$)/.test(
       request.url,
     )
   ) {

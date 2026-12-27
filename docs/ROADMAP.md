@@ -114,12 +114,13 @@ See [M7 privacy and security](M7-PRIVACY-SECURITY.md) and [M7 E2EE evaluation](M
 - [x] Implement end-to-end encryption if feasible.
 
 ### M8 — AI Integration
+See [M8 AI integration](M8-AI-INTEGRATION.md) for the v0.9.0 contract, LiteRT-LM setup, and privacy policy.
 
-- [ ] Evaluate AI providers and local models.
-- [ ] Optional message translation.
-- [ ] Optional conversation summarization.
-- [ ] Optional AI assistant.
-- [ ] User consent and AI privacy controls.
+- [x] Evaluate AI providers and local models.
+- [x] Optional message translation.
+- [x] Optional conversation summarization.
+- [x] Optional AI assistant.
+- [x] User consent and AI privacy controls.
 
 ### M9 — Testing and Deployment
 

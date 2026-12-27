@@ -6,6 +6,7 @@ import '../models/veil_models.dart';
 import '../state/veil_controller.dart';
 import '../widgets/veil_avatar.dart';
 import '../widgets/veil_logo.dart';
+import 'ai_assistant_screen.dart';
 import 'chat_thread_screen.dart';
 import 'qr_scanner_screen.dart';
 
@@ -240,6 +241,18 @@ class _ChatsTabState extends State<ChatsTab> {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: s.aiAssistantTitle,
+            icon: const Icon(Icons.auto_awesome_outlined),
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) =>
+                      AiAssistantScreen(controller: widget.controller),
+                ),
+              );
+            },
+          ),
           IconButton(
             tooltip: s.joinGroup,
             icon: const Icon(Icons.link_rounded),

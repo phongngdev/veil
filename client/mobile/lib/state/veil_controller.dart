@@ -64,6 +64,7 @@ class VeilController extends ChangeNotifier {
   String? currentSessionId;
   UserProfile? profile;
   PrivacyPreferences? privacy;
+  AiStatus? aiStatus;
   NotificationPreferences notificationPrefs = NotificationPreferences.defaults;
   List<SessionInfo> sessions = [];
   String? lastRealtimeError;
@@ -272,6 +273,7 @@ class VeilController extends ChangeNotifier {
       loadConversations(),
       refreshSocial(),
       refreshPrivacy(),
+      refreshAiStatus(),
       refreshNotificationPrefs(),
       refreshSessions(),
     ]);
@@ -378,6 +380,41 @@ class VeilController extends ChangeNotifier {
     } catch (_) {}
   }
 
+  Future<void> refreshAiStatus() async {
+    try {
+      aiStatus = await _api.aiStatus();
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<AiTranslation> translateMessage(
+    String conversationId,
+    String messageId,
+    String targetLanguage,
+  ) {
+    return _api.aiTranslate(
+      conversationId: conversationId,
+      messageId: messageId,
+      targetLanguage: targetLanguage,
+    );
+  }
+
+  Future<AiSummary> summarizeConversation(
+    String conversationId, {
+    int messageLimit = 30,
+    String? language,
+  }) {
+    return _api.aiSummarize(
+      conversationId: conversationId,
+      messageLimit: messageLimit,
+      language: language,
+    );
+  }
+
+  Future<String> askAssistant(List<AiAssistantTurn> turns) {
+    return _api.aiAssist(turns);
+  }
+
   Future<void> updatePrivacy(Map<String, dynamic> patch) async {
     final prev = privacy;
     if (prev != null) {
@@ -390,12 +427,17 @@ class VeilController extends ChangeNotifier {
         avatarVisibility: patch['avatarVisibility'] as String?,
         callPermission: patch['callPermission'] as String?,
         groupInvitePermission: patch['groupInvitePermission'] as String?,
+        aiEnabled: patch['aiEnabled'] as bool?,
+        aiTranslationEnabled: patch['aiTranslationEnabled'] as bool?,
+        aiSummarizationEnabled: patch['aiSummarizationEnabled'] as bool?,
+        aiAssistantEnabled: patch['aiAssistantEnabled'] as bool?,
       );
       notifyListeners();
     }
     try {
       privacy = await _api.updatePrivacy(patch);
       notifyListeners();
+      unawaited(refreshAiStatus());
     } catch (_) {
       privacy = prev;
       notifyListeners();
@@ -1246,6 +1288,7 @@ class VeilController extends ChangeNotifier {
       loadConversations(),
       refreshSocial(),
       refreshPrivacy(),
+      refreshAiStatus(),
       refreshNotificationPrefs(),
     ]);
     for (final convId in messagesByConversation.keys.toList()) {
