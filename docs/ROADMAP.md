@@ -123,14 +123,15 @@ See [M8 AI integration](M8-AI-INTEGRATION.md) for the v0.9.0 contract, LiteRT-LM
 - [x] User consent and AI privacy controls.
 
 ### M9 — Testing and Deployment
+See [M9 testing and deployment](M9-TESTING-DEPLOYMENT.md) and [Final demo and report guide](DEMO-AND-REPORT.md) for the v1.0.0 verification results and deployment setup.
 
-- [ ] Unit and integration testing.
-- [ ] End-to-end testing.
-- [ ] Concurrent connection testing.
-- [ ] Network failure and recovery testing.
-- [ ] Performance benchmarking.
-- [ ] Production deployment configuration.
-- [ ] Technical documentation.
+- [x] Unit and integration testing.
+- [x] End-to-end testing.
+- [x] Concurrent connection testing.
+- [x] Network failure and recovery testing.
+- [x] Performance benchmarking.
+- [x] Production deployment configuration.
+- [x] Technical documentation.
 - [ ] Final demonstration and academic report.
 
 ## 4. Release Targets
